@@ -1,6 +1,5 @@
-// Enable after the docs CookieYes category and withdrawal behavior are verified.
 (() => {
-  const enabled = false;
+  const enabled = true;
   const clientId = 'a45f345b0c0dbbe';
   if (!enabled || !clientId || window.location.hostname !== 'docs.dify.ai') return;
 
