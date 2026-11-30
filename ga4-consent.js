@@ -42,6 +42,19 @@
     document.head.appendChild(script);
   }
 
+  window[disableKey] = true;
   document.addEventListener('cookieyes_consent_update', syncAnalyticsConsent);
-  syncAnalyticsConsent();
+
+  const existingBanner = document.getElementById('cookieyes');
+  if (existingBanner) {
+    existingBanner.addEventListener('load', syncAnalyticsConsent, { once: true });
+    syncAnalyticsConsent();
+    return;
+  }
+
+  const banner = document.createElement('script');
+  banner.id = 'cookieyes';
+  banner.src = 'https://cdn-cookieyes.com/client_data/2a645945fcae53f8e025a2b1/script.js';
+  banner.addEventListener('load', syncAnalyticsConsent, { once: true });
+  document.head.appendChild(banner);
 })();
