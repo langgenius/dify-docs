@@ -286,6 +286,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Op. Rate | 管理员反馈 | 操作レート | appLog.table.header.adminRate | Team/operator thumbs aggregate |
 | TRIGGER BY | 触发方式 | トリガー方法 | appLog.table.header.triggered_from | Workflow run list column; the en string is stored in capitals. Values WebApp 网页应用/Webhook/Schedule 定时任务/Integration 集成/Debugging 调试 |
 | Test With Params | 按此参数测试 | パラメータ付きテスト | appLog.runDetail.testWithParams | Workflow run detail replay button |
+| Export logs | 导出日志 | ログをエクスポート | appLog.export.title | Log page button that opens the export dialog; also the dialog's title. New with langgenius/dify#46799 |
+| Export as CSV | 导出 CSV | CSV をエクスポート | appLog.export.submit | Export dialog's submit button |
+| Last export | 上一次导出 | 前回のエクスポート | appLog.export.last | Export dialog section that keeps the requester's most recent export from this app |
 
 ### Knowledge Detail Tabs
 
