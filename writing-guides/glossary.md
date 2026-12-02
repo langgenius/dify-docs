@@ -281,7 +281,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
 | Title | 标题 | タイトル | appLog.table.header.summary | Conversation list column; auto-generated from the first message |
-| End User or Account | 用户或账户 | エンドユーザーまたはアカウント | appLog.table.header.endUser | Session ID for web app/API usage, account name for in-Dify usage |
+| End user or account | 用户或账户 | エンドユーザーまたはアカウント | appLog.table.header.endUser | Session ID for web app/API usage, account name for in-Dify usage. en was "End User or Account" before langgenius/dify#46799 |
 | User Rate | 用户反馈 | ユーザーレート | appLog.table.header.userRate | End-user thumbs aggregate |
 | Op. Rate | 管理员反馈 | 操作レート | appLog.table.header.adminRate | Team/operator thumbs aggregate |
 | TRIGGER BY | 触发方式 | トリガー方法 | appLog.table.header.triggered_from | Workflow run list column; the en string is stored in capitals. Values WebApp 网页应用/Webhook/Schedule 定时任务/Integration 集成/Debugging 调试 |
