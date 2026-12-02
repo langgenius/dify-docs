@@ -269,11 +269,14 @@
 | English | Chinese | Japanese |
 |:--------|:--------|:---------|
 | Title | 标题 | タイトル |
-| End User or Account | 用户或账户 | エンドユーザーまたはアカウント |
+| End user or account | 用户或账户 | エンドユーザーまたはアカウント |
 | User Rate | 用户反馈 | ユーザーレート |
 | Op. Rate | 管理员反馈 | 操作レート |
 | TRIGGER BY | 触发方式 | トリガー方法 |
 | Test With Params | 按此参数测试 | パラメータ付きテスト |
+| Export logs | 导出日志 | ログをエクスポート |
+| Export as CSV | 导出 CSV | CSV をエクスポート |
+| Last export | 上一次导出 | 前回のエクスポート |
 
 ### Knowledge Detail Tabs
 
