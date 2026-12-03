@@ -1,0 +1,317 @@
+---
+title: Prepare Your Agent for Dify
+sidebarTitle: Prepare the Agent
+description: "Make an A2A agent ready for Dify: the Agent Card and endpoint it needs, the task it receives, and the results it returns"
+---
+
+An agent that speaks [A2A](https://a2a-protocol.org) (Agent2Agent) can work in Dify as an [external agent](/en/self-host/use-dify/build/new-agent/external-agents): Agent nodes in workflows send it tasks and pass what it returns to later steps.
+
+To get your agent ready, make sure it meets the requirements below and returns results the Agent node can use.
+
+To start from working code, follow [Wrap Your Agent in an A2A Endpoint](/en/self-host/use-dify/build/new-agent/a2a-endpoint-example), which builds a minimal endpoint in Python and runs a task from Dify.
+
+## How Dify Works With Your Agent
+
+Dify reaches your agent at two moments:
+
+- **When it's connected**, Dify reads its Agent Card and checks it.
+
+- **Each time a test or a workflow calls it**, Dify sends a task and collects the result.
+
+<Frame>
+  ![Requests Between Dify and an External Agent](/images/use-dify/basic-app/external-agent-a2a-flow.svg)
+</Frame>
+
+Here's what the A2A terms in the diagram and the requirements mean:
+
+| Term | What it is |
+|:--|:--|
+| Agent Card | The agent's public profile: a JSON file that says what the agent does, where to send it tasks, and what authentication it needs. |
+| Message | One turn in the exchange: the task Dify sends, or an answer the agent gives right away. |
+| Task | A ticket for work that takes a while. Dify checks on it until the work is done. |
+| Artifact | What a finished Task delivers, such as the answer text or JSON data for the node's outputs. |
+| Part | One piece of a Message or an Artifact: text, a file, or JSON data. |
+| Extension | An optional addition to A2A that an agent declares in its Card. The one Dify supports is [Traceability](#report-what-it-did), which reports what the agent did on each call. |
+
+For more details on the protocol, see the [A2A specification](https://a2a-protocol.org/v1.0.1/specification/).
+
+## What the Agent Needs {#requirements}
+
+- **HTTPS on port 443, with a valid certificate** (self-signed certificates don't work), reachable from your Dify deployment without redirects.
+
+    <Note>
+    If the agent runs on your internal network, Dify's SSRF proxy blocks it by default. Allow its address by setting one of:
+
+    - `SSRF_PROXY_ALLOW_PRIVATE_IPS` = the agent's IP address
+    - `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` = the agent's hostname
+
+    See [Environment Variables](/en/self-host/deploy/configuration/environments#ssrf-proxy) for details.
+    </Note>
+
+- **Uncompressed responses.** Dify rejects any `Content-Encoding` other than `identity`.
+
+- **An Agent Card at `/.well-known/agent-card.json`**, at the root of the agent's domain or under its own path, such as `https://agents.example.com/research/.well-known/agent-card.json`.
+
+  If the agent requires a Bearer token, Dify sends it when fetching the Card too, so the Card can be public or behind the same token.
+
+- **An A2A 1.0 HTTP+JSON interface** on the same origin as the Card, listed with `protocolBinding` set to `HTTP+JSON` and `protocolVersion` set to `"1.0"`. Agents that speak only A2A 0.3 can't connect.
+
+- **Bearer token authentication, if the agent requires any.** An agent that requires another scheme, such as an API key or OAuth 2.0, can't connect.
+
+- **A Card that matches the A2A 1.0 schema exactly.** Fields the schema doesn't define and values of the wrong type are rejected. So is any extension marked as required, other than [Traceability](#report-what-it-did).
+
+- **A Card whose `defaultInputModes` accept `text/plain`**, by listing it or a wildcard that covers it, such as `text/*` or `*/*`.
+
+  The task a builder writes in the Agent node is always sent to the agent as `text/plain`, even when the task holds only files. Without such an entry, the agent's nodes can't run, and workflows that use it can't be published.
+
+  If the agent takes files, list their types in `defaultInputModes` too, as described in [Receive the Task](#input).
+
+- **An answer within 30 seconds**, as an HTTP 2xx response with a JSON body (`application/a2a+json` or `application/json`).
+
+    For longer work, return a Task right away. Dify then checks on it until the work finishes or a set [time limit](/en/self-host/use-dify/nodes/agent#external-time-limits) runs out.
+
+For example, an agent at `https://agents.example.com` could serve this Card:
+
+```json agent-card.json
+{
+  "name": "Research agent",
+  "description": "Answers research questions.",
+  "version": "2.3.0",
+  "provider": {
+    "organization": "Example Corp",
+    "url": "https://example.com"
+  },
+  "documentationUrl": "https://docs.example.com/research-agent",
+  "supportedInterfaces": [
+    {
+      "url": "https://agents.example.com/a2a",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": { "streaming": false },
+  "defaultInputModes": ["text/plain", "application/pdf"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "skills": [
+    {
+      "id": "answer",
+      "name": "Answer",
+      "description": "Answers a research question.",
+      "tags": ["research"],
+      "examples": ["What are the main findings of the attached paper?"]
+    }
+  ],
+  "securitySchemes": {
+    "bearerAuth": { "httpAuthSecurityScheme": { "scheme": "bearer" } }
+  },
+  "securityRequirements": [{ "schemes": { "bearerAuth": { "list": [] } } }]
+}
+```
+
+<Info>
+    This sample agent asks for a Bearer token. For an agent that needs no authentication, leave out `securitySchemes` and `securityRequirements`.
+</Info>
+
+Dify reads the Card's name and description only when the agent is connected. To change them later, ask a workspace Owner or Admin to edit them in Dify. Other changes to the Card take effect after an Owner or Admin verifies the connection again.
+
+## What the Agent Receives and Returns {#inputs-and-outputs}
+
+### Receive the Task {#input}
+
+Each call is a `POST` to `message:send` under the interface `url` in the Card, or to `message:stream` if the Card declares streaming. It carries one Message with these parts:
+
+- **The task text**, with its variables filled in, as a text part with `mediaType` set to `text/plain`. It always comes first, even when empty.
+
+- **One part for each file in the task**, with the file's content base64-encoded in `raw`, plus its `filename` and `mediaType`, within the deployment's [file limits](/en/self-host/deploy/configuration/environments#file-limits).
+
+For example, here's the request for the sample Card above on a later turn of a Chatflow conversation, with one PDF in the task:
+
+```http
+POST /a2a/message:send HTTP/1.1
+Host: agents.example.com
+A2A-Version: 1.0
+Authorization: Bearer <token>
+Content-Type: application/a2a+json
+Accept: application/a2a+json
+Accept-Encoding: identity
+
+{
+  "message": {
+    "messageId": "0f8c2a5e-6a43-4e0b-9a59-1c2b3d4e5f60",
+    "role": "ROLE_USER",
+    "parts": [
+      { "text": "Summarize the attached contract and list its renewal terms.", "mediaType": "text/plain" },
+      { "raw": "JVBERi0xLjcKJcfsj6IK…", "filename": "contract.pdf", "mediaType": "application/pdf" }
+    ],
+    "contextId": "ctx-7d1e5b"
+  },
+  "configuration": { "returnImmediately": true, "historyLength": 0, "acceptedOutputModes": [] }
+}
+```
+
+- **`contextId`** appears only from the second turn of a published Chatflow conversation at the same Agent node, and only if your agent returned one on an earlier turn.
+
+  Dify sends no history, so store the conversation's history on your side, keyed by `contextId`. Preview and debug runs start fresh every turn, so publish the Chatflow to try it.
+- **`messageId`** is new on every call, and Dify never resends a call. The only repeat comes from an Agent node set to [Cancel and retry](/en/self-host/use-dify/nodes/agent#wait-limit), which sends the same task as a new call once your agent confirms it has stopped.
+- **`configuration`** asks for a reply without waiting for the work to finish. `acceptedOutputModes` is always empty: return whatever your Card declares.
+
+Dify doesn't pick a skill. Your agent works out what to do from the task text.
+
+To receive files, list their MIME types in the Card's `defaultInputModes`. Types listed only on individual skills are ignored. Dify can send only these types:
+
+| File | MIME type |
+|:--|:--|
+| PDF | `application/pdf` |
+| TXT | `text/plain` |
+| Markdown | `text/markdown` |
+| PNG | `image/png` |
+| JPEG | `image/jpeg` |
+
+To accept several types at once, list a wildcard: `image/*` covers PNG and JPEG, and `*/*` covers all five types.
+
+A Card that accepts `text/plain` also accepts TXT files, so be ready to receive them.
+
+### Return the Result {#output}
+
+Reply with a Message when the answer is ready within the 30 seconds, or with a Task when it takes longer. A minimal completed Task looks like this:
+
+```json
+{
+  "task": {
+    "id": "task-42",
+    "contextId": "ctx-7d1e5b",
+    "status": { "state": "TASK_STATE_COMPLETED" },
+    "artifacts": [
+      { "artifactId": "result", "parts": [{ "text": "The contract renews yearly on 1 March." }] }
+    ]
+  }
+}
+```
+
+A Message reply is wrapped the same way, as `{"message": {…}}`.
+
+Dify reads the result from the artifacts of a completed Task, or from the parts of a Message, using the parts that fit what you return:
+
+| To return | Use | It fills |
+|:--|:--|:--|
+| An answer in text | Text parts | The default `text` output. Several parts are joined. |
+| Values for separate outputs | One JSON object, in a `data` part or in a text part with `mediaType` set to `application/json` | The outputs named after its keys. Keys without a matching output are dropped.<br/><br/> A value of the wrong type for its output fails the node, unless the builder set a default for that output. |
+| Files | File parts, with the content in `raw` or at an HTTPS `url` Dify can download directly (no token, no redirects), plus `filename` and `mediaType` | The node's file output. If the node has none, it fails. |
+
+For example, these artifacts return two values and a file given by link:
+
+```json
+"artifacts": [
+  { "artifactId": "values", "parts": [{ "data": { "vendor_name": "Acme", "price": 1200 } }] },
+  { "artifactId": "quote", "name": "quote_file", "parts": [
+    { "url": "https://files.example.com/quote.pdf", "filename": "quote.pdf", "mediaType": "application/pdf" }
+  ] }
+]
+```
+
+So that the node can use the result:
+
+- **Answer in text, or put a string under a `text` key in your JSON.** Every Agent node that uses your agent starts with one required output, `text`; if your answer doesn't fill it, the node fails unless the builder deletes `text`, turns off its **Required**, or gives it a default value.
+
+  When the result holds a JSON object, its text parts are ignored, so put any text under the `text` key.
+
+- **Make the JSON an object.** A top-level array or a single value fails the node.
+
+- **Return files as PDF, TXT, Markdown, PNG, or JPEG**, within the deployment's [file limits](/en/self-host/deploy/configuration/environments#file-limits): by default 5 files, 15 MB per document, 10 MB per image, and 30 MB in total. Any other file, or one over these limits, fails the node.
+
+- **Name artifacts if you return several kinds of files.** Give each artifact a `name`: its files go to the file output of that name, so builders can add one output for each name you document.
+
+  Without names, all files go to the node's one file output, and a node with several file outputs fails.
+
+- **Return a `contextId`**, in a Task or a Message, so a Chatflow conversation can continue: use the one Dify sent, or create one when Dify sends none. A different one from Dify's fails the call.
+
+- **Set `role` to `ROLE_AGENT` in a Message you return.** A Message without it, or without a `contextId`, fails the call.
+
+- **Stick to the A2A 1.0 shapes.** Fields the schema doesn't define are rejected, including A2A 0.3's `kind`. So is a status message without a `messageId`.
+
+### Fill Outputs Named in the Task (Optional) {#named-outputs}
+
+Builders can declare an output right in the task and tell your agent what to put in it. To support this, have your agent find the output markers in the task text and return a JSON key for each.
+
+Each marker carries the output's name, such as `vendor_name` in this task:
+
+```text wrap
+Compare the vendor quotes below and recommend one. Put the winning vendor's name in [§output:vendor_name:vendor_name§].
+```
+
+To fill this output, your agent should return `{"vendor_name": "Acme"}`.
+
+### Tell Builders What It Returns {#tell-builders}
+
+Builders set up the Agent node's outputs from what you tell them:
+
+- **List everything you return in `defaultOutputModes`, including what individual skills return.** Use `text/plain` or `text/markdown` for text, `application/json` for a JSON object, and the MIME type of each file type.
+
+  Builders see these as **Default output formats** on the agent's overview page.
+
+- **Document the following details on a page linked from `documentationUrl`**:
+
+  - Whether your agent can fill outputs declared in the task.
+
+  - Each JSON key it returns (if any), with the type of its value, such as `vendor_name` as a string and `price` as a number.
+
+  - The files it returns (if any), with their artifact names if you name them.
+
+  Builders open it from **Provider documentation** on the agent's overview page. The link shows only if `documentationUrl` is an `http` or `https` address.
+
+Once the agent is connected, builders see its Card on its overview page. Here's how the sample Card above shows there:
+
+<Frame>
+  ![Agent Card Fields on the Overview Page](/images/use-dify/basic-app/external-agent-card-fields.png)
+</Frame>
+
+## Handle Long Tasks and Cancellation {#long-tasks}
+
+If your reply is a Task that isn't finished, Dify checks on it with `GET tasks/{id}` every 5 seconds until it reaches a final state, or until the node's [wait limit](/en/self-host/use-dify/nodes/agent#wait-limit) or the run's [time budget](/en/self-host/use-dify/nodes/agent#run-time-budget) runs out. Each check expects the Task itself, without the `"task"` wrapper, and with the same `id`.
+
+| State | What Dify does |
+|:--|:--|
+| `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING` | Keeps checking. |
+| `TASK_STATE_INPUT_REQUIRED`, `TASK_STATE_AUTH_REQUIRED` | Keeps checking, as for working. Dify can't reply, so the node waits until its limit. |
+| `TASK_STATE_COMPLETED` | Reads the result into the node's outputs. |
+| `TASK_STATE_FAILED` | Fails the node with `The external task failed.` |
+| `TASK_STATE_REJECTED` | Fails the node with `The external task rejected.` |
+| `TASK_STATE_CANCELED` | Fails the node, unless Dify asked for the cancellation under **Cancel and retry** and has retries left. |
+
+- **Fail the task when the agent can't go on**, rather than asking for input or authorization.
+- **Put failure details where someone can find them.** Builders see only Dify's message, not your status message, so log the cause, or report it as a step through [Traceability](#report-what-it-did).
+
+### Stop When Asked {#cancellation}
+
+Dify sends `POST tasks/{id}:cancel` with the body `{}` when a node's wait limit runs out under **Request cancellation** or **Cancel and retry**, and when someone stops a test on the agent's overview page. Stopping a workflow run sends nothing, so give long tasks a time limit of your own.
+
+- **Confirm only once the work has stopped.** Answer the request with the Task as it stands, and report `TASK_STATE_CANCELED` once the work has stopped, in that answer or in a later check.
+
+  Dify keeps checking for up to 30 seconds by default, as set by the deployment's `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS`. Without the confirmation, the node fails, and **Cancel and retry** doesn't send the task again.
+- **Answer `501` if you can't stop the work.** Dify then ends the wait right away and doesn't retry.
+
+### Stream Updates (Optional) {#streaming}
+
+Dify reads a stream only when you close it or after 30 seconds, so streaming gains nothing in Dify.
+
+Turn it on only if other clients of your agent need it. If you do, set `capabilities.streaming` to `true`. Dify then sends tasks to `message:stream` and reads a `text/event-stream` response, one JSON object per `data:` event:
+
+- **Start with a `task` or `message` event.** After a `task`, send only `statusUpdate` and `artifactUpdate` events for it, each with its `taskId` and `contextId`.
+- **End every event with a blank line**, the last one included. An unterminated last event is dropped.
+- **Close the stream once the task is finished.** If the Task isn't finished when Dify reads the stream, Dify switches to checking on it.
+
+## Report What the Agent Did {#report-what-it-did}
+
+Your agent can also tell Dify more about each call:
+
+- **The steps it took**: implement the [Traceability extension](https://github.com/a2aproject/a2a-samples/blob/main/extensions/traceability/v1/spec.md) and declare it in the Agent Card under `capabilities.extensions`, as `{ "uri": "https://github.com/a2aproject/a2a-samples/extensions/traceability/v1" }`.
+
+  Leave the extension optional, and return steps only on calls that carry the `A2A-Extensions` header: Dify sends it while Tracing is on for the agent.
+
+  If you mark the extension as required, Dify sends the header on every call, and the steps your agent builds while Tracing is off are discarded.
+
+  Once an Owner or Admin [turns on Tracing](/en/self-host/use-dify/build/new-agent/external-agents#internal-tracing), steps show in test results and workflow runs for calls that start from then on.
+
+- **The tokens it used**: add the call's total token count to the `metadata` of the final Task or Message the agent returns, as `"usage": { "totalTokens": 1234 }`. If the agent streams, also put it in the last status update it streams.
+
+  The count is shown in test results and on the agent's monitoring page.

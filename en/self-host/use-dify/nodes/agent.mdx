@@ -1,6 +1,6 @@
 ---
 title: Agent
-description: Run an agent as a step in your workflow, reasoning and using tools to complete a task
+description: "Run an agent as a step in your workflow: give it a task, and it works through it on its own and hands back the results"
 ---
 
 <Tabs>
@@ -119,6 +119,29 @@ description: Run an agent as a step in your workflow, reasoning and using tools 
 
   <Tab title="New Agent" id="new-agent">
 
+  <Note>
+  The new Agent node is in beta. It's on by default on Docker Compose, with its runtime bundled in. In Chatflow apps, it's available once you turn on [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](/en/self-host/deploy/configuration/environments#next_public_enable_agent_v2_in_chatflow).
+
+  For production, replace [`DIFY_AGENT_SERVER_SECRET_KEY`](/en/self-host/deploy/configuration/environments#dify_agent_server_secret_key) and [`DIFY_AGENT_API_TOKEN`](/en/self-host/deploy/configuration/environments#dify_agent_api_token) with your own random values.
+  </Note>
+
+  The new Agent node runs an [agent](/en/self-host/use-dify/build/new-agent/overview) as one step of a workflow. Unlike the classic node's model-with-tools setup, the agent arrives as a complete worker with its own capabilities.
+
+  You pick the agent and tell it what to do. It works through the task on its own and hands the results back to the rest of the flow.
+
+  The agent can be:
+
+  - **An agent from Agents**, when a published agent already does the job.
+  - **A one-time agent**, built on this node for a job only this step needs.
+  - **An [external agent](/en/self-host/use-dify/build/new-agent/external-agents)** that runs outside Dify, once it's connected in **Agents**.
+
+  <Frame>
+    ![Three Kinds of Agents](/images/use-dify/workflow/agent-node-agent-kinds.svg)
+  </Frame>
+
+  <Tabs>
+  <Tab title="Dify Agent" id="dify-agent">
+
   <Warning>
   **Data Security Notice**
 
@@ -127,21 +150,7 @@ description: Run an agent as a step in your workflow, reasoning and using tools 
   If your deployment requires strong isolation or strict security or compliance controls, use separately hardened infrastructure or contact Dify to assess an appropriate Cloud or Enterprise option. For Dify Enterprise, [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
   </Warning>
 
-  <Note>
-  The new Agent node is in beta. It's on by default on Docker Compose, with its runtime bundled in. In Chatflow apps, it's available once you turn on [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](/en/self-host/deploy/configuration/environments#next_public_enable_agent_v2_in_chatflow).
-
-  For production, replace [`DIFY_AGENT_SERVER_SECRET_KEY`](/en/self-host/deploy/configuration/environments#dify_agent_server_secret_key) and [`DIFY_AGENT_API_TOKEN`](/en/self-host/deploy/configuration/environments#dify_agent_api_token) with your own random values.
-  </Note>
-
-  The new Agent node runs an [agent](/en/self-host/use-dify/build/new-agent/overview) as one step of a workflow. Unlike the classic node's model-with-tools setup, the agent arrives as a complete worker with its own capabilities and sandbox.
-
-  You pick the agent and tell it what to do; it works through the task on its own and hands the results back to the rest of the flow.
-
   <a id="choose-an-agent"></a>
-
-  ## Choose an Agent
-
-  When you add the node, pick who does the work:
 
   <Tabs>
     <Tab title="Invite an Agent">
@@ -165,7 +174,7 @@ description: Run an agent as a step in your workflow, reasoning and using tools 
     <Tab title="Start from Scratch">
       Create a one-time agent that lives on this node alone, and configure it right here, the same way you [build](/en/self-host/use-dify/build/new-agent/build) in **Agents**.
 
-      It's like a temp you bring in for one job. If it proves its worth, promote it to **Agents** to reuse it elsewhere.
+      It's like a temp you bring in for one job. If it proves its worth, choose **Save to Agents** to reuse it elsewhere.
 
       <Frame>
         ![Save a One-Time Agent](/images/use-dify/workflow/save-onetime-agent-to-roster.png)
@@ -234,11 +243,147 @@ description: Run an agent as a step in your workflow, reasoning and using tools 
 
   <a id="in-a-chatflow"></a>
 
+  ## Continue Its Session in a Chatflow
+
+  By default, the agent continues its session across the turns of a conversation: it keeps its history and the files it worked on, so it can build on what the user already said. Two Agent nodes in the same Chatflow keep separate sessions.
+
+  If each user message is a separate request, turn off **Continue agent session** below **Agent task**, so earlier turns don't sway the answer. The agent then starts over on each message, with no earlier history or files.
+
+  When you update the agent, in **Agents** or on the node, a conversation already in progress picks up the change only after you publish the Chatflow again. Publishing also clears the agent's earlier history and files in those conversations.
+  
+  <Info>
+  **Preview** keeps its conversation's setup even when you publish, so to try a change there, click **Restart** to start a new conversation.
+  </Info>
+
+  </Tab>
+  <Tab title="External Agent" id="external-agents">
+
+  An external agent is like a contractor from another company. It brings its own capabilities (such as its model, prompt, tools, and skills), so in the node you only give it a specific task, set up the outputs you need from it, and decide how long to wait for it.
+
+  <a id="external-task"></a>
+
+  ## Give It a Task
+
+  In **Agent task**, describe the job and type `/` to pull in text or file variables. The task's text, with every text variable filled in, can be up to 200 KB by default (adjustable with [`MAX_VARIABLE_SIZE`](/en/self-host/deploy/configuration/environments#workflow-runtime)). Longer text fails the node without reaching the agent.
+
+  ### Files in the Task
+
+  Dify sends the agent only PDF, TXT, MD, PNG, and JPEG files. Of those, it sends only the types the agent's **Default input formats** on its overview page cover, by name or by a wildcard such as `image/*`. Any other file, including one given as a URL, makes the node fail.
+
+  If a file variable you pull in comes from users, such as a file field in the [User Input](/en/self-host/use-dify/nodes/user-input#file-input) node, limit that field's **Support File Types** to the types the agent accepts, and set **Upload File Types** to **Local Upload**.
+
+  By default, each task carries up to 5 files: documents up to 15 MB each, images up to 10 MB each, and 30 MB in total. To lower these limits, set the [external agent file limits](/en/self-host/deploy/configuration/environments#file-limits).
+
+  <a id="external-outputs"></a>
+
+  ## Set Up Its Outputs
+
+  <Frame>
+    ![Set Up an External Agent's Outputs](/images/use-dify/workflow/agent-node-external-outputs.svg)
+  </Frame>
+
+  <Steps>
+    <Step title="Find out what the agent returns">
+      On the agent's overview page, click **View documentation** and check **Default output formats**, or ask whoever built the agent. 
+      
+      Find out whether it can fill outputs you name in the task. If it can't, find out what it returns: text, a JSON object (with its keys and their value types), or files.
+    </Step>
+    <Step title="Set up outputs to match">
+      - If it can fill outputs you name: in **Agent task**, type `/`, choose **New output**, name it, and pick its type. Tell the agent what to put in each output:
+
+        ```text wrap
+        Compare the vendor quotes in {{vendor_quotes}} and recommend one. Put the winning vendor's name in {{vendor_name}}.
+        ```
+
+        <Note>
+        Declare them this way, not with the **New output** button under **Output Variables**.
+        </Note>
+
+      - Otherwise: expand **Output Variables** and set up outputs for what it returns:
+
+        - **Text** (shown as `Text` or `Markdown`): keep the default `text` output, which receives the whole answer.
+        - **A JSON object** (shown as `application/json`): click **New output** below the output list and add an output for each key you need, with the key's exact name and the type of its value. Keys you don't add are dropped. 
+        
+          If the object has no `text` key, delete `text` or turn off its **Required**.
+        - **Files** (shown as file formats such as `PDF` or `PNG`): add a `file` output for one file, or `array[file]` for several, named as the agent's documentation specifies. 
+        
+          Without a matching file output, the node fails. If the agent returns only files, delete `text` or turn off its **Required**.
+    </Step>
+    <Step title="Decide what the next steps can't do without">
+      Turn on **Required** for any output the next steps can't do without: if the agent leaves it out, the node fails. The node also fails when the agent returns any output in the wrong type. 
+      
+      When a fallback value would do instead, set it as the output's default under **Show advanced options**, and the node uses it and carries on. File outputs don't take a default.
+
+      <Frame>
+        ![Set a Default Value for an Output](/images/use-dify/workflow/agent-output-default-value.png)
+      </Frame>
+    </Step>
+  </Steps>
+
+  <Info>
+  To branch on what an external agent concludes, declare the deciding value as an output and add an IF/ELSE after the node.
+  </Info>
+
+  <a id="external-time-limits"></a>
+
+  ## Set Time Limits
+
+  Two limits decide how long an external agent can work: the node's own wait limit, and a time budget the whole run shares.
+
+  <a id="wait-limit"></a>
+
+  ### For This Node
+
+  Under **External agent wait limit**, set how long the node waits for the agent, from 1 to 60 minutes (10 by default), and what happens when time runs out. 
+  
+  A shorter limit frees the run sooner when the agent stalls; a longer one gives slow tasks room to finish. For a task that needs more than 60 minutes, turn the limit off and raise the run's [time budget](#run-time-budget).
+
+  - **End waiting**: *the node stops waiting*, and the agent may keep working. Choose it when leaving the agent running does no harm.
+
+  - **Request cancellation**: the node *asks the agent to stop* and waits for it to confirm, up to 30 seconds by default (adjustable with `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS`).
+  
+    If the agent never confirms, the node fails, and the agent may still be running. Choose it when leaving the agent running could change data or run up costs.
+
+  - **Cancel and retry**: the node asks the agent to stop and, once the agent confirms, *sends the task again*, up to **Max retries** times. It suits an agent that sometimes stalls but answers on a second try.
+
+    Actions and charges may repeat. An agent that can't confirm it has stopped isn't retried, and the node fails.
+
+  <Note>
+  When you manually stop a run, the agent may keep working. If it shouldn't, cancel the task where the agent runs.
+  </Note>
+
+  <a id="run-time-budget"></a>
+
+  ### For the Whole Run
+
+  All external agents in a workflow run share one time budget, 1 hour from the start of the run by default. If the budget runs out while an agent is still working, the whole run fails, and the node's error handling doesn't apply.
+
+  To give agents more time, raise [`EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS`](/en/self-host/deploy/configuration/environments#external_agents_logical_budget_seconds) together with `WORKFLOW_MAX_EXECUTION_TIME`: a run gets the smaller of the two.
+
+  <a id="external-failures"></a>
+
+  ## Handle Failures
+
+  A timeout, an error on the agent's side, or a missing required output fails the node. Connect the node's fail branch to a fallback, or have it pass default values to the next steps. 
+  
+  <Info>
+  Default values don't cover a returned file with no file output to receive it, and the node still fails.
+  </Info>
+
+  When the agent itself reports a failure, look in the agent's own logs or its [trace](/en/self-host/use-dify/build/new-agent/external-agents#internal-tracing).
+
+  <a id="external-chatflow"></a>
+
   ## In a Chatflow
 
-  Each turn picks up where the last one left off, so the agent can build on what the user already said. Two Agent nodes in the same Chatflow remember separately.
+  In the published app, every turn of a conversation is sent to the agent as one ongoing exchange, so an agent that keeps history can build on earlier turns. A new conversation, a different agent on the node, or a change to the agent's connection starts a fresh exchange.
 
-  When you update the agent, in **Agents** or on the node, conversations already in progress keep the setup they started with. Start a new conversation to try the change.
+  In **Preview**, every turn starts fresh.
+
+  If a turn ends while the agent is still working, for example on a wait-limit timeout, later turns at this node in the same conversation fail until the task is confirmed finished. If its outcome is never confirmed, they keep failing. To make this less likely, give the node a wait limit the agent can meet.
+
+  </Tab>
+  </Tabs>
 
   </Tab>
 </Tabs>
