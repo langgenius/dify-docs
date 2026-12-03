@@ -36,6 +36,8 @@ Full trace:
 
 Cover: what the variable does in practical terms; the specific features that depend on it (name them); what happens if left empty; what happens if set; key code file paths (no line numbers — they shift).
 
+When the default points at something that lives in a specific account or network, such as a sandbox template, a container image, or a host, check that an operator outside Dify can use it with their own credentials. The verifier compares the page with the env files only, so a default that works only inside Dify's own deployments passes every check: `DIFY_AGENT_E2B_TEMPLATE` defaulted to a template private to Dify's own E2B team, and operators who brought their own E2B key hit an error. If outside operators can't use the default, the row tells them what to set instead, and the S4 report flags the default for an upstream fix. Where the code can't settle it, as with a template's visibility in the provider's console, the S4 report lists it as an open question.
+
 ### Step 3 (S3): Find the operator's task
 
 For every variable a change adds or alters, run the pipeline's task analysis at the depth that change sets. The operator arrives with a goal rather than a variable name, so the lead text and rows must answer what the goal needs: prerequisites, which file a setting takes effect in, how to confirm it works. For a single variable the walk is usually short: Step 2 already covers what breaks when it is empty or wrong, which leaves what to set up first and how to confirm it took effect. A group that sets up something new, such as a runtime backend or an exporter, needs the whole walk.
