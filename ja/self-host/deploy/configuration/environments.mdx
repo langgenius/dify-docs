@@ -1464,9 +1464,9 @@ API とワーカープロセスは、コード実行ノードとテンプレー�
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
 | `WORKFLOW_MAX_EXECUTION_STEPS` | `500` | ワークフロー実行ごとの最大ノード実行回数。ツールノードが呼び出したワークフローツール内部のノードも数えます。超過するとワークフローが終了されます。 |
-| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | ワークフロー実行ごとの最大実行時間（秒）。超過するとワークフローが終了されます。<br/><br/>`APP_MAX_EXECUTION_TIME` と対になる外側の制限です（両方ともデフォルトは 1 時間）。両方を一緒に増やしてください。Agent を利用する場合は、Agent の実行期限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）以上に保ちます。 |
+| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | ワークフロー実行 1 回にかけられる実時間の上限（秒）。上限を超えると、ワークフローは終了します。<br/><br/>`APP_MAX_EXECUTION_TIME` と対になる外側の制限です（両方ともデフォルトは 1 時間）。両方を一緒に増やしてください。Agent を利用する場合は、両方の値を Agent の実行期限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）以上に保ってください。<br/><br/>`EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS` の上限も兼ねます。外部エージェントに 1 時間を超える時間を与えるには、この値と時間予算をあわせて引き上げてください。 |
 | `WORKFLOW_CALL_MAX_DEPTH` | `5` | ネストされたワークフロー呼び出しの最大深度。無限再帰を防止します。 |
-| `MAX_VARIABLE_SIZE` | `204800` | 単一のワークフロー変数の最大サイズ（バイト、200 KB）。 |
+| `MAX_VARIABLE_SIZE` | `204800` | 単一のワークフロー変数の最大サイズ（バイト、200 KB）。<br/><br/>Agent ノードが外部エージェントに送るタスクのテキストにも適用されます。これより長いテキストは送信されず、ノードが `input_variable_too_large` で失敗します。 |
 | `WORKFLOW_FILE_UPLOAD_LIMIT` | `10` | 1 つのファイルアップロードフィールド（ユーザー入力ノードのファイル変数など）における最大ファイル数設定の上限です。ノードパネルの最大ファイル数スライダーはこの値で制限されます。フィールドごとの設定をより大きくするには、この値を上げます。 |
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | ワークフローノード実行レコードの保存先。`rdbms`はすべてをデータベースに保存します。`hybrid` は新しいデータをオブジェクトストレージに保存し、両方から読み取ります。 |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | DSL ファイルエクスポート時にデータセット ID を暗号化。クロス環境インポートを容易にするためにプレーン ID をエクスポートする場合は `false` に設定してください。 |
@@ -1578,9 +1578,11 @@ Go to Anything コマンドパレットの `/create` と `/refine` コマンド�
 
 新しいノードを使い始めた後でオフにすると、公開済みのワークフローは引き続き実行され、リクエストも送信されます。ただし、リクエストのリンクを開くと「not found」ページが表示されます。新しいノードを含むワークフローは、エディターから実行することも公開することもできなくなります。
 
-## 新しい Agent
+## Dify エージェント（新しい Agent） {#agent-new}
 
-新しい Agent は、Docker Compose デプロイで追加サービスとして動作します。追加サービスは、Agent バックエンド、サンドボックス、サンドボックス専用の外向きプロキシです。[`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) を設定すれば、いずれも `docker compose up` で起動します。この機能はデフォルトで有効です。設定の大部分は既存の Compose の値から導出されるため、通常は以下の変数だけを確認すれば十分です。
+新しい Agent は、Docker Compose デプロイで追加サービスとして動作します。追加サービスは、Agent バックエンド、サンドボックス、サンドボックス専用の外向きプロキシです。[`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) を設定すれば、いずれも `docker compose up` で起動します。
+
+この機能はデフォルトで有効です。設定の大部分は既存の Compose の値から導出されるため、通常は以下の変数だけを確認すれば十分です。
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
 
@@ -1828,6 +1830,127 @@ OpenShell に切り替えるには、次の手順を実行します：
 | `DIFY_AGENT_TRAJECTORY_SCHEDULE_DELAY_MS` | `5000` | バッチエクスポートの間隔（ミリ秒）。 |
 | `DIFY_AGENT_TRAJECTORY_EXPORT_TIMEOUT_MS` | `5000` | 1 バッチのエクスポートにかける制限時間（ミリ秒）。コレクターへの各 HTTP リクエストのタイムアウトは変わらず、5 秒に固定されている。 |
 
+## 外部エージェント {#external-agents}
+
+[外部エージェント](/ja/self-host/use-dify/build/new-agent/external-agents) は、Dify の外部で動作し、ワークフローから A2A（Agent2Agent）で呼び出すエージェントです。
+
+外部エージェントはデフォルトで無効です。有効にするには、次の手順を実行します：
+
+1. `docker/.env` で、`COMPOSE_PROFILES` に `external-agents` を追加します（例：`weaviate,postgresql,collaboration,external-agents`）。このプロファイルで `worker_external_agents` が起動します。
+2. `docker/envs/core-services/api-worker.env` で、[`EXTERNAL_AGENTS_ENABLED`](#external_agents_enabled) を `true` に設定します。このファイルがまだない場合は、先に `api-worker.defaults` をコピーして作成してください。
+3. Chatflow アプリでも外部エージェントを使うには、`docker/envs/core-services/web.env` で [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](#next_public_enable_agent_v2_in_chatflow) を `true` に設定します。
+
+    Workflow アプリでは、[`NEXT_PUBLIC_ENABLE_AGENT_V2`](#next_public_enable_agent_v2) がデフォルトの `true` のままであれば利用できます。
+
+4. エージェントが自社のネットワーク内で動作している場合は、SSRF プロキシからそのエージェントに到達できるようにします。`docker/envs/infrastructure/ssrf-proxy.env` で、IP アドレスまたはアドレス範囲を `SSRF_PROXY_ALLOW_PRIVATE_IPS` に追加するか、ホスト名を `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` に追加します。
+
+    許可したアドレスには HTTP リクエストノードやツールからも到達できるため、エージェント自身のホストだけを指定してください。
+
+    エージェントの証明書がプライベート CA から発行されている場合は、[Dify がその CA を信頼するよう設定](#ネットワークとタイムアウト) も行ってください。
+5. [変数の設定](#変数の設定) のコマンドで変更を適用します。
+6. `docker compose logs worker_external_agents` に `Starting Celery worker with queues: external_agents` が出力されていることを確認します。また、**Agents** ページの **外部エージェント** に `このデプロイでは外部エージェントの実行が無効になっています。` が表示されなくなったことも確認します。
+
+外部エージェントは、新しい Agent の Agent バックエンドやサンドボックスを使用しません。ただし、API とワーカーは Agent バックエンドに依存しているため、これらのサービスは停止しないでください。
+
+その他の `EXTERNAL_AGENTS_*` 変数も `api-worker.env` で設定します。ただし、`EXTERNAL_AGENTS_WORKER_CONCURRENCY` だけは `docker/.env` で設定します。各変数の説明に記載された範囲外の値を指定すると、API、ワーカー、Beat が起動しなくなります。
+
+### EXTERNAL_AGENTS_ENABLED
+
+デフォルト値：`false`
+
+デプロイで外部エージェントを有効にします。`COMPOSE_PROFILES` に `external-agents` プロファイルが含まれている場合にのみ機能します。
+
+`docker/envs/core-services/api-worker.env` で設定してください。このファイルは、API、ワーカー、Beat、`worker_external_agents` のすべてが読み込みます。`docker/.env` に設定した値は、このファイルの値より優先されます。`api.env`、`worker.env`、`worker-beat.env` には設定しないでください。各プロセスは、それぞれが読み込んだ値を使います。これらのファイルを読み込むのは一部のプロセスだけなので、設定がすべてのプロセスに届きません。
+
+`false` の間は、既存のノードからの新しい呼び出しが `external_agents_disabled` で拒否され、ワークフローのノード一覧にも接続済みのエージェントが表示されなくなります。エージェントを接続、検証、テストしようとすると、HTTP 503 エラーになります。接続済みのエージェントは、**Agents** ページには引き続き表示されます。
+
+呼び出しの処理中に無効にする場合は、[`EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED`](#external_agents_drain_while_disabled) の手順に従ってください。
+
+### ネットワークとタイムアウト
+
+エージェントへのリクエストと、リンクからのファイルのダウンロードは、[SSRF プロキシ](#ssrf-プロキシ) を経由します。リンクからのダウンロードには、テスト用にリンクとして貼り付けたファイルや、エージェントがリンクとして返すファイルが含まれます。
+
+エージェントのアドレスには、ポート 443 の HTTPS を使用する必要があります。リダイレクトには従わないため、各エージェントはリダイレクト後の最終的なアドレスで接続してください。証明書は TLS 検証に合格する必要があります。自己署名証明書や、プライベート認証局（CA）が発行した証明書は、Dify がその CA を信頼していない限り検証に失敗します。
+
+Dify にプライベート CA を信頼させるには、次の手順を実行します：
+
+1. 公開 CA の証明書に自社の CA 証明書を加えた PEM バンドルを作成します。たとえば、Python の `certifi` バンドルに自社の CA を追記したものです。
+
+    公開 CA の証明書は削除しないでください。このバンドルを使うコンテナでは、すべての HTTPS リクエストで、公開 CA の証明書の代わりにこのバンドルが使われます。HTTP リクエストノードからのリクエストも対象です。
+
+    自社の証明書には、Authority Key Identifier などの標準的な X.509 拡張が必要です。含まれていないと、Python の厳格なチェックで拒否されます。
+2. Compose のオーバーライドファイルで、バンドルを `api` と `worker_external_agents` サービスにマウントし、それぞれの `environment` で `SSL_CERT_FILE` にそのパスを設定します。
+
+    `api-worker.env` のような共有の env ファイルには設定しないでください。バンドルのないコンテナにも設定が渡り、それらのコンテナの HTTPS リクエストが失敗します。
+3. `docker compose up -d` を実行して適用します。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` | `5` | エージェントへの各リクエストで接続を確立するまでの時間（秒）。対象は、検証時の Agent Card の取得、タスクの送信、ステータスの確認、キャンセル。リンクからのファイルのダウンロードにも適用される。<br/><br/>これらのリクエストでは、`SSRF_DEFAULT_CONNECT_TIME_OUT` の代わりにこの値が使われる。低速なネットワークで検証が接続タイムアウトで失敗する場合は、値を引き上げる。<br/><br/>1～30 を指定でき、`EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` 以下にする必要がある。 |
+| `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` | `30` | エージェントへの 1 回のリクエストにかけられる最長時間（秒）。検証時のリクエストも含む。これらのリクエストでは、`SSRF_DEFAULT_TIME_OUT`、`SSRF_DEFAULT_READ_TIME_OUT`、`SSRF_DEFAULT_WRITE_TIME_OUT` の代わりにこの値が使われる。<br/><br/>デフォルト値が上限でもある。応答しなくなったエージェントを早めに打ち切るには、値を下げる。応答に時間がかかるエージェントは、Dify を待たせずにすぐ Task を返すようにする。<br/><br/>1～30 を指定でき、`EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` 以上にする必要がある。 |
+| `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS` | `30` | タスクの送信時に、Dify がエージェントの応答を待ち受ける時間（秒）。ストリーミングで応答するエージェントの場合、最初の応答の後に送られる更新も含む。`EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` を超えて待つことはない。<br/><br/>応答が未完了の Task で終わった場合は、その Task のステータス確認に移る。時間内に Task も Message も届かない場合、ノードは失敗する。エージェントがタスクを開始したかどうかを Dify は判断できないため、タスクは再送されない。<br/><br/>値を下げると `worker_external_agents` のプロセスを早く解放できるが、応答の遅いエージェントは失敗するようになる。1～30 を指定できる。 |
+| `EXTERNAL_AGENTS_POLL_SECONDS` | `5` | Dify がエージェントの結果を待つ間に行うステータス確認の間隔（秒）。これに最大 1 秒のランダムな遅延が加わる。<br/><br/>値を上げるとエージェントへのリクエストは減るが、タスクの完了に気付くのが遅くなる。1～60 を指定できる。 |
+| `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` | `30` | Dify がエージェントからのキャンセル確認を待つ時間（秒）。エージェントの概要ページでテストを停止したときに適用される。**キャンセルを要求** または **キャンセルして再試行** を設定した Agent ノードが待機上限に達したときも同様。実行の期限を超えることはない。<br/><br/>時間内に確認が得られない場合、呼び出しは `Dify could not confirm cancellation. The external task may still be running.` または `Cancellation confirmation deadline was reached.` で終了する。「キャンセルして再試行」を設定したノードは、エージェントがキャンセルを確認してから次の試行を開始する。<br/><br/>正常に停止するまでに時間がかかるエージェントでは、値を引き上げる。その分、ノードが失敗または再試行するまでの待ち時間も長くなる。1～60 を指定できる。 |
+| `EXTERNAL_AGENTS_TRACKING_SECONDS` | `86400` | Agent ノードが待機をやめた後も、Dify がエージェントの未完了のタスクをバックグラウンドで確認し続ける時間（秒）。デフォルトは 24 時間。確認回数が `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` に達した場合も停止する。<br/><br/>タスクの終了前に確認が停止すると、同じ Chatflow の会話では、以降のターンがそのノードで失敗し続ける。値を下げるのは、エージェントがこの時間内に余裕をもって完了する場合に限る。<br/><br/>エージェントの概要ページでテスト結果を閲覧できる期間もこの値で決まる。期間を過ぎると `The temporary test result has expired.` と表示される。60～86400 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` | `60` | Agent ノードが待機をやめてから、最初のバックグラウンド確認までの遅延（秒）。以降の間隔は 3 回まで倍になり、`EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` で頭打ちになる。デフォルトでは 60、120、240 秒、以降は 300 秒になる。<br/><br/>値を下げると、タイムアウト後の Chatflow のターンが早く回復するが、エージェントへのリクエストが増える。1～300 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` | `300` | バックグラウンド確認の間隔の上限（秒）。`EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` より小さい場合、2 回目以降の間隔はすべてこの値になる。<br/><br/>値を下げるとタスクの完了に早く気付けるが、`EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` を早く使い切る。上限が 300 回で間隔が 60 秒の場合、約 5 時間で確認が停止する。1～300 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` | `300` | 1 つのタスクに対するバックグラウンド確認の最大回数。この回数と `EXTERNAL_AGENTS_TRACKING_SECONDS` のどちらかに先に達した時点で、確認は停止する。<br/><br/>値を下げると確認が早く停止し、`EXTERNAL_AGENTS_TRACKING_SECONDS` を下げた場合と同じく Chatflow の会話に影響するおそれがある。1～300 を指定できる。 |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+デフォルト値：`3600`
+
+外部エージェントを含む Workflow アプリや Chatflow アプリの実行に適用される時間予算（秒）です。実行全体に対する実時間で、実行の開始とともに計測が始まり、すべてのノードが対象になります。そのため、エージェントの前後にある時間のかかるステップも、この予算を消費します。人間の入力ノードの応答待ちだけで一時停止している時間は計上されません。
+
+予算を使い切ると、実行全体が終了します。ノードの実行中であれば `Aborted: External workflow logical execution budget exceeded.` で停止し、エージェントを待っている間であれば `Workflow logical budget expired before external result consumption.` で失敗します。待機中の呼び出しは `logical_deadline_exceeded` で終了します。
+
+実行には、この値と [`WORKFLOW_MAX_EXECUTION_TIME`](#ワークフローランタイム) のうち小さい方が適用されます。エージェントに与える時間を延ばすには、`api-worker.env` で両方を引き上げてください。1 回の呼び出しに 1 時間を超える時間がかかる場合は、そのノードの [待機上限](/ja/self-host/use-dify/nodes/agent#wait-limit) もオフにしてください。待機上限は 3600 秒を超えて設定できません。
+
+60 以上を指定してください。
+
+### ファイル制限 {#file-limits}
+
+これらの制限は、タスクでエージェントに送るファイルと、結果として返されるファイルに適用されます。ドキュメントは PDF、TXT、MD ファイル、画像は PNG、JPEG ファイルです。それ以外の形式は、サイズにかかわらず拒否されます。制限を超えるファイルも拒否され、ノードは各制限の行に記載されたコードで失敗します。
+
+これらの制限は下げることしかできません。デフォルト値より大きい値を指定すると、API、ワーカー、Beat が起動しなくなります。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_MAX_FILES` | `5` | 1 つのタスクまたは結果に含められるファイル数の上限。`UPLOAD_FILE_BATCH_LIMIT` によっても制限される。超過すると `too_many_files` で拒否される。 |
+| `EXTERNAL_AGENTS_DOCUMENT_BYTES` | `15728640` | ドキュメント 1 件あたりの最大サイズ（バイト単位、15 MB）。`UPLOAD_FILE_SIZE_LIMIT` によっても制限される。これより大きいドキュメントは `file_too_large` で拒否される。 |
+| `EXTERNAL_AGENTS_IMAGE_BYTES` | `10485760` | 画像 1 件あたりの最大サイズ（バイト単位、10 MB）。`UPLOAD_IMAGE_FILE_SIZE_LIMIT` によっても制限される。これより大きい画像は `file_too_large` で拒否される。 |
+| `EXTERNAL_AGENTS_TOTAL_FILE_BYTES` | `31457280` | 1 つのタスクまたは結果に含まれるファイルの合計サイズの上限（バイト単位、30 MB）。ファイルの合計がこれを超えるタスクは `file_total_too_large` で拒否される。結果の場合は、合計がこの値を超えた時点のファイルが `file_too_large` で拒否される。 |
+
+### ワーカーと同時実行数
+
+`worker_external_agents` は、専用のキューから処理を受け取り、エージェントへのタスクの送信、ステータスの確認、キャンセルを行います。その後のワークフローの再開は、通常の `worker` が担当します。
+
+また、これらの呼び出しのトレースを [`OPS_TRACE_QUEUE`](#llmops-トレース配信) から取り出し、エージェント側と呼び出し元アプリ側の両方のトレースプロバイダーに配信します。このワーカーのキューをカスタマイズしている場合は、`OPS_TRACE_QUEUE` を含めたままにしてください。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 外部エージェントのすべての処理に使う Celery キュー。`worker_external_agents` は、`CELERY_QUEUES` や `CELERY_WORKER_QUEUES` ではなく、この変数からキューを取得する。<br/><br/>変更する場合は、`api-worker.env` で API、ワーカー、Beat に同じ値を設定する。どのワーカーも待ち受けていないキューに送られたタスクは実行されない。 |
+| `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` のプロセス数。各プロセスは、外部エージェントの処理を一度に 1 件ずつ実行する。<br/><br/>タスクの送信では、Dify が応答を待ち受ける間（最長 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`）、プロセスが占有される。時間のかかるタスクの完了を待つ間は、プロセスを占有しない。<br/><br/>多くのタスクが同時に開始され、エージェントの応答に数秒かかる場合は、値を引き上げる。<br/><br/>Compose が読み込む `docker/.env` で設定する。`CELERY_WORKER_CONCURRENCY` はこのワーカーには影響しない。 |
+| `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 1 つのワークスペースで同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行されるため、タスクの完了に気付くのが遅くなる。<br/><br/>ワークスペースで多数の外部エージェント呼び出しを同時に実行する場合は、値を引き上げる。1 以上を指定する。 |
+| `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | ワークスペース内で、1 つのエージェントアドレスに対して同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行される。この上限は、確認の集中から各エージェントを守るためのもの。エージェントがより多くのリクエストを処理できる場合に限り、値を引き上げる。1 以上を指定する。 |
+| `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 1 つのプロセスが同時に開いておけるリクエストの最大数。エージェントへのリクエストと、リンクからのファイルのダウンロードは別々に数える。エージェントの検証や、貼り付けたリンクからのテストファイルのダウンロードを行う API にも適用される。<br/><br/>上限に達すると、新しいリクエストは待機せずにすぐ失敗する。タスクの送信ではノードが `io_capacity_exhausted` で失敗し、ステータス確認は次回の確認時に再試行される。<br/><br/>ノードがこのコードで失敗する場合は、値を引き上げる。1 以上を指定する。 |
+
+### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
+
+デフォルト値：`false`
+
+外部エージェントを無効にした後も、処理中の呼び出しの追跡を続けます。新しい呼び出しはブロックされたまま、ステータス確認、クリーンアップ、トレースのエクスポートは継続します。
+
+`EXTERNAL_AGENTS_ENABLED` が `false` の間だけ有効で、`worker_external_agents` が動作している必要があります。この変数を有効にしないと、外部エージェントを無効にした時点で、これらの確認、クリーンアップ、エクスポートも停止します。
+
+外部エージェントの利用を終了するには、次の手順を実行します：
+
+1. `api-worker.env` で、`EXTERNAL_AGENTS_ENABLED` を `false` に、この変数を `true` に同時に設定し、[変更を適用](#変数の設定) します。
+2. 最後の呼び出しが終了してから少なくとも `EXTERNAL_AGENTS_TRACKING_SECONDS`（デフォルトは 24 時間）の間、Beat、`worker_external_agents`、`OPS_TRACE_QUEUE` を読み取るワーカーを動かし続けます。
+
+    Dify は呼び出しがすべて終わったことを通知しません。また、バックグラウンド確認は、ノードが待機をやめてからその時間が経つまで続きます。
+3. この変数を `false` に戻して変更を適用します。その後、`worker_external_agents` を停止し、`COMPOSE_PROFILES` から `external-agents` を削除します。
+
 ## データベースサービス
 
 Docker Compose でデータベースと Redis のコンテナを直接設定します。「ミドルウェアスタック」と記した行は、[ソースコードからのデプロイ](/ja/self-host/deploy/advanced-deployments/local-source-code) で起動するスタックにのみ適用され、そのスタックの `middleware.env` で設定します。フル構成の Compose スタックでは、これらのサービスは内部ネットワークに留まります。
@@ -1925,8 +2048,8 @@ API への直接接続は、信頼できる呼び出し元だけに許可して�
 | `SSRF_COREDUMP_DIR` | `/var/spool/squid` | コアダンプディレクトリ。 |
 | `SSRF_SANDBOX_PROXY_PORT` | `8194` | SSRF プロキシがサンドボックスサービスへの送信トラフィックをリバースプロキシするためにリッスンするポート。 |
 | `SSRF_SANDBOX_PROXY_HOST` | `sandbox` | SSRF プロキシの転送先となるサンドボックスサービスのホスト名。 |
-| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | SSRF プロキシが通過を許可するプライベート IP アドレスまたは CIDR 範囲（カンマ区切り）。プロキシを経由するすべてのリクエストが対象。HTTP リクエストノード、ツール、セルフホストの Firecrawl または WaterCrawl サーバーを使う **ウェブサイトから同期** など。[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーも対象になる。ホスト名を許可するには `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` を使う。<br/><br/>許可した範囲内のアドレスには、どの HTTP リクエストノードやツールからも到達できるようになる。プライベートネットワーク全体ではなく、Dify が到達する必要のあるホストだけを指定すること。<br/><br/>`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`192.168.0.189,10.0.20.0/29` |
-| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | プライベートアドレスに解決される場合でも SSRF プロキシが通過を許可するホスト名（カンマ区切り）。[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのホストなどを指定する。名前は完全一致で照合される。先頭にドットを付けると（`.corp.internal`）、サブドメインも対象になる。<br/><br/>`SSRF_PROXY_ALLOW_PRIVATE_IPS` と同じく対象を必要最小限に絞り、`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`firecrawl.internal` |
+| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | SSRF プロキシが通過を許可するプライベート IP アドレスまたは CIDR 範囲（カンマ区切り）。プロキシを経由するすべてのリクエストが対象。HTTP リクエストノード、ツール、外部エージェントのほか、[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのリクエストも該当する。セルフホストの Firecrawl または WaterCrawl サーバーを使う **ウェブサイトから同期** も同様。ホスト名を許可するには `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` を使う。<br/><br/>許可した範囲内のアドレスには、どの HTTP リクエストノードやツールからも到達できるようになる。プライベートネットワーク全体ではなく、Dify が到達する必要のあるホストだけを指定すること。<br/><br/>`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`192.168.0.189,10.0.20.0/29` |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | プライベートアドレスに解決される場合でも SSRF プロキシが通過を許可するホスト名（カンマ区切り）。外部エージェントのホストや、[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのホストなどを指定する。名前は完全一致で照合される。先頭にドットを付けると（`.corp.internal`）、サブドメインも対象になる。<br/><br/>`SSRF_PROXY_ALLOW_PRIVATE_IPS` と同じく対象を必要最小限に絞り、`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`firecrawl.internal` |
 | `SSRF_DEFAULT_TIME_OUT` | `5` | プロキシされたリクエストのデフォルト全体タイムアウト（秒）。 |
 | `SSRF_DEFAULT_CONNECT_TIME_OUT` | `5` | デフォルト接続タイムアウト（秒）。 |
 | `SSRF_DEFAULT_READ_TIME_OUT` | `5` | デフォルト読み取りタイムアウト（秒）。 |
@@ -1940,7 +2063,7 @@ Compose の設定は `docker/.env` に記述してください。Compose は、�
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
-| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 起動する同梱サービスのコンテナを選ぶ。`postgresql` や `weaviate` など、同梱のデータベースとベクトルストアのプロファイルを含める。プロファイルが含まれていない同梱サービスは起動しない。<br/><br/>`collaboration` プロファイルは、専用の `api_websocket` コンテナを起動する。このプロファイルを削除するのは、`ENABLE_COLLABORATION_MODE` を `false` に設定する場合だけにする。 |
+| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 起動する同梱サービスのコンテナを選ぶ。`postgresql` や `weaviate` など、同梱のデータベースとベクトルストアのプロファイルを含める。プロファイルが含まれていない同梱サービスは起動しない。<br/><br/>`collaboration` プロファイルは、専用の `api_websocket` コンテナを起動する。このプロファイルを削除するのは、`ENABLE_COLLABORATION_MODE` を `false` に設定する場合だけにする。<br/><br/>`external-agents` プロファイルは、`worker_external_agents` を起動する。外部エージェントを有効にする手順は、[外部エージェント](#external-agents) を参照。 |
 | `EXPOSE_NGINX_PORT` | `80` | Nginx HTTP にマッピングされるホストポート。 |
 | `EXPOSE_NGINX_SSL_PORT` | `443` | Nginx HTTPS にマッピングされるホストポート。 |
 
