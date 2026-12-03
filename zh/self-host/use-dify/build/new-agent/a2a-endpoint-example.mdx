@@ -1,0 +1,525 @@
+---
+title: 用 A2A 端点封装 Agent
+sidebarTitle: 端点示例
+description: 用 Python 为现有 Agent 构建一个最小 A2A 端点，部署到 HTTPS 后在 Dify 中运行
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/self-host/use-dify/build/new-agent/a2a-endpoint-example)。
+
+Agent 的代码、工具和模型凭据都保留在你的服务器上，Dify 通过 [A2A](https://a2a-protocol.org) 向它发送任务。A2A 是一项开放协议，用于连接基于不同系统构建的 Agent。
+
+下面的 Python 封装代码无需 A2A SDK，就能处理 Dify 为文本任务发送的 A2A 1.0 HTTP+JSON 请求。它把任务保存在内存中，并且只接受文本。这足以完成连接；正式依赖它之前，先按 [投入生产前](#投入生产前) 中的说明修改。
+
+如果你的 Agent 已通过 JSON-RPC 提供 A2A 0.3 服务，或提供的是 Chat Completions API，Dify 无法直接调用它，可在它前面加上这段封装代码。Dify 发送和期望收到的全部内容，详见 [为接入 Dify 准备 Agent](/zh/self-host/use-dify/build/new-agent/prepare-external-agents)。
+
+## 开始前的准备
+
+准备好以下条件：
+
+- Python 3.11 或更高版本、Bash 和 `curl`
+- Docker；如果要把端点部署到自己的 HTTPS 主机，也可以改用能创建虚拟环境、带有 `pip` 的 Python 环境
+- 现有 Agent 的 Python 入口函数、SDK 或 HTTP 端点
+- 已开启 [外部 Agent](/zh/self-host/use-dify/build/new-agent/external-agents) 功能的 Dify 部署
+
+## 创建端点
+
+在新目录中，将下面的完整代码保存为 `agent_endpoint.py`。首次测试时，先不要改动 `run_agent`。
+
+```python agent_endpoint.py wrap
+"""Single-process, text-only A2A 1.0 HTTP+JSON teaching example.
+
+Tasks disappear on restart; use one Uvicorn worker. Replace run_agent with your
+existing synchronous function. Context IDs correlate calls, but this function
+does not retain conversation history. Production needs durable tasks and jobs,
+input limits, expiry, and real cancellation if offered.
+"""
+
+import asyncio
+import copy
+import logging
+import os
+import secrets
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+
+BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+TOKEN = os.environ["AGENT_TOKEN"]
+if not TOKEN or not TOKEN.isascii() or any(ord(char) <= 32 or ord(char) == 127 for char in TOKEN):
+    raise ValueError("AGENT_TOKEN must be nonempty ASCII without whitespace or control characters")
+origin = urlsplit(BASE_URL)
+if (origin.scheme not in {"http", "https"} or not origin.netloc or origin.path
+        or origin.query or origin.fragment or origin.username or origin.password):
+    raise ValueError("PUBLIC_BASE_URL must be an origin, for example https://agent.example.com")
+
+app = FastAPI()
+tasks: dict[str, dict] = {}
+logger = logging.getLogger("uvicorn.error")
+
+
+def run_agent(text: str) -> str:
+    """Replace this body with your existing agent call; return its final text."""
+    return f"Your agent received: {text}"
+
+
+def reply(value: dict, status_code: int = 200) -> JSONResponse:
+    return JSONResponse(value, status_code=status_code, media_type="application/a2a+json")
+
+
+def require_auth(authorization: str = Header(default="")) -> None:
+    if not secrets.compare_digest(authorization.encode(), f"Bearer {TOKEN}".encode()):
+        raise HTTPException(401, "Bearer token required", headers={"WWW-Authenticate": "Bearer"})
+
+
+def is_text_part(part: object) -> bool:
+    return (isinstance(part, dict) and set(part) <= {"text", "mediaType", "metadata"}
+            and isinstance(part.get("text"), str) and part.get("mediaType", "text/plain") == "text/plain"
+            and isinstance(part.get("metadata", {}), dict))
+
+
+@app.get("/.well-known/agent-card.json")
+async def agent_card():
+    return reply({
+        "name": "My Python agent",
+        "description": "Wraps an existing text-to-text Python function.",
+        "version": "1.0.0",
+        "supportedInterfaces": [{"url": BASE_URL + "/a2a", "protocolBinding": "HTTP+JSON",
+                                 "protocolVersion": "1.0"}],
+        "capabilities": {"streaming": False},
+        "defaultInputModes": ["text/plain"],
+        "defaultOutputModes": ["text/plain"],
+        "skills": [{"id": "answer", "name": "Answer", "description": "Answer a text request.",
+                    "tags": ["text"]}],
+        "securitySchemes": {"bearerAuth": {"httpAuthSecurityScheme": {"scheme": "bearer"}}},
+        "securityRequirements": [{"schemes": {"bearerAuth": {"list": []}}}],
+    })
+
+
+async def execute(task_id: str, text: str) -> None:
+    task = tasks[task_id]
+    task["status"] = {"state": "TASK_STATE_WORKING"}
+    try:
+        result = await asyncio.to_thread(run_agent, text)
+        if not isinstance(result, str):
+            raise TypeError("run_agent must return text")
+        task["artifacts"] = [{"artifactId": str(uuid4()), "name": "text", "parts": [{"text": result}]}]
+        task["status"] = {"state": "TASK_STATE_COMPLETED"}
+    except Exception:
+        logger.exception("Task %s failed", task_id)
+        # Never return exception text, stack traces, prompts, or credentials.
+        task["status"] = {"state": "TASK_STATE_FAILED", "message": {
+            "messageId": str(uuid4()), "role": "ROLE_AGENT", "contextId": task["contextId"],
+            "parts": [{"text": "The agent could not complete this request."}],
+        }}
+
+
+@app.post("/a2a/message:send", dependencies=[Depends(require_auth)])
+async def send_message(request: Request, background: BackgroundTasks):
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "A JSON request body is required") from None
+    message = body.get("message") if isinstance(body, dict) else None
+    config = body.get("configuration", {}) if isinstance(body, dict) else {}
+    if not isinstance(message, dict) or not isinstance(config, dict):
+        raise HTTPException(400, "message and configuration must be objects")
+    if message.get("role") != "ROLE_USER" or not isinstance(message.get("messageId"), str) or not message["messageId"]:
+        raise HTTPException(400, "A user message with a messageId is required")
+    if config.get("returnImmediately") is not True:
+        raise HTTPException(400, "This example requires returnImmediately: true")
+    if "taskId" in message:
+        raise HTTPException(400, "This example creates new tasks only")
+    parts = message.get("parts")
+    if not isinstance(parts, list) or not parts or not all(is_text_part(p) for p in parts):
+        raise HTTPException(415, "Only text Parts are supported; files and data are rejected")
+    text = "\n".join(p["text"] for p in parts)
+    if not text.strip():
+        raise HTTPException(400, "Input text must not be empty")
+    context_id = message.get("contextId", str(uuid4()))
+    if not isinstance(context_id, str) or not context_id:
+        raise HTTPException(400, "contextId must be a nonempty string when supplied")
+    modes = config.get("acceptedOutputModes", [])
+    if not isinstance(modes, list) or (modes and "text/plain" not in modes):
+        raise HTTPException(406, "This example returns text/plain only")
+    task_id = str(uuid4())
+    tasks[task_id] = {"id": task_id, "contextId": context_id, "status": {"state": "TASK_STATE_SUBMITTED"}}
+    logger.info("Task %s received (context %s)", task_id, context_id)
+    response = reply({"task": copy.deepcopy(tasks[task_id])})
+    background.add_task(execute, task_id, text)
+    return response
+
+
+@app.get("/a2a/tasks/{task_id}", dependencies=[Depends(require_auth)])
+async def get_task(task_id: str):
+    if task_id not in tasks:
+        raise HTTPException(404, "Task not found")
+    return reply(copy.deepcopy(tasks[task_id]))
+
+
+@app.post("/a2a/tasks/{task_id}:cancel", dependencies=[Depends(require_auth)])
+async def cancel_task(task_id: str):
+    # Do not report CANCELED while the Python function keeps running.
+    raise HTTPException(501, "Cancellation is not implemented")
+```
+
+封装代码会立即返回一个已提交的 Task，在后台运行 `run_agent`，并让 Dify 轮询，直到 Task 完成。它公开的 Agent Card 告诉 Dify 请求应发往哪里，以及任务需要 Bearer 令牌。
+
+连接之前，按你希望 Agent 在 Dify 中呈现的样子，设置 Card 的 `name`、`description` 和 `skills`。各字段在 Dify 中的显示位置，详见 [为接入 Dify 准备 Agent](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#tell-builders)。
+
+## 在本地运行并检查
+
+以下命令都在同一个 Bash 终端中执行，以便共用令牌和配置。选择一个空闲的本地端口：示例使用 `8000`，若已被占用，将 `AGENT_DEMO_PORT` 设为其他端口。生成令牌，但不显示其内容：
+
+```bash
+set -o pipefail
+export AGENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export AGENT_DEMO_PORT=8000
+export PUBLIC_BASE_URL="http://127.0.0.1:$AGENT_DEMO_PORT"
+```
+
+然后选择运行端点的方式。如果没有自己的 HTTPS 主机，选择 **Docker**：为端点提供临时 HTTPS 地址的隧道，同样在 Docker 中运行。
+
+<Tabs>
+  <Tab title="Docker">
+    将下面的 `Dockerfile` 保存到 `agent_endpoint.py` 所在的目录：
+
+```dockerfile Dockerfile
+ARG PYTHON_BASE=python:3.13-slim-bookworm
+FROM ${PYTHON_BASE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/venv/bin:$PATH
+
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install --no-cache-dir \
+       fastapi==0.165.0 pydantic==2.14.4 uvicorn==0.54.0
+
+WORKDIR /app
+COPY agent_endpoint.py /app/agent_endpoint.py
+USER 65532:65532
+EXPOSE 8000
+CMD ["python", "-m", "uvicorn", "agent_endpoint:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+```
+
+    构建镜像，为此示例创建网络，然后启动端点：
+
+```bash
+export AGENT_DEMO_NAME="dify-agent-demo-$(python3 -c 'from uuid import uuid4; print(uuid4().hex[:8])')"
+docker build --tag "$AGENT_DEMO_NAME" .
+docker network create "$AGENT_DEMO_NAME"
+docker run --detach \
+  --name "$AGENT_DEMO_NAME-endpoint" \
+  --network "$AGENT_DEMO_NAME" --network-alias agent-endpoint \
+  --publish "127.0.0.1:$AGENT_DEMO_PORT:8000" \
+  --env AGENT_TOKEN --env PUBLIC_BASE_URL \
+  "$AGENT_DEMO_NAME"
+docker logs "$AGENT_DEMO_NAME-endpoint"
+```
+
+    反复执行查看日志的命令，直到 Uvicorn 提示启动完成。
+  </Tab>
+  <Tab title="Python">
+    创建虚拟环境并安装依赖：
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install fastapi==0.165.0 pydantic==2.14.4 uvicorn==0.54.0
+```
+
+    在后台启动 1 个 Uvicorn Worker：
+
+```bash
+python -m uvicorn agent_endpoint:app --host 0.0.0.0 --port "$AGENT_DEMO_PORT" --workers 1 &
+AGENT_SERVER_PID=$!
+```
+
+    等待 Uvicorn 提示启动完成。
+  </Tab>
+</Tabs>
+
+获取 Agent Card：
+
+```bash
+curl --fail-with-body "$PUBLIC_BASE_URL/.well-known/agent-card.json"
+```
+
+Agent Card 中的接口地址应为本地源地址加上 `/a2a`，例如 `http://127.0.0.1:8000/a2a`。
+
+构造一个带唯一消息 ID 的请求，发送后保存返回的任务 ID：
+
+```bash
+AGENT_REQUEST_JSON="$(python3 - <<'PY'
+import json
+from uuid import uuid4
+
+print(json.dumps({
+    "message": {
+        "messageId": str(uuid4()),
+        "role": "ROLE_USER",
+        "parts": [{"text": "Hello"}],
+    },
+    "configuration": {"returnImmediately": True},
+}))
+PY
+)"
+AGENT_TASK_ID="$(
+  curl --fail-with-body --silent --show-error \
+    "$PUBLIC_BASE_URL/a2a/message:send" \
+    -H "Authorization: Bearer $AGENT_TOKEN" \
+    -H 'Content-Type: application/a2a+json' \
+    -H 'A2A-Version: 1.0' \
+    --data "$AGENT_REQUEST_JSON" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["task"]["id"])'
+)"
+```
+
+轮询该任务：
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$PUBLIC_BASE_URL/a2a/tasks/$AGENT_TASK_ID" \
+  -H "Authorization: Bearer $AGENT_TOKEN" \
+  -H 'A2A-Version: 1.0' \
+  | python3 -m json.tool
+```
+
+如果状态为 `TASK_STATE_SUBMITTED` 或 `TASK_STATE_WORKING`，继续轮询。状态变为 `TASK_STATE_COMPLETED` 后，`artifacts` 中应包含以下文本：
+
+```text
+Your agent received: Hello
+```
+
+## 为端点配置 HTTPS
+
+为端点提供一个 Dify 能访问的 HTTPS 地址：可以用临时隧道试用 Docker 中的端点，也可以使用地址固定的自有主机。`127.0.0.1`、`localhost` 和电脑的本地 IP 地址这类本地地址，仅适用于本地检查。
+
+<Tabs>
+  <Tab title="使用 Docker 提供临时 HTTPS 地址">
+    启动 [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)。无需 Cloudflare 账户或自己的域名，即可获得公开的 HTTPS 地址。
+
+```bash
+docker run --detach \
+  --name "$AGENT_DEMO_NAME-tunnel" \
+  --network "$AGENT_DEMO_NAME" \
+  cloudflare/cloudflared@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344 \
+  tunnel --no-autoupdate --url http://agent-endpoint:8000
+docker logs "$AGENT_DEMO_NAME-tunnel"
+```
+
+    反复执行查看日志的命令，直到出现 `https://….trycloudflare.com` 地址。将它复制到 `PUBLIC_BASE_URL`，替换下面的示例地址：
+
+```bash
+export PUBLIC_BASE_URL=https://your-tunnel-host.trycloudflare.com
+```
+
+    仅重建端点容器，使 Agent Card 使用公开地址。保持隧道容器运行。
+
+```bash
+docker stop "$AGENT_DEMO_NAME-endpoint"
+docker rm "$AGENT_DEMO_NAME-endpoint"
+docker run --detach \
+  --name "$AGENT_DEMO_NAME-endpoint" \
+  --network "$AGENT_DEMO_NAME" --network-alias agent-endpoint \
+  --publish "127.0.0.1:$AGENT_DEMO_PORT:8000" \
+  --env AGENT_TOKEN --env PUBLIC_BASE_URL \
+  "$AGENT_DEMO_NAME"
+```
+
+    <Note>
+    Quick Tunnel 用于开发和测试。只有隧道运行时，Dify 才能访问端点。
+
+    每个新隧道都会获得新的主机名。主机名变化后，更新 `PUBLIC_BASE_URL`，重建端点容器，并更新 Dify 中的端点地址。
+    </Note>
+  </Tab>
+  <Tab title="使用自己的 HTTPS 主机">
+    将 `agent_endpoint.py` 及其导入的模块部署到 Python Web 服务，或部署 Docker 镜像。沿用相同的依赖版本。
+
+    在仅供自己查看的终端中显示生成的令牌，以便复制到托管平台的密钥配置中，稍后再填入 Dify：
+
+```bash
+printf '%s\n' "$AGENT_TOKEN"
+```
+
+    按以下方式配置服务：
+
+| 设置 | 值 |
+|:---|:---|
+| Python | 3.11 或更高版本 |
+| 环境变量 | 将 `AGENT_TOKEN` 设为生成的密钥；将 `PUBLIC_BASE_URL` 设为服务的公开源地址，只填源地址、不带路径，例如 `https://agent.example.com` |
+| 监听端口 | 在 `0.0.0.0` 上监听 `8000` 端口 |
+| 公网路由 | 将 HTTPS 源地址下的路径原样转发到 `8000` 端口，不使用重定向，也不压缩响应：Dify 不跟随重定向，并会拒绝压缩过的响应 |
+| 启动命令 | `python -m uvicorn agent_endpoint:app --host 0.0.0.0 --port 8000 --workers 1` |
+
+    将 `https://agent.example.com` 替换为你自己的源地址，并在终端中设置相同的地址：
+
+```bash
+export PUBLIC_BASE_URL=https://agent.example.com
+```
+
+  </Tab>
+</Tabs>
+
+获取公开的 Agent Card，最好在另一台机器上执行：
+
+```bash
+curl --fail-with-body --include "$PUBLIC_BASE_URL/.well-known/agent-card.json"
+```
+
+应返回 HTTP 200，接口 URL 应为公开源地址加上 `/a2a`。若 Card 中的地址仍指向 localhost，修改服务的 `PUBLIC_BASE_URL` 并重启。使用 Docker 时，需重建端点容器才能使环境变量的修改生效。
+
+连接 Dify 前，使用公开地址再次执行带认证的发送和轮询命令。`AGENT_TOKEN` 需保持为已部署服务的令牌。
+
+## 在 Dify 中连接并运行任务
+
+<Info>
+连接外部 Agent 需要工作空间的所有者或管理员角色。
+</Info>
+
+在仅供自己查看的终端中显示令牌，以便粘贴到 Dify：
+
+```bash
+printf '%s\n' "$AGENT_TOKEN"
+```
+
+1. 在 **Agents** > **外部 Agent** 中，点击 **连接外部 Agent**。
+2. 在 **A2A 端点** 中输入公开源地址，可使用隧道地址或自己的主机。Dify 会从 Card 中找到 `/a2a` 接口。
+3. 将 **身份验证** 设为 **Bearer token**。在 **Token** 中粘贴已部署服务的 `AGENT_TOKEN` 值，不要带 `Bearer ` 前缀。
+4. 点击 **验证连接**。验证通过后，查看 Agent 详情，然后点击 **保存**。
+
+打开已连接 Agent 的 **概览**，使用 **测试 Agent**。在 **任务** 中输入 `Hello`，不要添加附件，然后点击 **运行测试**。如果没有修改示例，**结果** 中会显示 `Your agent received: Hello`。
+
+## 在工作流中使用答案
+
+1. 在 **工作室** 中，点击 **创建** > **创建空白应用**，选择 **工作流**，并为应用取名。
+2. 选择 **用户输入** 作为开始节点，然后添加一个必填的 **文本** 输入字段，变量名设为 `task`。
+3. 在 **用户输入** 后添加 **Agent** 节点。在 Agent 选择器中打开 **外部**，选择已连接的 Agent。
+4. 在 **Agent 任务** 中输入 `Reply to: `，然后通过 **插入** 或键入 `/`，选择 **用户输入** 中的 `task`。
+5. 在 Agent 节点后添加 **输出** 节点。添加名为 `text` 的输出，并将其值设为 Agent 节点的 `text` 变量，即 Agent 的答案。
+6. 点击 **测试运行**，为 `task` 输入 `Workflow check`，然后点击 **开始运行**。
+7. 运行完成后，**结果** 中会显示 `Your agent received: Reply to: Workflow check`。
+
+## 调用现有 Agent
+
+改写 `run_agent` 的函数体，让它调用你的 Agent。它接收任务文本，并以字符串形式返回答案。具体怎么调用，取决于 Agent 的入口：
+
+- **普通 Python 函数**：导入并调用即可。例如，`my_agent.py` 提供了 `ask` 函数：
+
+    ```python
+    from my_agent import ask
+
+
+    def run_agent(text: str) -> str:
+        return ask(text)
+    ```
+
+- **异步函数**：将 `run_agent` 改为异步函数，并在 `execute` 中直接 await 它，不再放到线程中运行：
+
+    ```python
+    async def run_agent(text: str) -> str:
+        return await ask(text)
+
+    # In execute(), replace the asyncio.to_thread line with:
+    result = await run_agent(text)
+    ```
+
+- **HTTP 服务或 SDK**：在 `run_agent` 中调用它，并返回最终答案。如果服务运行在你的电脑上，而端点运行在 Docker 中，用 `host.docker.internal` 代替 `localhost`。在 Linux 上，还要在 `docker run` 命令中添加 `--add-host=host.docker.internal:host-gateway`。
+
+将凭据和模型密钥保存在端点的环境变量中，不要写在代码里。
+
+要在 Chatflow 应用中跨轮次保留历史记录，可将任务的 `contextId` 用作 Agent 的会话 ID 或线程 ID。在已发布的 Chatflow 应用中，对话的第一轮不带 `contextId`，由封装代码创建；之后在同一个 Agent 节点的每一轮，Dify 都会把它发回来。
+
+为 `run_agent` 添加 `context_id` 参数，并在 `execute` 中传入：
+
+```python
+result = await asyncio.to_thread(run_agent, text, task["contextId"])
+```
+
+然后重启端点，使修改生效：
+
+<Tabs>
+  <Tab title="Docker">
+    将 Agent 所需的软件包添加到 Dockerfile 的 `pip install` 命令中。若需导入 `my_agent.py`，将 `COPY` 行替换为：
+
+```dockerfile
+COPY agent_endpoint.py my_agent.py /app/
+```
+
+    其他必需模块也按同样方式复制。然后重新构建镜像并重建端点容器，用 `--env` 传入 Agent 所需的每个凭据，例如这里的 `MY_AGENT_API_KEY`：
+
+```bash
+docker build --tag "$AGENT_DEMO_NAME" .
+docker stop "$AGENT_DEMO_NAME-endpoint"
+docker rm "$AGENT_DEMO_NAME-endpoint"
+docker run --detach \
+  --name "$AGENT_DEMO_NAME-endpoint" \
+  --network "$AGENT_DEMO_NAME" --network-alias agent-endpoint \
+  --publish "127.0.0.1:$AGENT_DEMO_PORT:8000" \
+  --env AGENT_TOKEN --env PUBLIC_BASE_URL --env MY_AGENT_API_KEY \
+  "$AGENT_DEMO_NAME"
+```
+
+  </Tab>
+  <Tab title="Python">
+    在虚拟环境中安装调用所需的依赖，并在当前终端中将 Agent 所需的每个凭据设为环境变量，例如 `MY_AGENT_API_KEY`。然后重启进程：
+
+```bash
+kill "$AGENT_SERVER_PID"
+wait "$AGENT_SERVER_PID" || true
+python -m uvicorn agent_endpoint:app --host 0.0.0.0 --port "$AGENT_DEMO_PORT" --workers 1 &
+AGENT_SERVER_PID=$!
+```
+
+  </Tab>
+  <Tab title="使用自己的 HTTPS 主机">
+    部署更新后的文件和 Agent 的依赖，在服务的环境变量中设置 Agent 所需的每个凭据，然后重启服务。
+  </Tab>
+</Tabs>
+
+<Note>
+现在 **运行测试** 会运行你自己的 Agent，因此测试可能消耗模型额度，或通过 Agent 的工具执行操作。选择可以放心运行的任务。
+</Note>
+
+换一个 Agent 能回答的任务，再次发送并轮询，然后在 Dify 中运行。
+
+最后，[说明 Agent 返回的内容](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#tell-builders)，以便构建者配置 Agent 节点的输出。
+
+## 排查连接问题
+
+<AccordionGroup>
+  <Accordion title="验证连接失败">
+    验证只会获取公开的 Agent Card。在主机外部获取 `/.well-known/agent-card.json`，然后对照 [要求](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#requirements) 检查端点。
+  </Accordion>
+  <Accordion title="验证成功，但测试失败并显示「The external service rejected access.」">
+    验证读取的是公开的 Card，不会检查令牌，因此令牌错误只会在运行任务时暴露出来。确保 Dify 中的令牌与已部署服务的 `AGENT_TOKEN` 一致，并检查代理是否转发了 `Authorization` 请求头。
+  </Accordion>
+  <Accordion title="测试失败并显示「Required output text was not provided.」">
+    Dify 只从已完成 Task 的产物中读取答案。保留封装代码中的文本产物；只放在 `status.message` 或历史记录中的答案不算数。在工作流中，保留 Agent 节点的 `text` 输出，并将其映射到输出节点。
+  </Accordion>
+  <Accordion title="测试失败并显示「The external task failed.」">
+    封装代码会把 `run_agent` 中的任何错误（包括返回值不是字符串）报告为任务失败，并连同任务 ID 记入日志。在端点的输出中查找错误；使用 Docker 时，运行 `docker logs "$AGENT_DEMO_NAME-endpoint"`。
+  </Accordion>
+  <Accordion title="任务一直在运行">
+    测试最多等待 10 分钟。耗时更长的任务，可在工作流中使用该 Agent，并 [给 Agent 节点更多时间](/zh/self-host/use-dify/nodes/agent#external-time-limits)。
+
+    要停止测试，点击 **停止测试**。这段封装代码无法取消 Python 函数，因此工作会在你的服务器上继续运行，但其结果不会再返回给测试。再次运行该任务前，先在端点的输出中确认它是否已经完成。
+  </Accordion>
+  <Accordion title="轮询之前的任务返回 404">
+    封装代码把任务保存在内存中，重启后任务会丢失。对于可能执行操作的任务，再次提交前先检查 Agent 已经做了什么。
+  </Accordion>
+</AccordionGroup>
+
+## 投入生产前
+
+正式依赖该端点之前，替换掉示例中为求简单而采用的做法：
+
+- **持久化存储任务，并交给 Worker 执行**，这样重启不会丢失任务。在此之前，只运行单个进程。
+- **如果 Agent 需要文件，让端点接受文件**。这段封装代码会拒绝所有文件 part，包括 TXT 文件；由于 Card 列出了 `text/plain`，Dify 可能会发送 TXT 文件。
+- **只有能停止底层工作时才提供取消功能**，并且只在工作确实停止后才报告 `TASK_STATE_CANCELED`。
+- **为不能安全重复执行的工作做好防护**。使用 **取消并重试** 时，Dify 会以新的 `messageId` 再次发送任务。
+- **添加输入和用量配额**，并限制任务的保留时长。
+- **在连接层面规划访问权限**。Dify 不会发送终端用户身份，因此在 Dify 中使用该 Agent 的所有人都共用同一个令牌。

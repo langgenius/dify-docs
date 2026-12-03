@@ -1,0 +1,319 @@
+---
+title: Dify に接続するエージェントの準備
+sidebarTitle: エージェントの準備
+description: A2A エージェントを Dify で使うために必要な Agent Card とエンドポイント、エージェントが受け取るタスクと返す結果
+---
+
+> このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/self-host/use-dify/build/new-agent/prepare-external-agents) を参照してください。
+
+[A2A](https://a2a-protocol.org)（Agent2Agent）に対応したエージェントは、Dify の [外部エージェント](/ja/self-host/use-dify/build/new-agent/external-agents) として動作できます。ワークフローの Agent ノードがエージェントにタスクを送り、返された結果を後続のステップに渡します。
+
+エージェントを準備するには、以下の要件を満たし、Agent ノードが使える形で結果を返すようにしてください。
+
+動作するコードから始める場合は、[A2A エンドポイントによるエージェントのラップ](/ja/self-host/use-dify/build/new-agent/a2a-endpoint-example) に沿って進めてください。Python で最小限のエンドポイントを構築し、Dify からタスクを実行するまでを説明しています。
+
+## Dify とエージェントのやり取り
+
+Dify がエージェントにアクセスするタイミングは 2 つあります。
+
+- **接続時** には、Dify が Agent Card を読み取って検証します。
+
+- **テストやワークフローから呼び出されるたび** に、Dify がタスクを送信し、結果を受け取ります。
+
+<Frame>
+  ![Dify と外部エージェント間のリクエスト](/images/use-dify/basic-app/external-agent-a2a-flow-ja.svg)
+</Frame>
+
+図と要件に出てくる A2A の用語の意味は次のとおりです。
+
+| 用語 | 説明 |
+|:--|:--|
+| Agent Card | エージェントの公開プロフィール。エージェントが何をするか、タスクの送信先、必要な認証を記述した JSON ファイル |
+| Message | やり取りの 1 回分。Dify が送るタスクや、エージェントがすぐに返す回答 |
+| Task | 時間のかかる作業のチケット。作業が終わるまで、Dify が状態を確認し続ける |
+| 成果物（Artifact） | 完了した Task が返す成果。回答のテキストや、ノードの出力に入れる JSON データなど |
+| part | Message や成果物を構成する 1 つの要素。テキスト、ファイル、JSON データのいずれか |
+| 拡張（Extension） | エージェントが Card で宣言する、A2A の任意の追加機能。Dify が対応しているのは [Traceability](#report-what-it-did) で、呼び出しごとにエージェントが行った処理を報告する |
+
+プロトコルの詳細は、[A2A 仕様](https://a2a-protocol.org/v1.0.1/specification/) を参照してください。
+
+## エージェントの要件 {#requirements}
+
+- **ポート 443 での HTTPS（有効な証明書付き）**。自己署名証明書は使用できません。Dify 環境からリダイレクトなしで到達できる必要があります。
+
+    <Note>
+    エージェントが社内ネットワークで動作している場合、デフォルトでは Dify の SSRF プロキシがアクセスをブロックします。次のいずれかを設定して、エージェントのアドレスを許可してください。
+
+    - `SSRF_PROXY_ALLOW_PRIVATE_IPS` = エージェントの IP アドレス
+    - `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` = エージェントのホスト名
+
+    詳しくは [環境変数](/ja/self-host/deploy/configuration/environments#ssrf-プロキシ) を参照してください。
+    </Note>
+
+- **圧縮されていないレスポンス**。Dify は `identity` 以外の `Content-Encoding` を拒否します。
+
+- **`/.well-known/agent-card.json` にある Agent Card**。エージェントのドメインのルート直下、またはエージェント独自のパスの下に置きます（例：`https://agents.example.com/research/.well-known/agent-card.json`）。
+
+  エージェントが Bearer トークンを必要とする場合、Dify は Card の取得時にもトークンを送信します。そのため、Card は公開しても、同じトークンで保護しても構いません。
+
+- **A2A 1.0 の HTTP+JSON インターフェース**。Card と同じオリジンに置き、`protocolBinding` を `HTTP+JSON`、`protocolVersion` を `"1.0"` として Card に記載します。A2A 0.3 にのみ対応するエージェントは接続できません。
+
+- **認証が必要な場合は Bearer トークン認証**。API キーや OAuth 2.0 など、他の方式を必要とするエージェントは接続できません。
+
+- **A2A 1.0 のスキーマに完全に一致する Card**。スキーマで定義されていないフィールドや、型が正しくない値は拒否されます。[Traceability](#report-what-it-did) 以外の拡張を必須として指定した場合も拒否されます。
+
+- **`defaultInputModes` で `text/plain` を受け付ける Card**。`text/plain` そのもの、または `text/*` や `*/*` など、それを含むワイルドカードを記載します。
+
+  ワークフローの作成者が Agent ノードに記述したタスクは、ファイルしか含まない場合でも、常に `text/plain` としてエージェントに送信されます。この記載がないと、エージェントのノードは実行できず、エージェントを使うワークフローも公開できません。
+
+  エージェントがファイルを受け取る場合は、[タスクの受信](#input) で説明しているように、そのファイル形式も `defaultInputModes` に記載してください。
+
+- **30 秒以内の応答**。JSON ボディ（`application/a2a+json` または `application/json`）を持つ HTTP 2xx レスポンスとして返します。
+
+    時間のかかる作業では、すぐに Task を返してください。Dify は、作業が終わるか、設定された [時間制限](/ja/self-host/use-dify/nodes/agent#external-time-limits) に達するまで、Task の状態を確認し続けます。
+
+たとえば、`https://agents.example.com` のエージェントは、次のような Card を提供できます。
+
+```json agent-card.json
+{
+  "name": "Research agent",
+  "description": "Answers research questions.",
+  "version": "2.3.0",
+  "provider": {
+    "organization": "Example Corp",
+    "url": "https://example.com"
+  },
+  "documentationUrl": "https://docs.example.com/research-agent",
+  "supportedInterfaces": [
+    {
+      "url": "https://agents.example.com/a2a",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": { "streaming": false },
+  "defaultInputModes": ["text/plain", "application/pdf"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "skills": [
+    {
+      "id": "answer",
+      "name": "Answer",
+      "description": "Answers a research question.",
+      "tags": ["research"],
+      "examples": ["What are the main findings of the attached paper?"]
+    }
+  ],
+  "securitySchemes": {
+    "bearerAuth": { "httpAuthSecurityScheme": { "scheme": "bearer" } }
+  },
+  "securityRequirements": [{ "schemes": { "bearerAuth": { "list": [] } } }]
+}
+```
+
+<Info>
+    このサンプルのエージェントは Bearer トークンを要求します。認証が不要なエージェントでは、`securitySchemes` と `securityRequirements` を省略してください。
+</Info>
+
+Dify が Card の名前と説明を読み取るのは、エージェントの接続時だけです。後から変更するには、ワークスペースのオーナーまたは管理者に Dify 上で編集してもらってください。Card のその他の変更は、オーナーまたは管理者が接続をもう一度検証した後に反映されます。
+
+## エージェントの入力と出力 {#inputs-and-outputs}
+
+### タスクの受信 {#input}
+
+Dify は呼び出しのたびに、Card に記載したインターフェースの `url` 配下にある `message:send` へ `POST` リクエストを送信します。Card でストリーミングを宣言している場合は、`message:stream` に送信されます。リクエストには、次の part を含む Message が 1 つ入っています。
+
+- **タスクのテキスト**。変数に値を埋め込んだもので、`mediaType` が `text/plain` のテキスト part として送られます。空の場合でも、常に最初に置かれます。
+
+- **タスク内のファイルごとに 1 つの part**。ファイルの内容を base64 エンコードして `raw` に入れ、`filename` と `mediaType` を付けたものです。Dify 環境の [ファイル制限](/ja/self-host/deploy/configuration/environments#file-limits) の範囲内で送られます。
+
+次の例は、上のサンプル Card のエージェントに、Chatflow の会話の 2 ターン目以降で送るリクエストです。タスクには PDF が 1 つ含まれています。
+
+```http
+POST /a2a/message:send HTTP/1.1
+Host: agents.example.com
+A2A-Version: 1.0
+Authorization: Bearer <token>
+Content-Type: application/a2a+json
+Accept: application/a2a+json
+Accept-Encoding: identity
+
+{
+  "message": {
+    "messageId": "0f8c2a5e-6a43-4e0b-9a59-1c2b3d4e5f60",
+    "role": "ROLE_USER",
+    "parts": [
+      { "text": "Summarize the attached contract and list its renewal terms.", "mediaType": "text/plain" },
+      { "raw": "JVBERi0xLjcKJcfsj6IK…", "filename": "contract.pdf", "mediaType": "application/pdf" }
+    ],
+    "contextId": "ctx-7d1e5b"
+  },
+  "configuration": { "returnImmediately": true, "historyLength": 0, "acceptedOutputModes": [] }
+}
+```
+
+- **`contextId`** は、公開済み Chatflow の会話で、同じ Agent ノードの 2 ターン目以降にのみ含まれます。前のターンでエージェントが `contextId` を返していることも条件です。
+
+  Dify は履歴を送信しないため、会話の履歴は `contextId` をキーにしてエージェント側で保存してください。プレビューやデバッグ実行では毎ターン新しい会話として扱われるため、試すには Chatflow を公開してください。
+- **`messageId`** は呼び出しごとに新しくなり、Dify が同じ呼び出しを再送することはありません。唯一の例外は、[キャンセルして再試行](/ja/self-host/use-dify/nodes/agent#wait-limit) を設定した Agent ノードです。この場合、エージェントが停止を確認すると、同じタスクが新しい呼び出しとして送信されます。
+- **`configuration`** は、作業の完了を待たずに応答するよう求めるものです。`acceptedOutputModes` は常に空なので、Card で宣言した形式で返してください。
+
+Dify はスキルを指定しません。何をするかは、エージェントがタスクのテキストから判断します。
+
+ファイルを受け取るには、その MIME タイプを Card の `defaultInputModes` に記載します。個々のスキルにだけ記載したタイプは無視されます。Dify が送信できるのは次のタイプだけです。
+
+| ファイル | MIME タイプ |
+|:--|:--|
+| PDF | `application/pdf` |
+| TXT | `text/plain` |
+| Markdown | `text/markdown` |
+| PNG | `image/png` |
+| JPEG | `image/jpeg` |
+
+複数のタイプをまとめて受け付けるには、ワイルドカードを記載します。`image/*` は PNG と JPEG を、`*/*` は 5 つのタイプすべてをカバーします。
+
+`text/plain` を受け付ける Card は TXT ファイルも受け付けることになるため、TXT ファイルを受け取れるようにしておいてください。
+
+### 結果の返却 {#output}
+
+30 秒以内に回答を用意できる場合は Message で、それ以上かかる場合は Task で応答します。完了した Task の最小構成は次のとおりです。
+
+```json
+{
+  "task": {
+    "id": "task-42",
+    "contextId": "ctx-7d1e5b",
+    "status": { "state": "TASK_STATE_COMPLETED" },
+    "artifacts": [
+      { "artifactId": "result", "parts": [{ "text": "The contract renews yearly on 1 March." }] }
+    ]
+  }
+}
+```
+
+Message で応答する場合も、同じように `{"message": {…}}` で囲みます。
+
+Dify は、完了した Task の成果物、または Message の part から結果を読み取ります。返す内容に応じて、次の part を使い分けてください。
+
+| 返す内容 | 使うもの | 格納先 |
+|:--|:--|:--|
+| テキストの回答 | テキスト part | デフォルトの `text` 出力。複数の part は結合される |
+| 個別の出力に入れる値 | JSON オブジェクト 1 つ。`data` part に入れるか、`mediaType` を `application/json` にしたテキスト part に入れる | キーと同じ名前の出力。対応する出力がないキーは破棄される<br/><br/>出力の型に合わない値があると、ノードは失敗する。ただし、ワークフローの作成者がその出力にデフォルト値を設定している場合を除く |
+| ファイル | ファイル part。内容は `raw` に入れるか、Dify が直接ダウンロードできる HTTPS の `url`（トークン不要、リダイレクトなし）で示し、`filename` と `mediaType` を付ける | ノードのファイル出力。ファイル出力がない場合、ノードは失敗する |
+
+たとえば、次の成果物は 2 つの値と、リンクで指定したファイル 1 つを返します。
+
+```json
+"artifacts": [
+  { "artifactId": "values", "parts": [{ "data": { "vendor_name": "Acme", "price": 1200 } }] },
+  { "artifactId": "quote", "name": "quote_file", "parts": [
+    { "url": "https://files.example.com/quote.pdf", "filename": "quote.pdf", "mediaType": "application/pdf" }
+  ] }
+]
+```
+
+ノードで結果を使えるようにするには、次の点を守ってください。
+
+- **テキストで回答するか、JSON の `text` キーに文字列を入れます。** エージェントを使う Agent ノードには、必須の出力 `text` が最初から 1 つずつあります。回答でこの出力を埋めないと、ノードは失敗します。ただし、ワークフローの作成者が `text` を削除したか、**必須** をオフにしたか、デフォルト値を設定した場合は失敗しません。
+
+  結果に JSON オブジェクトが含まれる場合、テキスト part は無視されます。テキストは `text` キーに入れてください。
+
+- **JSON はオブジェクトにします。** トップレベルが配列や単一の値の場合、ノードは失敗します。
+
+- **ファイルは PDF、TXT、Markdown、PNG、JPEG のいずれかで返します。** Dify 環境の [ファイル制限](/ja/self-host/deploy/configuration/environments#file-limits) の範囲内に収めてください。デフォルトの制限は、ファイル数が 5 つ、ドキュメントが 1 つあたり 15 MB、画像が 1 つあたり 10 MB、合計が 30 MB です。これ以外の形式のファイルや、制限を超えるファイルを返すと、ノードは失敗します。
+
+- **複数の種類のファイルを返す場合は、成果物に名前を付けます。** 各成果物に `name` を設定すると、そのファイルは同じ名前のファイル出力に入ります。ワークフローの作成者は、ドキュメントに記載された名前ごとに出力を 1 つずつ追加できます。
+  
+  名前がない場合、すべてのファイルはノードの 1 つのファイル出力に入ります。この場合、ファイル出力が複数あるノードは失敗します。
+
+- **Task または Message で `contextId` を返します。** これにより、Chatflow の会話を継続できます。Dify から送られた値をそのまま使い、送られなかった場合は新しく作成してください。Dify が送った値と異なる値を返すと、呼び出しは失敗します。
+
+- **返す Message では、`role` を `ROLE_AGENT` に設定します。** `role` または `contextId` がない Message を返すと、呼び出しは失敗します。
+
+- **A2A 1.0 の形式に従います。** スキーマで定義されていないフィールドは、A2A 0.3 の `kind` も含めて拒否されます。`messageId` のないステータスメッセージも拒否されます。
+
+### タスク内で指定された出力への対応（任意） {#named-outputs}
+
+ワークフローの作成者は、タスクの中で直接出力を宣言し、そこに何を入れるかをエージェントに指示できます。これに対応するには、エージェントがタスクのテキストから出力マーカーを見つけ、マーカーごとに JSON キーを返すようにします。
+
+各マーカーには出力の名前が含まれます。次のタスクでは `vendor_name` です。
+
+```text wrap
+以下のベンダーの見積もりを比較して、1 社を推薦してください。採用するベンダー名を [§output:vendor_name:vendor_name§] に入れてください。
+```
+
+この出力を埋めるには、エージェントは `{"vendor_name": "Acme"}` を返します。
+
+### 返す内容の伝え方 {#tell-builders}
+
+ワークフローの作成者は、あなたが伝えた内容をもとに Agent ノードの出力を設定します。
+
+- **返すものをすべて `defaultOutputModes` に記載します。個々のスキルが返すものも含めます。** テキストには `text/plain` または `text/markdown`、JSON オブジェクトには `application/json`、ファイルには各ファイル形式の MIME タイプを使います。
+
+  これらは、エージェントの概要ページで **デフォルトの出力形式** としてワークフローの作成者に表示されます。
+
+- **`documentationUrl` からリンクするページに、次の情報を記載します**：
+
+  - タスク内で宣言された出力に対応できるかどうか
+
+  - 返す各 JSON キー（ある場合）とその値の型。たとえば、`vendor_name` は文字列、`price` は数値など
+
+  - 返すファイル（ある場合）。成果物に名前を付けている場合は、その名前も
+
+  ワークフローの作成者は、エージェントの概要ページの **プロバイダーのドキュメント** からこのページを開きます。リンクは、`documentationUrl` が `http` または `https` のアドレスの場合にのみ表示されます。
+
+エージェントを接続すると、ワークフローの作成者はその概要ページで Card の内容を確認できます。上のサンプル Card は、概要ページで次のように表示されます。
+
+<Frame>
+  ![概要ページに表示される Agent Card のフィールド](/images/use-dify/basic-app/external-agent-card-fields.png)
+</Frame>
+
+## 長時間のタスクとキャンセルの処理 {#long-tasks}
+
+未完了の Task を返した場合、Dify は `GET tasks/{id}` で 5 秒ごとに状態を確認します。確認は、Task が最終状態になるか、ノードの [待機上限](/ja/self-host/use-dify/nodes/agent#wait-limit) または実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) に達するまで続きます。各確認には、`"task"` で囲まずに Task そのものを、同じ `id` で返してください。
+
+| 状態 | Dify の処理 |
+|:--|:--|
+| `TASK_STATE_SUBMITTED`、`TASK_STATE_WORKING` | 確認を続ける |
+| `TASK_STATE_INPUT_REQUIRED`、`TASK_STATE_AUTH_REQUIRED` | 作業中と同様に確認を続ける。Dify は応答できないため、ノードは上限まで待機する |
+| `TASK_STATE_COMPLETED` | 結果を読み取り、ノードの出力に入れる |
+| `TASK_STATE_FAILED` | `The external task failed.` でノードを失敗させる |
+| `TASK_STATE_REJECTED` | `The external task rejected.` でノードを失敗させる |
+| `TASK_STATE_CANCELED` | ノードを失敗させる。ただし、**キャンセルして再試行** で Dify がキャンセルを要求し、再試行回数が残っている場合を除く |
+
+- **エージェントが処理を続けられない場合は、タスクを失敗させます。** 入力や認証を求める状態にはしないでください。
+- **失敗の詳細は、後から確認できる場所に残します。** ワークフローの作成者に表示されるのは Dify のメッセージだけで、エージェントが返したステータスメッセージは表示されません。原因をログに記録するか、[Traceability](#report-what-it-did) でステップとして報告してください。
+
+### 要求に応じた停止 {#cancellation}
+
+**キャンセルを要求** または **キャンセルして再試行** を設定したノードで待機上限に達すると、Dify はボディ `{}` を付けて `POST tasks/{id}:cancel` を送信します。エージェントの概要ページで誰かがテストを停止したときも同様です。ワークフロー実行を停止しても何も送信されないため、長時間のタスクにはエージェント側で独自の時間制限を設けてください。
+
+- **停止の確認は、作業が実際に止まってから返します。** リクエストにはその時点の Task で応答し、作業が止まったら `TASK_STATE_CANCELED` を報告します。報告は、その応答でも、後の確認への応答でも構いません。
+
+  Dify はデフォルトで最大 30 秒間、確認を続けます。この時間は Dify 環境の `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` で設定します。停止を確認できないとノードは失敗し、**キャンセルして再試行** でもタスクは再送信されません。
+- **作業を停止できない場合は `501` を返します。** Dify はすぐに待機を終了し、再試行しません。
+
+### 更新のストリーミング（任意） {#streaming}
+
+Dify がストリームを読み取るのは、ストリームが閉じられたときか、30 秒が経過したときだけです。そのため、Dify でストリーミングを使っても利点はありません。
+
+ストリーミングは、エージェントの他のクライアントが必要とする場合にのみ有効にしてください。有効にする場合は、`capabilities.streaming` を `true` に設定します。すると、Dify は `message:stream` にタスクを送信し、`text/event-stream` レスポンスを読み取ります。`data:` イベント 1 つにつき JSON オブジェクトを 1 つ入れてください。
+
+- **最初は `task` または `message` イベントにします。** `task` の後は、そのタスクの `statusUpdate` と `artifactUpdate` イベントだけを、それぞれ `taskId` と `contextId` を付けて送信します。
+- **すべてのイベントの末尾に空行を入れます。** 最後のイベントも例外ではありません。空行で終わっていない最後のイベントは破棄されます。
+- **タスクが完了したらストリームを閉じます。** Dify がストリームを読み取った時点で Task が完了していない場合、Dify は状態の確認に切り替えます。
+
+## エージェントの処理内容の報告 {#report-what-it-did}
+
+エージェントは、各呼び出しについて追加の情報を Dify に伝えることもできます。
+
+- **実行したステップ**：[Traceability 拡張](https://github.com/a2aproject/a2a-samples/blob/main/extensions/traceability/v1/spec.md) を実装し、Agent Card の `capabilities.extensions` に `{ "uri": "https://github.com/a2aproject/a2a-samples/extensions/traceability/v1" }` として宣言します。
+
+  拡張は任意のままにし、`A2A-Extensions` ヘッダーが付いた呼び出しにだけステップを返してください。このヘッダーは、エージェントのトレースがオンの間、Dify が送信します。
+  
+  拡張を必須に指定すると、Dify はすべての呼び出しにヘッダーを付けますが、トレースがオフの間にエージェントが作成したステップは破棄されます。
+  
+  オーナーまたは管理者が [トレースをオンにする](/ja/self-host/use-dify/build/new-agent/external-agents#internal-tracing) と、それ以降に開始した呼び出しのステップが、テスト結果とワークフロー実行に表示されます。
+
+- **使用した token 数**：呼び出しの合計 token 数を、`"usage": { "totalTokens": 1234 }` の形で追加します。追加先は、エージェントが返す最終的な Task または Message の `metadata` です。ストリーミングする場合は、最後に送るステータス更新にも含めてください。
+
+  この数は、テスト結果とエージェントのモニタリングページに表示されます。
