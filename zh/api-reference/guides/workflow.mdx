@@ -1,7 +1,7 @@
 ---
 title: Workflow 应用 API
 sidebarTitle: Workflow
-description: Workflow 应用 API，涵盖工作流执行、运行控制与流式传输、人工介入暂停、运行历史查询
+description: Workflow 应用 API，涵盖工作流执行、运行控制与流式传输、人工介入或外部 Agent 导致的暂停、运行历史查询
 ---
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/api-reference/guides/workflow)。
@@ -14,9 +14,9 @@ description: Workflow 应用 API，涵盖工作流执行、运行控制与流式
 
 ## 运行工作流
 
-- **[执行工作流](/zh/api-reference/workflow-runs/run-workflow)**：使用提供的输入变量，执行应用当前已发布的工作流。
+- **[执行工作流](/zh/api-reference/workflow-runs/run-workflow)**：执行应用当前已发布的工作流，输入变量由你传入。
 
-    流式返回时，节点执行过程中会实时推送事件；阻塞式返回时，运行结束后才返回结果。
+    流式返回时，节点执行过程中会实时推送事件；阻塞式返回时，运行结束或暂停后返回结果。
 - **[按 ID 执行工作流](/zh/api-reference/workflow-runs/run-workflow-by-id)**：执行指定的已发布版本，其 `workflow_id` 来自此前的运行响应或运行详情查询结果。
 
 ## 跟踪与控制运行
@@ -24,9 +24,9 @@ description: Workflow 应用 API，涵盖工作流执行、运行控制与流式
 无论选择哪种模式，响应都会携带两个 ID：`task_id` 用于控制运行中的任务，`workflow_run_id` 用于标识运行结束后持久保存的记录。
 
 - **[停止工作流任务](/zh/api-reference/workflow-runs/stop-workflow-task)**：通过 `task_id` 取消运行中的任务。适用于流式返回；阻塞式返回只能在运行暂停、调用返回后取消。
-- **[流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)**：连接中断或运行暂停后，从 `workflow_run_id` 恢复事件流。
+- **[流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)**：连接中断或运行暂停后，用运行的 `workflow_run_id` 恢复其事件流。
 
-    传入 `include_state_snapshot=true` 可先重放已执行节点的状态，传入 `continue_on_pause=true` 可在多次人工介入暂停间保持流连接。
+    传入 `include_state_snapshot=true` 可先重放已执行节点的状态，传入 `continue_on_pause=true` 可在人工介入或外部 Agent 导致的暂停期间保持流连接。
 
 ## 人工介入暂停
 
@@ -48,6 +48,27 @@ description: Workflow 应用 API，涵盖工作流执行、运行控制与流式
 </Steps>
 
 带文件的表单提交与完整事件序列，详见 [人工介入流程](/zh/api-reference/guides/human-input-flow) 指南。
+
+## 等待外部 Agent
+
+运行到达使用 [外部 Agent](/zh/self-host/use-dify/nodes/agent#external-agents) 的 Agent 节点时会暂停，等待该 Agent。等待结束后，运行会自动恢复：Agent 节点要么拿到 Agent 返回的结果，要么失败。
+
+如果运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 先耗尽，整个运行会直接失败。这种暂停无需提交任何内容，但客户端仍需跟进暂停之后的运行：
+
+<Steps>
+  <Step title="识别暂停">
+    事件流以 `workflow_paused` 事件结束，其 `reasons` 中有一项的 `TYPE` 为 `external_wait`。
+
+    阻塞式返回时，调用会立即返回，其中 `data.status` 为 `paused`，`data.reasons` 中也有同样的一项。
+  </Step>
+  <Step title="跟进运行">
+    调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)，传入 `workflow_run_id`、同一个 `user`、`include_state_snapshot=true` 和 `continue_on_pause=true`，跟踪后续事件，直到运行结束。
+
+    运行每到达一个使用外部 Agent 的 Agent 节点都会再次暂停，事件流在每次暂停期间都保持打开。连续 5 分钟除 `ping` 外没有其他事件时，事件流会关闭，且不发送结束事件。如果此时运行尚未结束，可重新连接继续跟进，或调用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 查看运行状态。
+  </Step>
+</Steps>
+
+[停止工作流任务](/zh/api-reference/workflow-runs/stop-workflow-task) 可结束已暂停的运行，但 Agent 自己的任务仍会在其运行环境中继续执行。
 
 ## 查看历史运行
 

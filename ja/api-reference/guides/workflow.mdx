@@ -1,7 +1,7 @@
 ---
 title: Workflow アプリ API
 sidebarTitle: Workflow
-description: ワークフロー実行、実行制御とストリーミング、人間の入力による一時停止、実行履歴を扱う Workflow アプリ向けの API
+description: Workflow アプリ向けの API です。ワークフロー実行、実行制御とストリーミング、人間の入力と外部エージェントによる一時停止、実行履歴を扱います
 ---
 
 > このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/api-reference/guides/workflow) を参照してください。
@@ -16,7 +16,7 @@ description: ワークフロー実行、実行制御とストリーミング、�
 
 - **[ワークフローを実行](/ja/api-reference/workflow-runs/run-workflow)**：指定した入力変数で、アプリの現在公開中のワークフローを実行します。
 
-    ストリーミングモードでは、ノードの実行に合わせてイベントをリアルタイムに受け取れます。ブロッキングモードでは、実行が完了してから結果を返します。
+    ストリーミングモードでは、ノードの実行に合わせてイベントをリアルタイムに受け取れます。ブロッキングモードでは、実行が完了するか一時停止した時点で結果を返します。
 - **[ID でワークフローを実行](/ja/api-reference/workflow-runs/run-workflow-by-id)**：特定の公開バージョンを実行します。`workflow_id` は、以前の実行レスポンスや実行詳細の取得結果にあります。
 
 ## 実行の追跡と制御
@@ -24,9 +24,9 @@ description: ワークフロー実行、実行制御とストリーミング、�
 どちらのモードでも、レスポンスには 2 つの ID が含まれます。`task_id` は実行中のタスクを制御し、`workflow_run_id` は実行後に保存される記録を識別します。
 
 - **[ワークフロータスクを停止](/ja/api-reference/workflow-runs/stop-workflow-task)**：`task_id` を指定して実行中のタスクを取り消します。ストリーミングモードで使えるほか、ブロッキングモードでも、実行が一時停止して呼び出しが返った後なら取り消せます。
-- **[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events)**：接続の切断後や一時停止後に、`workflow_run_id` からイベントストリームを再開します。
+- **[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events)**：接続が切れた後や一時停止の後に、`workflow_run_id` を指定して実行のイベントストリームを再開します。
 
-    `include_state_snapshot=true` を指定すると、実行済みノードの状態を先に再生します。`continue_on_pause=true` を指定すると、複数回の人間の入力による一時停止をまたいでストリームを維持できます。
+    `include_state_snapshot=true` を指定すると、実行済みノードのステータスを先にリプレイします。`continue_on_pause=true` を指定すると、人間の入力や外部エージェントによる一時停止をまたいでストリームを維持できます。
 
 ## 人間の入力による一時停止
 
@@ -48,6 +48,27 @@ description: ワークフロー実行、実行制御とストリーミング、�
 </Steps>
 
 ファイルを添付した送信と完全なイベントシーケンスについては、[人間の入力フロー](/ja/api-reference/guides/human-input-flow) ガイドを参照してください。
+
+## 外部エージェントの待機
+
+[外部エージェント](/ja/self-host/use-dify/nodes/agent#external-agents) を使う Agent ノードに実行が到達すると、Dify がエージェントを待つ間、実行は一時停止します。待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。
+
+ただし、実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。送信するものはありませんが、クライアントは次の手順で一時停止の後も実行を追跡する必要があります。
+
+<Steps>
+  <Step title="一時停止の検知">
+    ストリームは `workflow_paused` で終了します。その `reasons` には、`TYPE` が `external_wait` のエントリが含まれます。
+
+    ブロッキングモードでは、呼び出しはすぐに返ります。`data.status` は `paused` になり、`data.reasons` に同じエントリが含まれます。
+  </Step>
+  <Step title="実行の追跡">
+    [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) でストリームを開きます。`workflow_run_id`、同じ `user`、`include_state_snapshot=true`、`continue_on_pause=true` を指定し、実行完了までイベントを追跡します。
+
+    実行は、外部エージェントを使う Agent ノードに到達するたびに再び一時停止します。ストリームはどの一時停止の間も開いたままです。`ping` 以外のイベントが 5 分間届かないと、ストリームは終了イベントを送らずに閉じます。その時点で実行が終わっていなければ、再接続して追跡を続けるか、[ワークフロー実行詳細を取得](/ja/api-reference/workflow-runs/get-workflow-run-detail) で実行のステータスを確認してください。
+  </Step>
+</Steps>
+
+[ワークフロータスクを停止](/ja/api-reference/workflow-runs/stop-workflow-task) で一時停止中の実行を終了できます。ただし、エージェント自身のタスクは、エージェントの実行環境で動き続けます。
 
 ## 実行履歴の確認
 
