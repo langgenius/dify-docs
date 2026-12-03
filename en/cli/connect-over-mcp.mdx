@@ -1,0 +1,66 @@
+---
+title: Connect an Agent over MCP
+sidebarTitle: Connect over MCP
+description: Connect a coding agent or AI assistant to your Dify server over MCP, without installing difyctl
+---
+
+{/* VERIFY: the Dify release that first ships /openapi/v1/mcp, for a release badge; not in 1.20.0 */}
+
+Your Dify server also speaks the Model Context Protocol (MCP). A coding agent or AI assistant that can add an MCP server, such as Claude Code, Cursor, or Claude Desktop, connects to it directly and works with your apps, with no `difyctl` on the machine.
+
+The agent can do only what its token allows, and the server checks each call the same way it checks a `difyctl` command.
+
+<Info>
+This connects an agent to your whole Dify server. To offer a single app as a tool instead, [publish it as an MCP server](/en/self-host/use-dify/publish/publish-mcp).
+</Info>
+
+## Connect Your Agent
+
+<Steps>
+  <Step title="Create a Personal Access Token">
+    On your [account page](/en/self-host/use-dify/workspace/personal-account-management#personal-access-tokens), create a token with only the scopes the agent's work needs: **Resources** for the apps it may find and run, and **Manage workspaces** for setting up models, plugins, and tools. For what each scope allows, see [Choose the Account and Scopes](/en/cli/personal-access-tokens#choose-the-account-and-scopes).
+  </Step>
+  <Step title="Add Dify to Your Agent">
+    In your agent's MCP settings, add a server with:
+
+    - **Transport**: Streamable HTTP, which some agents label HTTP.
+    - **URL**: the address you open Dify at, followed by `/openapi/v1/mcp`, such as `https://dify.example.com/openapi/v1/mcp`.
+    - **Header**: `Authorization` set to `Bearer <token>`.
+
+    For example, in Claude Code, with the token in `DIFY_TOKEN`:
+
+    ```bash
+    claude mcp add --transport http dify https://dify.example.com/openapi/v1/mcp \
+      --header "Authorization: Bearer $DIFY_TOKEN"
+    ```
+
+    Keep the token out of the chat, where [anything you type passes through your agent's model](/en/cli/get-started#keep-control-of-commands-and-keys).
+  </Step>
+  <Step title="Check the Connection">
+    Ask your agent to list your Dify apps. If it reports Dify as unauthorized, check that the header holds the whole token and that the token hasn't expired.
+
+    On a self-hosted server, the endpoint is on by default. If the agent can't find it (a 404), ask your admin whether `OPENAPI_ENABLED` or `OPENAPI_MCP_ENABLED` is set to `false`.
+  </Step>
+</Steps>
+
+## What Your Agent Can Do
+
+The agent gets five tools. It looks up an operation with `dify_find`, then runs it with the tool for that operation's effect:
+
+| Tool | What it does |
+|:--|:--|
+| `dify_find` | Searches the operations the token can use, and shows how to call one |
+| `dify_read` | Runs an operation that changes nothing |
+| `dify_write` | Runs an operation that creates or updates data |
+| `dify_destructive` | Runs an operation that removes or overwrites data, or stops a run; it can't be undone |
+| `dify_skill` | Returns the `difyctl` skill, so the agent learns how to work with Dify without you installing it |
+
+<Tip>
+  Let your agent call `dify_find` and `dify_read` without asking, and keep its approval on for `dify_write` and `dify_destructive`. The server tells the agent to check with you before a destructive call; whether it does depends on its AI model.
+</Tip>
+
+A few things work differently from `difyctl`:
+
+- **Apps**: the agent runs Workflow and Chatflow apps. Chatbot, legacy Agent, and Text Generator apps can't run over MCP yet; [run them with `difyctl`](/en/cli/run-apps).
+- **Changing apps**: a personal access token can't import, publish, or roll back an app. For that, use `difyctl` with [your own sign-in](/en/cli/get-started#set-up-your-coding-agent).
+- **Local files**: to send a file as an app input, the agent runs an upload command the server gives it, so it needs a shell that can reach your Dify server. A file URL in the app's inputs works without one.
