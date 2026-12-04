@@ -181,6 +181,16 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 **Exception:** Pages whose frontmatter sets `mode: "custom"` or `mode: "frame"` (the chrome-less landing pages: `home.mdx`, the two `use-dify/getting-started/introduction.mdx` pages, and `self-host/deploy/overview.mdx`) carry no disclaimer. Do not add one when creating or updating these pages.
 
+## Plan Badge Tip Callouts
+
+A plan-badge `<Tip>` on a Cloud page (`writing-guides/style-guide.md` § Paid Feature Callouts) ends with a sentence that points to the pricing page, not a bare 詳細 link, which reads as a word-for-word "Learn more." Keep the plan names in English:
+
+```mdx
+<Tip>
+…は <Badge color="blue" size="sm">Professional</Badge> と <Badge color="blue" size="sm">Team</Badge> で利用できます。詳しくは [料金プラン](https://dify.ai/jp/pricing) を参照してください。
+</Tip>
+```
+
 ## Enterprise Tip Callouts
 
 The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
