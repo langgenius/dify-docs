@@ -237,9 +237,13 @@ Unlimited log retention is available on <Badge color="blue">Professional</Badge>
 
 ### Enterprise Tip
 
-Where a Community Edition or Cloud capability ends and Dify Enterprise extends it, add a `<Tip>` at that point. It names a different product, not the reader's own, so it is not an audience restatement. Link **Contact sales** to the sales form for the page's language, never to the pricing page, the Enterprise docs, or a webapp. Do not add Enterprise mentions where the reader's edition isn't restricted, and no orphan headings for Enterprise-only features.
+Where a Community Edition or Cloud capability ends and Dify Enterprise extends it, add a `<Tip>` at that point. It names a different product, not the reader's own, so it is not an audience restatement. Do not add Enterprise mentions where the reader's edition isn't restricted, and no orphan headings for Enterprise-only features.
+
+The Tip gives the reader two ways on: the Enterprise docs page for the feature, for a reader who wants to see how it works first, and **Contact sales**, for one ready to talk. Put the Enterprise link on the words that name the capability, not in a sentence of its own. Link the Enterprise page in the page's language and without its version folder, as in `https://enterprise-docs.dify.ai/en/administer/sso/introduction`: the site redirects that address to the current version, so the link follows each Enterprise release. Link **Contact sales** to the sales form for the page's language, never to the pricing page or a webapp. Where the Enterprise docs have no page for the feature, the Tip carries the sales link only.
 
 On a Cloud page, add the Tip only where Enterprise does something no Cloud plan does, such as running an app in separate environments. Where a paid Cloud plan covers it, the plan badges are enough.
+
+Outside these Tips, Enterprise appears in one place: its card in the home page's **Choose How You Run Dify** section, because that section is where the reader picks how to run Dify, and Enterprise is one of the answers.
 
 | Language | Sales form link |
 |:---------|:----------------|
@@ -249,7 +253,7 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 ```mdx
 <Tip>
-  On Dify Enterprise, you can sign in with OAuth or SAML single sign-on instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+  On Dify Enterprise, you can sign in with [OAuth or SAML single sign-on](https://enterprise-docs.dify.ai/en/administer/sso/introduction) instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
 </Tip>
 ```
 
