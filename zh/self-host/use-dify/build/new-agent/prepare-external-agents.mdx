@@ -1,0 +1,335 @@
+---
+title: 为接入 Dify 准备 Agent
+sidebarTitle: 准备 Agent
+description: 让 A2A Agent 做好接入 Dify 的准备：所需的 Agent Card 和端点、它收到的任务，以及它返回的结果
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/self-host/use-dify/build/new-agent/prepare-external-agents)。
+
+支持 [A2A](https://a2a-protocol.org)（Agent2Agent）协议的 Agent 可以作为 [外部 Agent](/zh/self-host/use-dify/build/new-agent/external-agents) 在 Dify 中工作：工作流中的 Agent 节点向它发送任务，再把它返回的结果传给后续步骤。
+
+为此，Agent 需满足下文的要求，并返回 Agent 节点能用的结果。
+
+如果想从可运行的代码入手，可参考 [用 A2A 端点封装 Agent](/zh/self-host/use-dify/build/new-agent/a2a-endpoint-example)。它用 Python 构建一个最小端点，并从 Dify 运行一个任务。
+
+## Dify 如何与 Agent 交互
+
+Dify 会在两个时机访问你的 Agent：
+
+- **连接时**，Dify 读取并检查它的 Agent Card。
+
+- **每次测试或工作流调用它时**，Dify 发送任务并收取结果。
+
+<Frame>
+  ![Dify 与外部 Agent 之间的请求](/images/use-dify/basic-app/external-agent-a2a-flow-zh.svg)
+</Frame>
+
+图中和下文要求里出现的 A2A 术语含义如下：
+
+| 术语 | 含义 |
+|:--|:--|
+| Agent Card | Agent 公开的「名片」：一个 JSON 文件，写明 Agent 能做什么、任务发往哪里，以及需要什么认证。 |
+| Message | 交互中的一轮：Dify 发出的任务，或 Agent 当场给出的答复。 |
+| Task | 耗时较长的工作对应的工单。Dify 会反复查询它，直到工作完成。 |
+| 产物（Artifact） | 已完成的 Task 交付的内容，比如答案文本，或用于节点输出的 JSON 数据。 |
+| part | Message 或产物中的一块内容：文本、文件或 JSON 数据。 |
+| 扩展（Extension） | A2A 的可选附加功能，由 Agent 在其 Card 中声明。Dify 只支持 [Traceability](#report-what-it-did)，它会报告 Agent 每次调用时做了什么。 |
+
+协议细节详见 [A2A 规范](https://a2a-protocol.org/v1.0.1/specification/)。
+
+## Agent 需满足的要求 {#requirements}
+
+- **通过 443 端口提供 HTTPS，且证书能通过 TLS 验证**，同时你的 Dify 部署无需经过重定向就能访问到 Agent。
+
+    <Info>
+    以下两类 Agent 需要在 Dify 部署中额外设置：
+
+    - **位于内网中的 Agent**：Dify 的 SSRF 代理默认会拦截对它的请求。设置以下任一变量即可放行其地址：
+
+      - `SSRF_PROXY_ALLOW_PRIVATE_IPS` = Agent 的 IP 地址
+      - `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` = Agent 的主机名
+
+      详见 [环境变量](/zh/self-host/deploy/configuration/environments#ssrf-代理)。
+
+    - **证书为自签名或由私有 CA 签发的 Agent**：需将该证书或签发它的私有 CA 加入 `SSL_CERT_FILE` 指向的 CA 证书包，否则 Dify 会拒绝该证书。操作步骤详见 [环境变量](/zh/self-host/deploy/configuration/environments#网络与超时)。
+    </Info>
+
+- **响应不压缩**。Dify 会拒绝 `identity` 以外的任何 `Content-Encoding`。
+
+- **位于 `/.well-known/agent-card.json` 的 Agent Card**，可放在 Agent 所在域名的根路径下，也可放在它自己的路径下，例如 `https://agents.example.com/research/.well-known/agent-card.json`。
+
+  如果 Agent 要求 Bearer 令牌，Dify 获取 Card 时也会带上该令牌，因此 Card 既可以公开，也可以用同一个令牌保护。
+
+- **A2A 1.0 HTTP+JSON 接口**，与 Card 同源，并在 Card 中列出，其中 `protocolBinding` 设为 `HTTP+JSON`，`protocolVersion` 设为 `"1.0"`。只支持 A2A 0.3 的 Agent 无法连接。
+
+- **如需认证，只能使用 Bearer 令牌认证**。要求其他认证方案（比如 API 密钥或 OAuth 2.0）的 Agent 无法连接。
+
+- **Card 与 A2A 1.0 的 Schema 完全一致**。Schema 未定义的字段、类型错误的值都会被拒绝；除 [Traceability](#report-what-it-did) 外，标记为必需的扩展同样会被拒绝。
+
+- **如果 Card 将 `capabilities.extendedAgentCard` 设为 `true`，需提供扩展版 Agent Card**。Dify 不会使用其中的任何内容，因此只有其他客户端需要扩展版 Card 时，才设置这个标志。
+
+  设置后，需在接口 URL 下的 `extendedAgentCard` 路径（例如 `https://agents.example.com/a2a/extendedAgentCard`）提供扩展版 Card，并用同一个令牌保护。如果该 Card 不存在，或不是有效的 A2A 1.0 Card，验证连接会失败，并显示 `无法验证 Agent Card。`
+
+- **Card 的 `defaultInputModes` 接受 `text/plain`**，可以直接列出它，也可以列出涵盖它的通配符，比如 `text/*` 或 `*/*`。
+
+  构建者在 Agent 节点中写的任务，哪怕只包含文件，也总是以 `text/plain` 发给 Agent。缺少这一项时，该 Agent 的节点无法运行，使用它的工作流也无法发布。
+
+  如果 Agent 接收文件，也要在 `defaultInputModes` 中列出文件类型，具体见 [接收任务](#input)。
+
+- **在 30 秒内答复**，即返回带 JSON 正文（`application/a2a+json` 或 `application/json`）的 HTTP 2xx 响应。
+
+    耗时更长的工作，应立即返回一个 Task。之后 Dify 会持续查询，直到工作完成，或达到设定的 [时限](/zh/self-host/use-dify/nodes/agent#external-time-limits)。
+
+例如，位于 `https://agents.example.com` 的 Agent 可以提供如下 Card：
+
+```json agent-card.json
+{
+  "name": "Research agent",
+  "description": "Answers research questions.",
+  "version": "2.3.0",
+  "provider": {
+    "organization": "Example Corp",
+    "url": "https://example.com"
+  },
+  "documentationUrl": "https://docs.example.com/research-agent",
+  "supportedInterfaces": [
+    {
+      "url": "https://agents.example.com/a2a",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": { "streaming": false },
+  "defaultInputModes": ["text/plain", "application/pdf"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "skills": [
+    {
+      "id": "answer",
+      "name": "Answer",
+      "description": "Answers a research question.",
+      "tags": ["research"],
+      "examples": ["What are the main findings of the attached paper?"]
+    }
+  ],
+  "securitySchemes": {
+    "bearerAuth": { "httpAuthSecurityScheme": { "scheme": "bearer" } }
+  },
+  "securityRequirements": [{ "schemes": { "bearerAuth": { "list": [] } } }]
+}
+```
+
+<Info>
+    这个示例 Agent 要求 Bearer 令牌。如果 Agent 不需要认证，省略 `securitySchemes` 和 `securityRequirements` 即可。
+</Info>
+
+Dify 只在连接 Agent 时读取 Card 中的名称和描述。之后如需修改，要由工作空间的所有者或管理员在 Dify 中编辑。对 Card 的其他修改，在所有者或管理员重新验证连接后生效。
+
+## Agent 接收与返回的内容 {#inputs-and-outputs}
+
+### 接收任务 {#input}
+
+每次调用都是一个 `POST` 请求，发往 Card 中接口 `url` 下的 `message:send`；如果 Card 声明了流式传输，则发往 `message:stream`。请求携带一个 Message，包含以下 part：
+
+- **任务文本**，其中的变量已替换为实际值，作为 `mediaType` 为 `text/plain` 的文本 part 发送。无论是否为空，它总是排在第一位。
+
+- **任务中的每个文件各占一个 part**，文件内容以 base64 编码放在 `raw` 中，并附带 `filename` 和 `mediaType`，大小受部署的 [文件限制](/zh/self-host/deploy/configuration/environments#file-limits) 约束。
+
+例如，按上文的示例 Card，Agent 在 Chatflow 对话的后续轮次中会收到下面这样的请求，任务中带有一个 PDF：
+
+```http
+POST /a2a/message:send HTTP/1.1
+Host: agents.example.com
+A2A-Version: 1.0
+Authorization: Bearer <token>
+Content-Type: application/a2a+json
+Accept: application/a2a+json
+Accept-Encoding: identity
+
+{
+  "message": {
+    "messageId": "0f8c2a5e-6a43-4e0b-9a59-1c2b3d4e5f60",
+    "role": "ROLE_USER",
+    "parts": [
+      { "text": "Summarize the attached contract and list its renewal terms.", "mediaType": "text/plain" },
+      { "raw": "JVBERi0xLjcKJcfsj6IK…", "filename": "contract.pdf", "mediaType": "application/pdf" }
+    ],
+    "contextId": "ctx-7d1e5b"
+  },
+  "configuration": { "returnImmediately": true, "historyLength": 0, "acceptedOutputModes": [] }
+}
+```
+
+- **`contextId`** 只会出现在已发布 Chatflow 应用的对话中，并且前提是你的 Agent 之前返回过它。Dify 从同一个 Agent 节点的第二轮开始发送它；[取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 重新发送的任务也会带上它。
+
+  Dify 不会发送历史记录，对话历史要由你按 `contextId` 自行保存。
+
+  不带 `contextId` 的任务，即使出现在对话中途，也要当作新会话处理。除第一轮外，Dify 在以下情况下也不发送它：
+
+  - 节点位于迭代或循环中（对话的每一轮都不发送，取消并重试重新发送其任务时除外）
+  - 构建者将节点切换到另一个 Agent 并重新发布后
+  - Agent 的地址、令牌或 Agent Card 发生变化，所有者或管理员保存连接后
+
+  预览和调试运行每一轮都从头开始，因此需发布 Chatflow 应用后再试。
+- **`messageId`** 每次调用都不同，Dify 也从不重发调用。只有一种情况会重复发送任务：Agent 节点设为 [取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 时，你的 Agent 确认已停止后，节点会把同一任务作为新调用再发一次。
+- **`configuration`** 要求 Agent 不必等工作完成就先答复。`acceptedOutputModes` 始终为空：按 Card 中声明的内容返回即可。
+
+Dify 不会指定使用哪个 skill，由你的 Agent 根据任务文本自行判断要做什么。
+
+要接收文件，在 Card 的 `defaultInputModes` 中列出文件的 MIME 类型。只在单个 skill 上列出的类型会被忽略。Dify 只能发送以下类型：
+
+| 文件 | MIME 类型 |
+|:--|:--|
+| PDF | `application/pdf` |
+| TXT | `text/plain` |
+| Markdown | `text/markdown` |
+| PNG | `image/png` |
+| JPEG | `image/jpeg` |
+
+如需一次接受多种类型，可列出通配符：`image/*` 涵盖 PNG 和 JPEG，`*/*` 涵盖全部 5 种类型。
+
+接受 `text/plain` 的 Card 也会接受 TXT 文件，因此要做好接收 TXT 文件的准备。
+
+### 返回结果 {#output}
+
+答案能在 30 秒内就绪时，用 Message 答复；耗时更长时，用 Task 答复。一个最简的已完成 Task 如下：
+
+```json
+{
+  "task": {
+    "id": "task-42",
+    "contextId": "ctx-7d1e5b",
+    "status": { "state": "TASK_STATE_COMPLETED" },
+    "artifacts": [
+      { "artifactId": "result", "parts": [{ "text": "The contract renews yearly on 1 March." }] }
+    ]
+  }
+}
+```
+
+Message 答复也以同样的方式包装，即 `{"message": {…}}`。
+
+Dify 从已完成 Task 的产物或 Message 的 part 中读取结果，并按返回内容选用相应的 part：
+
+| 要返回 | 使用 | 填充的输出 |
+|:--|:--|:--|
+| 文本答案 | 文本 part | 默认的 `text` 输出。多个 part 会拼接在一起。 |
+| 多个独立输出的值 | 一个 JSON 对象，放在 `data` part 中，或放在 `mediaType` 为 `application/json` 的文本 part 中 | 以其键命名的输出。没有对应输出的键会被丢弃。<br/><br/> 值的类型与对应输出不符时，除非构建者为该输出设置了默认值，否则节点会失败。 |
+| 文件 | 文件 part，内容放在 `raw` 中，或放在 Dify 可直接下载的 HTTPS `url` 上（无需令牌、没有重定向），并附带 `filename` 和 `mediaType` | 节点的文件输出。如果节点没有文件输出，节点会失败。 |
+
+例如，以下产物返回两个值，以及一个通过链接提供的文件：
+
+```json
+"artifacts": [
+  { "artifactId": "values", "parts": [{ "data": { "vendor_name": "Acme", "price": 1200 } }] },
+  { "artifactId": "quote", "name": "quote_file", "parts": [
+    { "url": "https://files.example.com/quote.pdf", "filename": "quote.pdf", "mediaType": "application/pdf" }
+  ] }
+]
+```
+
+为了让节点能用上结果：
+
+- **用文本作答，或在 JSON 的 `text` 键下放一个字符串**。凡是使用你这个 Agent 的 Agent 节点，一开始都带有一个必填输出 `text`。答复没有填上它时，除非构建者删除了 `text`、关闭了它的 **必填**，或为它设置了默认值，否则节点会失败。
+
+  结果中有 JSON 对象时，其中的文本 part 会被忽略，因此要把文本都放在 `text` 键下。
+
+- **JSON 必须是对象**。顶层为数组或单个值时，节点会失败。
+
+- **文件以 PDF、TXT、Markdown、PNG 或 JPEG 格式返回**，并符合部署的 [文件限制](/zh/self-host/deploy/configuration/environments#file-limits)：默认最多 5 个文件，单个文档不超过 15 MB，单张图片不超过 10 MB，总计不超过 30 MB。返回其他格式的文件，或文件超出这些限制，节点都会失败。
+
+- **返回多种文件时，为产物命名**。为每个产物设置 `name`：其中的文件会进入同名的文件输出，这样构建者就能按你在文档中列出的名称，逐一添加输出。
+
+  不命名时，所有文件都会进入节点唯一的文件输出；如果节点有多个文件输出，节点会失败。
+
+- **在 Task 或 Message 中返回 `contextId`**，Chatflow 对话才能延续下去：沿用 Dify 发来的那个；Dify 没有发送时，自行创建一个。与 Dify 发来的不一致时，调用会失败。
+
+- **在返回的 Message 中将 `role` 设为 `ROLE_AGENT`**。缺少它或缺少 `contextId` 的 Message 会导致调用失败。
+
+- **严格遵循 A2A 1.0 的数据结构**。Schema 未定义的字段会被拒绝，包括 A2A 0.3 的 `kind`；缺少 `messageId` 的状态消息同样会被拒绝。
+
+### 填充任务中指定的输出（可选） {#named-outputs}
+
+构建者可以直接在任务中声明输出，并告诉你的 Agent 在其中放什么。要支持这一点，让 Agent 在任务文本中找出输出标记，并为每个标记返回一个 JSON 键。
+
+每个标记都带有输出的名称，比如下面这个任务中的 `vendor_name`：
+
+```text wrap
+对比下面的供应商报价并推荐一家。把胜出供应商的名称放入 [§output:vendor_name:vendor_name§]。
+```
+
+要填充这个输出，Agent 应返回 `{"vendor_name": "Acme"}`。
+
+### 告诉构建者 Agent 返回什么 {#tell-builders}
+
+构建者会根据你提供的信息配置 Agent 节点的输出：
+
+- **在 `defaultOutputModes` 中列出返回的所有内容，包括各个 skill 返回的内容**。文本用 `text/plain` 或 `text/markdown`，JSON 对象用 `application/json`，文件则列出每种文件类型的 MIME 类型。
+
+  构建者会在 Agent 概览页的 **默认输出格式** 中看到这些内容。
+
+- **在 `documentationUrl` 链接的页面中说明以下信息**：
+
+  - Agent 能否填充任务中声明的输出。
+
+  - 返回的每个 JSON 键（如有）及其值的类型，比如 `vendor_name` 为字符串，`price` 为数字。
+
+  - 返回的文件（如有），以及为产物命名时所用的名称。
+
+  构建者可以从 Agent 概览页的 **提供商文档** 打开该页面。只有 `documentationUrl` 是 `http` 或 `https` 地址时，才会显示这个链接。
+
+Agent 连接后，构建者可以在它的概览页看到它的 Card。上文的示例 Card 在概览页中显示如下：
+
+<Frame>
+  ![概览页上的 Agent Card 字段](/images/use-dify/basic-app/external-agent-card-fields.png)
+</Frame>
+
+## 处理长任务与取消 {#long-tasks}
+
+如果你答复的是尚未完成的 Task，Dify 会每 5 秒通过 `GET tasks/{id}` 查询一次，直到它进入最终状态，或节点的 [等待时限](/zh/self-host/use-dify/nodes/agent#wait-limit)、运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 耗尽。每次查询都应返回 Task 本身，不带 `"task"` 包装，且 `id` 保持不变。
+
+| 状态 | Dify 的处理 |
+|:--|:--|
+| `TASK_STATE_SUBMITTED`、`TASK_STATE_WORKING` | 继续查询。 |
+| `TASK_STATE_INPUT_REQUIRED`、`TASK_STATE_AUTH_REQUIRED` | 与处理中的任务一样继续查询。Dify 无法回复，因此节点会一直等到时限耗尽。 |
+| `TASK_STATE_COMPLETED` | 将结果读入节点的输出。 |
+| `TASK_STATE_FAILED` | 节点失败，并显示 `The external task failed.` |
+| `TASK_STATE_REJECTED` | 节点失败，并显示 `The external task rejected.` |
+| `TASK_STATE_CANCELED` | 除非是 Dify 在 **取消并重试** 下请求的取消，且还有重试次数，否则节点失败。 |
+
+- **Agent 无法继续时，让任务失败**，不要请求输入或授权。
+- **把失败详情放在有人能找到的地方**。构建者只能看到 Dify 的报错信息，看不到你的状态消息，因此要把原因记入日志，或通过 [Traceability](#report-what-it-did) 作为一个步骤报告出来。
+
+### 按要求停止 {#cancellation}
+
+在以下情况下，Dify 会发送正文为 `{}` 的 `POST tasks/{id}:cancel`：节点设为 **请求取消** 或 **取消并重试** 且等待时限耗尽时，以及有人在 Agent 概览页停止测试时。停止工作流运行不会发送任何请求，因此要为长任务设置你自己的时限。
+
+- **工作确实停止后再确认**。用 Task 的当前状态答复该请求。等工作停止后再报告 `TASK_STATE_CANCELED`：答复时已经停止的，直接在答复中报告；否则在之后的查询中报告。
+
+  Dify 默认最多继续查询 30 秒，该时长由部署的 `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` 设置。没有收到确认时，节点会失败，**取消并重试** 也不会再次发送任务。
+- **无法停止工作时，返回 `501`**。Dify 会立即结束等待，并且不会重试。
+
+### 流式更新（可选） {#streaming}
+
+Dify 只在你关闭流时或 30 秒后才读取流，因此在 Dify 中使用流式传输得不到任何好处。
+
+只有 Agent 的其他客户端需要时才开启。开启时，将 `capabilities.streaming` 设为 `true`。之后 Dify 会把任务发往 `message:stream`，并读取 `text/event-stream` 响应，每个 `data:` 事件包含一个 JSON 对象：
+
+- **以 `task` 或 `message` 事件开头**。发送 `task` 后，只为它发送 `statusUpdate` 和 `artifactUpdate` 事件，每个事件都带上对应的 `taskId` 和 `contextId`。
+- **每个事件都以空行结尾**，最后一个也不例外。没有结尾空行的最后一个事件会被丢弃。
+- **任务完成后关闭流**。如果 Dify 读取流时 Task 尚未完成，Dify 会转为查询该 Task。
+
+## 报告 Agent 的执行情况 {#report-what-it-did}
+
+你的 Agent 还可以向 Dify 报告每次调用的更多信息：
+
+- **执行的步骤**：实现 [Traceability 扩展](https://github.com/a2aproject/a2a-samples/blob/main/extensions/traceability/v1/spec.md)，并在 Agent Card 的 `capabilities.extensions` 下声明，写作 `{ "uri": "https://github.com/a2aproject/a2a-samples/extensions/traceability/v1" }`。
+
+  将该扩展保留为可选，并且只在带有 `A2A-Extensions` 请求头的调用中返回步骤：该 Agent 开启追踪期间，Dify 会发送这个请求头。
+
+  如果将该扩展标记为必需，Dify 会在每次调用中都发送这个请求头，而追踪关闭期间 Agent 生成的步骤会被丢弃。
+
+  所有者或管理员 [开启追踪](/zh/self-host/use-dify/build/new-agent/external-agents#internal-tracing) 后，从那时起发起的调用，其步骤会显示在测试结果和工作流运行中。
+
+- **消耗的 token**：在 Agent 最终返回的 Task 或 Message 的 `metadata` 中加入该次调用的 token 总数，写作 `"usage": { "totalTokens": 1234 }`。如果 Agent 使用流式传输，还要把它放进流式发送的最后一个状态更新中。
+
+  该数值会显示在测试结果和 Agent 的监测页中。

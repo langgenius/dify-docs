@@ -1,0 +1,90 @@
+---
+title: 连接外部 Agent
+sidebarTitle: 连接外部 Agent
+description: 通过 A2A 连接在 Dify 之外运行的 Agent，然后测试它、追踪它的执行步骤，并管理连接
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/self-host/use-dify/build/new-agent/external-agents)。
+
+在 Dify 之外运行的 Agent，无论是用其他框架构建的，还是部署在你自己服务器上的，都可以作为 **外部 Agent** 连接到 Dify。连接后，它可以和你在 Dify 中构建的 Agent 一起，在工作流中 [承担其中一步](/zh/self-host/use-dify/nodes/agent#external-agents)。
+
+Dify 通过 [A2A](https://a2a-protocol.org)（Agent2Agent）对接外部 Agent。A2A 是一项开放协议，基于不同系统构建的 Agent 可借助它协同工作。
+
+外部 Agent 由工作空间的所有者和管理员在 **Agents** 页面的 **外部 Agent** 下连接和管理。之后，编辑者可以测试这些 Agent，并在新 Agent 节点中选用它们。
+
+<Note>
+外部 Agent 默认关闭。完成以下设置即可启用：
+
+- `EXTERNAL_AGENTS_ENABLED` = `true`
+- `COMPOSE_PROFILES` = 当前值加上 `external-agents`，例如 `weaviate,postgresql,collaboration,external-agents`
+
+详见 [环境变量](/zh/self-host/deploy/configuration/environments#external-agents)。
+</Note>
+
+## 连接前的准备
+
+外部 Agent 必须满足 [Dify 的要求](/zh/self-host/use-dify/build/new-agent/prepare-external-agents)。把这个链接发给构建该 Agent 的人，并向对方要到以下信息：
+
+- 该 Agent 的 Agent Card 的完整 URL。Agent Card 是一个 JSON 文件，向 Dify 说明这个 Agent 能做什么、该如何访问。
+
+- Bearer 令牌（如果 Agent 要求）。要求其他认证方式的 Agent 无法连接。
+
+- 一份说明 Agent 返回内容的文档，链接写在 Agent Card 中，构建者要靠它配置 Agent 节点的输出。
+
+## 连接 Agent {#connect}
+
+1. 在 **Agents** 页面打开 **外部 Agent**，点击 **连接外部 Agent**。
+
+2. 在 **A2A 端点** 中输入 Card 的完整 URL，例如 `https://agents.example.com/research/.well-known/agent-card.json`。
+
+3. 如果 Agent 要求 Bearer 令牌，在 **身份验证** 下选择 **Bearer token**，然后粘贴令牌。
+
+4. 点击 **验证连接**，检查 Agent Card。如果验证失败，让构建该 Agent 的人对照 [要求](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#requirements) 检查，然后重新验证。
+
+5. 验证通过后，可按需修改名称、角色或描述，然后点击 **保存**。
+
+    如果你填写了令牌，验证后却显示 **连接已验证。此次未检验身份认证。**，令牌仍可能有误。要确认令牌是否有效，先 [测试该 Agent](#test-it)，再在工作流中使用它。
+
+## 测试 Agent {#test-it}
+
+在 Agent 的概览页点击 **测试 Agent**，描述一个可以放心运行的任务，然后点击 **运行测试**。
+
+测试最多等待 10 分钟。如果 Agent 需要更长时间，改到工作流中试用，在那里可以 [给它更多时间](/zh/self-host/use-dify/nodes/agent#external-time-limits)。
+
+如果测试失败：
+
+- **`The external task failed.`** 或 **`The external task rejected.`**：Agent 自己结束了任务。查看 Agent 的日志；如果开启了追踪，也可查看它的 [追踪记录](#internal-tracing)。
+- **`The external service rejected access.`**：Agent 拒绝了令牌。所有者或管理员可在 **编辑连接** 中更新令牌。
+- **`The external service request did not produce a complete verified response.`**、**`The external service rejected or failed the operation.`** 或 **`External redirects are not followed.`**：Dify 没能拿到可用的回复。Agent 可能已停止服务、响应太慢、返回了错误，或在重定向请求。让构建该 Agent 的人检查已连接地址上的服务。
+- **`The file output target cannot be uniquely mapped.`**：Agent 返回了文件，而测试只能检查文本答案。改到工作流中试用该 Agent，并设置一个文件输出来接收这些文件。
+- **其他原因**：Agent 的 Card 或回复不符合 Dify 的预期。把报错信息连同 [为接入 Dify 准备 Agent](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#output) 一起发给构建该 Agent 的人。
+
+## 查看 Agent 的执行步骤 {#internal-tracing}
+
+开启 **追踪** 后，可以查看 Agent 每次调用时执行的步骤，比如调用了哪些工具。这些步骤显示在测试结果中，也显示在工作流运行详情的 Agent 节点上。
+
+已发布应用中的调用步骤，所有能查看该应用日志的人都能看到。测试中的步骤，无论是在 Agent 的概览页还是在应用编辑器中运行，都只有运行测试的人能看到。如果这些步骤可能包含不应让所有日志查看者看到的数据，就不要开启追踪。
+
+1. 在 Agent 的概览页开启 **追踪**。
+
+    如果所有者或管理员看到该开关始终不可用，说明该 Agent 不支持 [Traceability](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#report-what-it-did) 扩展，可让构建该 Agent 的人添加。
+
+2. [运行一次测试](#test-it)。Agent 的步骤应显示在测试结果的 **追踪** 下。
+
+    如果该标签页显示 `Agent 未返回此次测试的追踪。`，说明 Agent 声明了该扩展，却没有发送任何步骤，可让构建该 Agent 的人检查。
+
+## 更新、停用或删除 Agent {#update-disable-or-delete}
+
+Agent 的地址、令牌或 Agent Card 发生变化时，在它的概览页点击 **编辑连接**，重新验证连接。保存后，对该 Agent 的新调用都会使用新连接，正在运行的工作流发出的调用也不例外。进行中的 Chatflow 对话会照常继续，但 Agent 无法再使用它在前几轮保存的内容。
+
+要修改 Agent 显示的名称、角色或描述，在外部 Agent 列表中打开它的菜单，选择 **编辑信息**。
+
+以后可能还会用到的 Agent，建议停用，不要删除。这两项操作都在 Agent 概览页的 **管理 Agent** 中：
+
+- **停用 Agent** 会暂停该 Agent。重新启用之前，运行到它的节点都会失败（已发布的应用同样如此），使用它的工作流也无法发布。已经发出的任务会继续运行。
+
+    重新启用后，它的节点照常工作，无需重新发布。
+
+- **删除 Agent** 会永久移除该 Agent。在已发布的应用中，它的节点会一直失败，直到你在这些节点上选择另一个 Agent 并重新发布。
+
+    在其中任一节点上选定替代的 Agent 后，同一工作流中原本使用已删除 Agent 的其他节点也会一并切换过去，并保留各自的设置。如果只想切换当前节点，取消勾选 **同时连接另外 N 个未连接的节点**。

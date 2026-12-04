@@ -151,6 +151,17 @@
 | build chat | 构建对话 | ビルドチャット |
 | build note | 构建笔记 | ビルドノート |
 | artifact | 产物 | 成果物 |
+| Dify agent | Dify Agent | Dify エージェント |
+| external agent | 外部 Agent | 外部エージェント |
+| A2A | A2A | A2A |
+| Agent Card | Agent Card | Agent Card |
+| skill (Agent Card) | skill | スキル |
+| Task (A2A) | Task | Task |
+| Message (A2A) | Message | Message |
+| part (A2A) | part | part |
+| wait limit | 等待时限 | 待機上限 |
+| time budget | 时间预算 | 時間予算 |
+| Traceability | Traceability | Traceability |
 
 ### Skills
 
@@ -234,6 +245,9 @@
 | Home | 主页 | ホーム |
 | Studio | 工作室 | スタジオ |
 | Knowledge | 知识库 | ナレッジ |
+| Agents | Agents | Agents |
+| Dify agents | Dify Agent | Dify エージェント |
+| External agents | 外部 Agent | 外部エージェント |
 | Web apps | WEB APPS | Webアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
@@ -248,6 +262,8 @@
 | Access Point | 访问入口 | アクセスポイント |
 | Monitoring | 监测 | 監視 |
 | Monitoring | 监控 | モニタリング |
+| Monitoring | 监测 | モニタリング |
+| Logs | 日志 | ログ |
 | Logs | 日志 | ログ |
 | Annotations | 标注 | 注釈 |
 
@@ -418,6 +434,8 @@
 | Agent data capture | Agent 数据采集 | Agent データ収集 |
 | Capture content | 采集内容 | 内容を収集 |
 | Capture Agent internals | 采集 Agent 内部过程 | Agent の内部処理を収集 |
+| Tracing app performance | 追踪应用性能 | アプリのパフォーマンスの追跡 |
+| Authorize App content capture | 授权 App 正文采集 | App のコンテンツ収集を許可 |
 | Branding | 品牌设置 | ブランディング |
 | Custom Frontend | 自定义前端 | カスタムフロントエンド |
 
@@ -501,6 +519,9 @@
 | System Variables | 系统变量 | システム変数 |
 | Error Handling | 异常处理 | 例外処理 |
 | Fail Branch | 异常分支 | 例外分岐 |
+| Default Value | 默认值 | デフォルト値 |
+| None | 无 | 処理なし |
+| Output Variables | 输出变量 | 出力変数 |
 
 ### Collaboration
 
@@ -545,6 +566,9 @@
 | Low | 低 | 低 |
 | Upload Method | 上传方式 | アップロード方法 |
 | Upload Limit | 上传数量限制 | アップロード制限 |
+| Support File Types | 支持的文件类型 | サポートされたファイルタイプ |
+| Upload File Types | 上传文件类型 | アップロードされたファイルのタイプ |
+| Local Upload | 本地上传 | ローカル アップロード |
 
 ### Debug Controls
 
@@ -555,6 +579,9 @@
 | ReAct | ReAct | ReAct |
 | Agent Settings | Agent 设置 | エージェント設定 |
 | TRACING | 追踪 | 実行追跡 |
+| RESULT | 结果 | 結果 |
+| Start Run | 开始运行 | 実行開始 |
+| Restart | 重新开始 | リフレッシュ |
 
 ### Agent Node Config
 
@@ -565,7 +592,14 @@
 | Edit in Agents | 在 Agents 中编辑 | Agents で編集 |
 | Make a copy | 创建副本 | コピーを作成 |
 | New output | 新建输出 | 新しい出力 |
+| Start from Scratch | 从空白开始 | ゼロから始める |
 | Output Routes | 输出路由 | 出力ルート |
+| Insert | 插入 | 挿入 |
+| Continue agent session | 延续 Agent 会话 | Agent のセッションを継続 |
+| Required | 必填 | 必須 |
+| Show advanced options | 显示高级选项 | 詳細オプションを表示 |
+| Default | 默认值 | 既定値 |
+| Save to Agents | 保存到 Agents | Agents に保存 |
 
 ### Human Input Node Config
 
@@ -624,6 +658,53 @@
 | Knowledge | 知识 | ナレッジ |
 | Agent Knowledge Base | Agent 知识库 | Agent ナレッジベース |
 | Access URL | 访问 URL | アクセス URL |
+| Set limit | 设置上限 | 上限を設定 |
+| Call limit per run | 单次运行调用上限 | 1 回の実行あたりの呼び出し上限 |
+| Maximum calls | 最大调用次数 | 最大呼び出し回数 |
+| Not executed | 未执行 | 未実行 |
+
+### External Agents
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Connect external agent | 连接外部 Agent | 外部エージェントを接続 |
+| A2A endpoint | A2A 端点 | A2A エンドポイント |
+| Authentication | 身份验证 | 認証 |
+| Bearer token | Bearer token | Bearer トークン |
+| Token | Token | トークン |
+| Verify connection | 验证连接 | 接続を検証 |
+| Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 |
+| Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 |
+| Save | 保存 | 保存 |
+| Overview | 概览 | 概要 |
+| Test agent | 测试 Agent | エージェントをテスト |
+| Task | 任务 | タスク |
+| Run test | 运行测试 | テストを実行 |
+| Result | 结果 | 結果 |
+| Stop test | 停止测试 | テストを停止 |
+| Manage agent | 管理 Agent | エージェントを管理 |
+| Disable agent | 停用 Agent | エージェントを無効化 |
+| Delete agent | 删除 Agent | エージェントを削除 |
+| Edit connection | 编辑连接 | 接続を編集 |
+| Edit info | 编辑信息 | 情報を編集 |
+| Tracing | 追踪 | トレース |
+| The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 |
+| Default input formats | 默认输入格式 | デフォルトの入力形式 |
+| Default output formats | 默认输出格式 | デフォルトの出力形式 |
+| Provider documentation | 提供商文档 | プロバイダーのドキュメント |
+| View documentation | 查看文档 | ドキュメントを表示 |
+| Calls | 调用次数 | 呼び出し数 |
+| Reported tokens | 已报告的 Token 数 | 報告されたトークン数 |
+| Average call duration | 平均调用时长 | 平均呼び出し時間 |
+| Token reporting coverage | Token 报告覆盖率 | トークン使用量の報告率 |
+| External | 外部 | 外部 |
+| Also connect {{count}} other unconnected nodes | 同时连接另外 {{count}} 个未连接的节点 | 未接続の他の {{count}} 個のノードも接続する |
+| External agent wait limit | 外部 Agent 等待时限 | 外部エージェントの待機上限 |
+| Wait limit | 等待时限 | 待機上限 |
+| End waiting | 结束等待 | 待機を終了 |
+| Request cancellation | 请求取消 | キャンセルを要求 |
+| Cancel and retry | 取消并重试 | キャンセルして再試行 |
+| Max retries | 最大重试次数 | 最大再試行回数 |
 
 ### Question Classifier Node Config
 

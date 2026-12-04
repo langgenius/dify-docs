@@ -1464,9 +1464,9 @@ API 和 Worker 进程按这些限制检查代码执行节点和模板转换节�
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `WORKFLOW_MAX_EXECUTION_STEPS` | `500` | 每次工作流运行的最大节点执行数。工具节点调用工作流工具时，工具内部的节点也计入。超过此值将终止工作流。 |
-| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | 每次工作流运行的最大实际运行时间（秒）。超过此值将终止工作流。<br/><br/>与 `APP_MAX_EXECUTION_TIME` 配对的外层限制（两者默认均为一小时）：请同时增大两者。如果你使用 Agent，还需保持不低于 Agent 的运行时限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）。 |
+| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | 每次工作流运行的最大实际运行时间（秒）。超过此值将终止工作流。<br/><br/>此值与 `APP_MAX_EXECUTION_TIME` 配对，同为外层限制，默认均为一小时，需同时调高两者。如果你使用 Agent，还需让这两个限制都不低于 Agent 的运行时限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）。<br/><br/>此值同时也是 `EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS` 的上限。要给外部 Agent 超过 1 小时的时间，需将此值和时间预算一起调高。 |
 | `WORKFLOW_CALL_MAX_DEPTH` | `5` | 嵌套工作流调用工作流的最大深度。防止无限递归。 |
-| `MAX_VARIABLE_SIZE` | `204800` | 单个工作流变量的最大大小（字节，200 KB）。 |
+| `MAX_VARIABLE_SIZE` | `204800` | 单个工作流变量的最大大小（字节，200 KB）。<br/><br/>Agent 节点发给外部 Agent 的任务文本也受此限制：文本超出时，节点失败并报 `input_variable_too_large`，且不会发出任何内容。 |
 | `WORKFLOW_FILE_UPLOAD_LIMIT` | `10` | 单个文件上传字段（如用户输入节点的 File List）中最大文件数设置的上限。节点面板的最大文件数滑块以此值为上限；调高此值可允许更大的单字段配置。 |
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | 工作流节点执行记录的存储位置。`rdbms` 将所有内容存储在数据库中。`hybrid` 将新数据存储在对象存储中，并从两者读取。 |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | 导出 DSL 文件时加密数据集 ID。设为 `false` 以导出明文 ID，便于跨环境导入。 |
@@ -1578,9 +1578,11 @@ Dify 的所有出站 HTTP 请求（HTTP 节点、图片下载等）都通过代�
 
 如果在新版节点投入使用后将其关闭，已发布的工作流仍会继续运行并发送请求，但请求中的链接会打开「未找到」页面。包含新版节点的工作流将无法在编辑器中运行，也无法发布。
 
-## 新版 Agent
+## 新版 Dify Agent {#agent-new}
 
-新 Agent 在 Docker Compose 部署中以额外服务运行：一个 Agent 后端、一个沙箱，以及供沙箱使用的专用出站代理。设置好 [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) 后，它们都会随 `docker compose up` 启动。该功能默认启用，且大部分设置会从现有的 Compose 配置中自动推导，因此通常只需关注下面这几个变量。
+在 Docker Compose 部署中，新 Agent 以额外的服务运行，包括 Agent 后端、沙箱，以及沙箱专用的出站代理。设置好 [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) 后，它们都会随 `docker compose up` 启动。
+
+该功能默认启用，且大部分设置会从现有的 Compose 配置中自动推导，因此通常只需关注下面这几个变量。
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
 
@@ -1830,6 +1832,129 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 | `DIFY_AGENT_TRAJECTORY_SCHEDULE_DELAY_MS` | `5000` | 两次批量导出之间的间隔（毫秒）。 |
 | `DIFY_AGENT_TRAJECTORY_EXPORT_TIMEOUT_MS` | `5000` | 导出单个批次的时限（毫秒）。不影响发往收集器的每个 HTTP 请求的超时，后者固定为 5 秒。 |
 
+## 外部 Agent {#external-agents}
+
+[外部 Agent](/zh/self-host/use-dify/build/new-agent/external-agents) 运行在 Dify 之外，工作流通过 A2A（Agent2Agent）协议调用它们。
+
+外部 Agent 默认关闭。按以下步骤开启：
+
+1. 在 `docker/.env` 中，将 `external-agents` 加入 `COMPOSE_PROFILES`，如 `weaviate,postgresql,collaboration,external-agents`。该 profile 会启动 `worker_external_agents`。
+2. 在 `docker/envs/core-services/api-worker.env` 中，将 [`EXTERNAL_AGENTS_ENABLED`](#external_agents_enabled) 设为 `true`。该文件尚不存在时，先从 `api-worker.defaults` 复制创建。
+3. 如需在 Chatflow 应用中也使用外部 Agent，在 `docker/envs/core-services/web.env` 中将 [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](#next_public_enable_agent_v2_in_chatflow) 设为 `true`。
+
+    在 Workflow 应用中，只要 [`NEXT_PUBLIC_ENABLE_AGENT_V2`](#next_public_enable_agent_v2) 保持默认值 `true`，即可使用外部 Agent。
+
+4. 如果 Agent 运行在你的内网中，需让 SSRF 代理能访问它：在 `docker/envs/infrastructure/ssrf-proxy.env` 中，将其 IP 地址或网段加入 `SSRF_PROXY_ALLOW_PRIVATE_IPS`，或将其主机名加入 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。
+
+    只列出该 Agent 自己的主机：放行的每个地址，HTTP 请求节点和工具也同样能访问。
+
+    如果其证书由私有 CA 签发，还需 [让 Dify 信任该 CA](#网络与超时)。
+5. 按 [设置变量](#设置变量) 中的命令应用修改。
+6. 确认 `docker compose logs worker_external_agents` 的输出中有 `Starting Celery worker with queues: external_agents`，且 **Agents** 页面的 **外部 Agent** 标签页不再显示 `External Agent execution is disabled in this deployment.` 提示。
+
+外部 Agent 用不到新 Agent 的 Agent 后端和沙箱，但不要停止这些服务：API 和 Worker 依赖 Agent 后端。
+
+其他 `EXTERNAL_AGENTS_*` 变量也在 `api-worker.env` 中设置，只有 `EXTERNAL_AGENTS_WORKER_CONCURRENCY` 例外，它写在 `docker/.env` 中。任一值超出其说明中给出的范围，API、Worker 和 Beat 都将无法启动。
+
+### EXTERNAL_AGENTS_ENABLED
+
+默认值：`false`
+
+为整个部署开启外部 Agent。仅在 `COMPOSE_PROFILES` 包含 `external-agents` profile 时生效。
+
+在 `docker/envs/core-services/api-worker.env` 中设置，API、Worker、Beat 和 `worker_external_agents` 都会加载该文件。`docker/.env` 中的值优先于该文件中的值。不要在 `api.env`、`worker.env` 或 `worker-beat.env` 中设置：每个进程各自检查自己读到的值，而这些文件都只能传到其中一部分进程。
+
+为 `false` 时，已有节点发起的新调用会被拒绝，返回 `external_agents_disabled`；工作流的节点选择器中也不再提供已连接的 Agent。连接、验证或测试 Agent 时，返回 HTTP 503。已连接的 Agent 仍保留在列表中。
+
+如果关闭时仍有调用在进行，按 [`EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED`](#external_agents_drain_while_disabled) 中的步骤操作。
+
+### 网络与超时
+
+发往 Agent 的请求，以及通过链接下载文件（如以链接形式粘贴的测试文件，或 Agent 以链接形式返回的文件），都会经过 [SSRF 代理](#ssrf-代理)。
+
+Agent 的地址必须使用 HTTPS 和 443 端口。Dify 不跟随重定向，因此连接每个 Agent 时都要填写其最终地址。其证书必须通过 TLS 验证：自签名证书或由私有证书颁发机构（CA）签发的证书，只有 Dify 信任该 CA 时才能通过。
+
+按以下步骤让 Dify 信任私有 CA：
+
+1. 制作一个 PEM 证书包，包含公共 CA 证书和你自己的证书，例如在 Python 的 `certifi` 证书包末尾追加你的 CA。
+
+    保留其中的公共证书：使用该证书包的容器，其所有 HTTPS 请求（如 HTTP 请求节点发出的请求）都只信任该证书包中的证书。
+
+    你的证书必须带有标准的 X.509 扩展，如 Authority Key Identifier，否则 Python 的严格校验会拒绝它们。
+2. 在 Compose 覆盖文件中，将证书包挂载到 `api` 和 `worker_external_agents` 服务，并在这两个服务的 `environment` 中将 `SSL_CERT_FILE` 设为证书包的路径。
+
+    不要在 `api-worker.env` 等共享 env 文件中设置：这类文件也会传到未挂载证书包的容器，导致它们的 HTTPS 请求失败。
+3. 运行 `docker compose up -d` 使其生效。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` | `5` | 向 Agent 发送每个请求时建立连接的时限（秒），这些请求包括：验证时获取其 Agent Card、发送任务、查询任务状态和取消任务。通过链接下载文件时也适用。<br/><br/>对上述所有请求，此值取代 `SSRF_DEFAULT_CONNECT_TIME_OUT`。如果在较慢的网络中验证因连接超时而失败，可调高此值。<br/><br/>取值范围为 1～30，且不能超过 `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`。 |
+| `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` | `30` | 发往 Agent 的单个请求（包括验证请求）最长可用的时间（秒）。对这些请求，此值取代 `SSRF_DEFAULT_TIME_OUT`、`SSRF_DEFAULT_READ_TIME_OUT` 和 `SSRF_DEFAULT_WRITE_TIME_OUT`。<br/><br/>默认值也是上限。调低可更早放弃无响应的 Agent。需要更长时间才能答复的 Agent，应改为立即返回 Task。<br/><br/>取值范围为 1～30，且不能低于 `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS`。 |
+| `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS` | `30` | Dify 发出任务后监听 Agent 答复的时长（秒）。Agent 以流式返回时，首次答复之后发来的更新也计算在内。等待时间不会超过 `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`。<br/><br/>如果答复结束时返回的 Task 尚未完成，Dify 随后会查询该 Task 的状态。在此时间内没有收到 Task 或 Message 时，节点会失败。由于 Dify 无法判断 Agent 是否已开始执行，也不会重新发送该任务。<br/><br/>调低可更早释放 `worker_external_agents` 的进程，但答复较慢的 Agent 会因此失败。取值范围为 1～30。 |
+| `EXTERNAL_AGENTS_POLL_SECONDS` | `5` | Dify 等待 Agent 结果期间，两次状态查询之间的间隔（秒），每次另加最多 1 秒的随机延迟。<br/><br/>调高可减少发往 Agent 的请求，代价是更晚发现已完成的任务。取值范围为 1～60。 |
+| `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` | `30` | Dify 等待 Agent 确认取消的时长（秒）。以下情况会请求取消：在 Agent 的概览页停止测试，或 Agent 节点的等待时限耗尽且设置了 **请求取消** 或 **取消并重试**。不会超过本次运行的截止时间。<br/><br/>未能及时收到确认时，调用会以 `Dify could not confirm cancellation. The external task may still be running.` 或 `Cancellation confirmation deadline was reached.` 错误结束。设为取消并重试的节点，要等 Agent 确认取消后才会开始下一次尝试。<br/><br/>如果 Agent 需要更长时间才能正常停止，可调高此值；节点在失败或重试前也会相应多等这么久。取值范围为 1～60。 |
+| `EXTERNAL_AGENTS_TRACKING_SECONDS` | `86400` | Agent 节点停止等待后，Dify 在后台继续查询 Agent 未完成任务的时长（秒），默认 24 小时。查询次数达到 `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` 时也会停止。<br/><br/>如果任务结束前查询就已停止，同一 Chatflow 对话中该节点之后的对话轮次会一直失败。因此，只有在你的 Agent 远早于此时限完成任务时，才调低此值。<br/><br/>此值同时决定 Agent 概览页上的测试结果可查看多久，过期后显示 `The temporary test result has expired.` 提示。取值范围为 60～86400。 |
+| `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` | `60` | Agent 节点停止等待后，到首次后台查询之前的延迟（秒）。此后每次间隔翻倍，最多翻倍三次，且不超过 `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS`：默认依次为 60、120、240 秒，之后为 300 秒。<br/><br/>调低可让 Chatflow 的对话轮次在超时后更快恢复，代价是向 Agent 发送更多请求。取值范围为 1～300。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` | `300` | 两次后台查询之间的最长间隔（秒）。如果低于 `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS`，首次之后的每次间隔都取此值。<br/><br/>值越低，越早发现已完成的任务，但也会更快用完 `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES`：查询上限为 300 次时，按 60 秒的间隔约 5 小时后就会停止查询。取值范围为 1～300。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` | `300` | 对单个任务进行后台查询的最大次数。达到此次数或 `EXTERNAL_AGENTS_TRACKING_SECONDS` 时停止查询，以先到者为准。<br/><br/>调低会更早停止查询，对 Chatflow 对话的风险与调低 `EXTERNAL_AGENTS_TRACKING_SECONDS` 相同。取值范围为 1～300。 |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+默认值：`3600`
+
+含外部 Agent 的 Workflow 或 Chatflow 应用每次运行的时间预算（秒）。它按实际时间计算整次运行：从运行开始时起算，覆盖所有节点，因此 Agent 前后耗时较长的步骤也会消耗预算。运行仅因等待人工介入而暂停的时间不计入。
+
+预算耗尽时，整次运行随即结束：节点仍在运行时，运行停止并显示 `Aborted: External workflow logical execution budget exceeded.` 错误；运行正在等待 Agent 时，则失败并显示 `Workflow logical budget expired before external result consumption.` 错误。仍在等待的调用以 `logical_deadline_exceeded` 结束。
+
+运行实际可用的时间取此值与 [`WORKFLOW_MAX_EXECUTION_TIME`](#工作流运行时) 中的较小者，因此要给 Agent 更多时间，需在 `api-worker.env` 中同时调高两者。单次调用如需超过 1 小时，还要关闭其节点的 [等待时限](/zh/self-host/use-dify/nodes/agent#wait-limit)，等待时限最长只能设为 3600 秒。
+
+不能小于 60。
+
+### 文件限制 {#file-limits}
+
+这些限制适用于任务发给 Agent 的文件，以及任务结果返回的文件。文档指 PDF、TXT 和 MD 文件，图片指 PNG 和 JPEG 文件。其他类型的文件无论大小都会被拒绝；超出任一限制的文件同样会被拒绝，节点随即失败，错误码见该限制所在行。
+
+这些限制只能调低：设为更高的值时，API、Worker 和 Beat 将无法启动。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_MAX_FILES` | `5` | 单个任务或结果中的文件数上限，同时受 `UPLOAD_FILE_BATCH_LIMIT` 限制。文件更多时会被拒绝，报 `too_many_files`。 |
+| `EXTERNAL_AGENTS_DOCUMENT_BYTES` | `15728640` | 单个文档的大小上限，单位为字节（15 MB），同时受 `UPLOAD_FILE_SIZE_LIMIT` 限制。超出的文档会被拒绝，报 `file_too_large`。 |
+| `EXTERNAL_AGENTS_IMAGE_BYTES` | `10485760` | 单张图片的大小上限，单位为字节（10 MB），同时受 `UPLOAD_IMAGE_FILE_SIZE_LIMIT` 限制。超出的图片会被拒绝，报 `file_too_large`。 |
+| `EXTERNAL_AGENTS_TOTAL_FILE_BYTES` | `31457280` | 单个任务或结果中所有文件的总大小上限，单位为字节（30 MB）。任务的文件总大小超出时，该任务会被拒绝，报 `file_total_too_large`；结果中则是使总大小超限的那个文件被拒绝，报 `file_too_large`。 |
+
+### Worker 与并发
+
+`worker_external_agents` 负责向 Agent 发送任务、查询任务状态和取消任务。
+
+<Note>
+如果你自定义了常规 Worker 监听的队列，或将追踪任务交给单独的 Worker 处理，需确保仍有 Worker 监听 [`OPS_TRACE_QUEUE`](#llmops-追踪投递)。没有这样的 Worker 时，外部 Agent 调用的追踪数据既不会发往该 Agent 的追踪供应商，也不会发往发起调用的应用所配置的追踪供应商。
+</Note>
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 承载所有外部 Agent 工作的 Celery 队列。`worker_external_agents` 按此变量确定要监听的队列，不读取 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`。<br/><br/>修改此值时，在 `api-worker.env` 中为 API、Worker 和 Beat 设置相同的值；任务发到没有 Worker 监听的队列，就不会运行。 |
+| `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` 中的进程数，每个进程同一时间处理一项外部 Agent 工作。<br/><br/>发送任务后，Dify 监听答复期间会一直占用一个进程，最长 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`；等待耗时较长的任务完成时，不占用进程。<br/><br/>如果大量任务同时启动，且 Agent 需要数秒才答复，可调高此值。<br/><br/>在 `docker/.env` 中设置，Compose 从这里读取。`CELERY_WORKER_CONCURRENCY` 不影响此 Worker。 |
+| `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 单个工作空间同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行，因此会更晚发现已完成的任务。<br/><br/>如果某个工作空间同时发起大量外部 Agent 调用，可调高此值。不能小于 1。 |
+| `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | 同一工作空间内，发往单个 Agent 地址、同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行。此上限保护每个 Agent 不受突发查询冲击，因此只有在你的 Agent 能承受更多请求时才调高。不能小于 1。 |
+| `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 单个进程同时保持打开的请求数上限，发往 Agent 的请求和通过链接下载文件分别计数。API 中同样适用，API 负责验证 Agent，并从粘贴的链接下载测试文件。<br/><br/>达到上限时，新请求不排队，立即失败：如果是发送任务，所在节点会随之失败，报 `io_capacity_exhausted`；如果是状态查询，则留到下一轮查询时再试。<br/><br/>如果节点因该错误码失败，可调高此值。不能小于 1。 |
+
+### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
+
+默认值：`false`
+
+关闭外部 Agent 后，让 Dify 继续跟踪已在进行中的调用：状态查询、清理和追踪导出照常进行，新调用仍被阻止。
+
+仅在 `EXTERNAL_AGENTS_ENABLED` 为 `false` 时生效，且需要 `worker_external_agents` 保持运行。不开启此变量时，关闭外部 Agent 会同时停止这些查询、清理和导出。
+
+按以下步骤下线外部 Agent：
+
+1. 在 `api-worker.env` 中，同时将 `EXTERNAL_AGENTS_ENABLED` 设为 `false`、将此变量设为 `true`，然后 [应用修改](#设置变量)。
+2. 最后一次调用结束后，让 Beat、`worker_external_agents` 和读取 `OPS_TRACE_QUEUE` 的 Worker 继续运行，至少持续 `EXTERNAL_AGENTS_TRACKING_SECONDS`（默认 24 小时）。
+
+    调用全部结束时，Dify 不会给出任何提示；而且节点停止等待后，后台查询还会持续这么久。
+3. 将此变量改回 `false` 并应用修改，然后停止 `worker_external_agents`，并从 `COMPOSE_PROFILES` 中移除 `external-agents`。
+
 ## 数据库服务
 
 这些变量直接在 Docker Compose 中配置数据库与 Redis 容器。标注「中间件栈」的行只适用于 [源码部署](/zh/self-host/deploy/advanced-deployments/local-source-code) 所启动的那套栈，在其 `middleware.env` 中设置；完整的 Compose 栈将这些服务保留在内部网络中。
@@ -1927,8 +2052,8 @@ Docker Compose 没有发布 API 端口，但同一 Docker 网络中的其他容�
 | `SSRF_COREDUMP_DIR` | `/var/spool/squid` | 核心转储目录。 |
 | `SSRF_SANDBOX_PROXY_PORT` | `8194` | SSRF 代理用于将出站流量反向代理转发到沙箱服务的监听端口。 |
 | `SSRF_SANDBOX_PROXY_HOST` | `sandbox` | SSRF 代理转发到的沙箱服务主机名。 |
-| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | 以逗号分隔的私有 IP 地址或 CIDR 网段，SSRF 代理会放行发往这些地址的请求。所有经过代理的请求都适用，比如 HTTP 请求节点、工具、**同步自 Web 站点**（对接自部署的 Firecrawl 或 WaterCrawl 服务时），以及 [文件安全扫描](#文件安全扫描) 中的 **自定义端点** 扫描服务。如需放行主机名，改用 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。<br/><br/>放行网段内的每个地址同样会向任意 HTTP 请求节点和工具开放，因此只列出 Dify 必须访问的主机，不要放行整个私有网络。<br/><br/>在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`192.168.0.189,10.0.20.0/29` |
-| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | 以逗号分隔的主机名，如 [文件安全扫描](#文件安全扫描) 中 **自定义端点** 扫描服务的主机名。即使这些主机名解析到私有地址，SSRF 代理也会放行。每个名称只匹配该主机本身；以点开头（如 `.corp.internal`）则还会匹配其所有子域名。<br/><br/>与 `SSRF_PROXY_ALLOW_PRIVATE_IPS` 一样尽量缩小范围，并在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`firecrawl.internal` |
+| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | 以逗号分隔的私有 IP 地址或 CIDR 网段，SSRF 代理会放行发往这些地址的请求。所有经过代理的请求都适用，比如 HTTP 请求节点、工具、外部 Agent、**同步自 Web 站点**（对接自部署的 Firecrawl 或 WaterCrawl 服务时），以及 [文件安全扫描](#文件安全扫描) 中的 **自定义端点** 扫描服务。如需放行主机名，改用 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。<br/><br/>放行网段内的每个地址同样会向任意 HTTP 请求节点和工具开放，因此只列出 Dify 必须访问的主机，不要放行整个私有网络。<br/><br/>在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`192.168.0.189,10.0.20.0/29` |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | 以逗号分隔的主机名，如外部 Agent 的主机名，或 [文件安全扫描](#文件安全扫描) 中 **自定义端点** 扫描服务的主机名。即使这些主机名解析到私有地址，SSRF 代理也会放行。每个名称只匹配该主机本身；以点开头（如 `.corp.internal`）则还会匹配其所有子域名。<br/><br/>与 `SSRF_PROXY_ALLOW_PRIVATE_IPS` 一样尽量缩小范围，并在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`firecrawl.internal` |
 | `SSRF_DEFAULT_TIME_OUT` | `5` | 代理请求的默认总超时（秒）。 |
 | `SSRF_DEFAULT_CONNECT_TIME_OUT` | `5` | 默认连接超时（秒）。 |
 | `SSRF_DEFAULT_READ_TIME_OUT` | `5` | 默认读取超时（秒）。 |
@@ -1942,7 +2067,7 @@ Docker Compose 没有发布 API 端口，但同一 Docker 网络中的其他容�
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 选择启动哪些自带服务容器。需包含所用自带数据库和向量数据库的 profile，如 `postgresql` 和 `weaviate`；缺少 profile 的自带服务不会启动。<br/><br/>`collaboration` profile 启动专用的 `api_websocket` 容器。只有将 `ENABLE_COLLABORATION_MODE` 设为 `false` 时，才可移除它。 |
+| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 选择启动哪些自带服务容器。需包含所用自带数据库和向量数据库的 profile，如 `postgresql` 和 `weaviate`；缺少 profile 的自带服务不会启动。<br/><br/>`collaboration` profile 启动专用的 `api_websocket` 容器。只有将 `ENABLE_COLLABORATION_MODE` 设为 `false` 时，才可移除它。<br/><br/>`external-agents` profile 启动 `worker_external_agents`。开启外部 Agent 的步骤详见 [外部 Agent](#external-agents)。 |
 | `EXPOSE_NGINX_PORT` | `80` | 映射到 Nginx HTTP 的宿主机端口。 |
 | `EXPOSE_NGINX_SSL_PORT` | `443` | 映射到 Nginx HTTPS 的宿主机端口。 |
 
