@@ -688,6 +688,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Token | Token | トークン | agent-roster.external.connection.token | |
 | Verify connection | 验证连接 | 接続を検証 | agent-roster.external.connection.verify | |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 | agent-roster.external.connection.authNotExercised | Shown when verification passes without checking the token |
+| Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 | agent-roster.external.connection.errors.invalidAgentCard | Shown when Verify connection fails on the Card, including a missing or invalid extended Card. A console message: zh and ja pages quote this value, while errors the API returns stay in English |
 | Save | 保存 | 保存 | common.operation.save | Shared key; the last step of Connect external agent |
 | Overview | 概览 | 概要 | agent-roster.external.overview.title | An external agent's main page |
 | Test agent | 测试 Agent | エージェントをテスト | agent-roster.external.overview.test | Button on Overview |
@@ -701,6 +702,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Edit connection | 编辑连接 | 接続を編集 | agent-roster.external.overview.editConnection | |
 | Edit info | 编辑信息 | 情報を編集 | agent-roster.external.editInfo | Card menu in the External agents list. The Dify agent menu's `roster.editInfo` reads "Edit Info" |
 | Tracing | 追踪 | トレース | agent-roster.external.overview.tracing | Switch on Overview, and the steps section in test results and run details. ja differs from Tracing (追跡) and TRACING (実行追跡) |
+| The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 | agent-roster.external.overview.testRun.traceNotReturned | Shown under Tracing in a test result when the agent declares Traceability but sends no steps. A console message, quoted in zh and ja as here |
 | Default input formats | 默认输入格式 | デフォルトの入力形式 | agent-roster.external.overview.defaultInputFormats | |
 | Default output formats | 默认输出格式 | デフォルトの出力形式 | agent-roster.external.overview.defaultOutputFormats | |
 | Provider documentation | 提供商文档 | プロバイダーのドキュメント | agent-roster.external.overview.providerDocs | Row under Service details; its link is View documentation |

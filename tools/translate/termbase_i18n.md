@@ -674,6 +674,7 @@
 | Token | Token | トークン |
 | Verify connection | 验证连接 | 接続を検証 |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 |
+| Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 |
 | Save | 保存 | 保存 |
 | Overview | 概览 | 概要 |
 | Test agent | 测试 Agent | エージェントをテスト |
@@ -687,6 +688,7 @@
 | Edit connection | 编辑连接 | 接続を編集 |
 | Edit info | 编辑信息 | 情報を編集 |
 | Tracing | 追踪 | トレース |
+| The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 |
 | Default input formats | 默认输入格式 | デフォルトの入力形式 |
 | Default output formats | 默认输出格式 | デフォルトの出力形式 |
 | Provider documentation | 提供商文档 | プロバイダーのドキュメント |
