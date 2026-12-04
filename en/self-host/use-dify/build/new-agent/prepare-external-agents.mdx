@@ -60,6 +60,10 @@ For more details on the protocol, see the [A2A specification](https://a2a-protoc
 
 - **A Card that matches the A2A 1.0 schema exactly.** Fields the schema doesn't define and values of the wrong type are rejected. So is any extension marked as required, other than [Traceability](#report-what-it-did).
 
+- **An extended Agent Card, if your Card sets `capabilities.extendedAgentCard` to `true`.** Dify uses none of its content, so leave the flag unset unless other clients need an extended Card.
+
+  If you set it, serve the extended Card behind the same token at `extendedAgentCard` under the interface URL, such as `https://agents.example.com/a2a/extendedAgentCard`. If that Card is missing or isn't a valid A2A 1.0 Card, verifying the connection fails with `Could not verify the Agent Card.`
+
 - **A Card whose `defaultInputModes` accept `text/plain`**, by listing it or a wildcard that covers it, such as `text/*` or `*/*`.
 
   The task a builder writes in the Agent node is always sent to the agent as `text/plain`, even when the task holds only files. Without such an entry, the agent's nodes can't run, and workflows that use it can't be published.
@@ -149,9 +153,17 @@ Accept-Encoding: identity
 }
 ```
 
-- **`contextId`** appears only from the second turn of a published Chatflow conversation at the same Agent node, and only if your agent returned one on an earlier turn.
+- **`contextId`** comes only in a published Chatflow conversation, and only if your agent returned one earlier. Dify sends it from the second turn at the same Agent node. A task that [Cancel and retry](/en/self-host/use-dify/nodes/agent#wait-limit) resends carries it too.
 
-  Dify sends no history, so store the conversation's history on your side, keyed by `contextId`. Preview and debug runs start fresh every turn, so publish the Chatflow to try it.
+  Dify sends no history, so store the conversation's history on your side, keyed by `contextId`.
+
+  Treat any task without it as a new session, even partway through a conversation. Besides the first turn, Dify leaves it out:
+
+  - on every turn at a node inside an Iteration or Loop, except when Cancel and retry resends its task
+  - after the builder switches the node to another agent and republishes
+  - after an Owner or Admin saves the connection once the agent's address, token, or Agent Card has changed
+
+  Preview and debug runs start fresh every turn, so publish the Chatflow to try it.
 - **`messageId`** is new on every call, and Dify never resends a call. The only repeat comes from an Agent node set to [Cancel and retry](/en/self-host/use-dify/nodes/agent#wait-limit), which sends the same task as a new call once your agent confirms it has stopped.
 - **`configuration`** asks for a reply without waiting for the work to finish. `acceptedOutputModes` is always empty: return whatever your Card declares.
 
@@ -211,7 +223,7 @@ For example, these artifacts return two values and a file given by link:
 
 So that the node can use the result:
 
-- **Answer in text, or put a string under a `text` key in your JSON.** Every Agent node that uses your agent starts with one required output, `text`; if your answer doesn't fill it, the node fails unless the builder deletes `text`, turns off its **Required**, or gives it a default value.
+- **Answer in text, or put a string under a `text` key in your JSON.** Every Agent node that uses your agent starts with one required output, `text`. If your answer doesn't fill it, the node fails unless the builder deletes `text`, turns off its **Required**, or gives it a default value.
 
   When the result holds a JSON object, its text parts are ignored, so put any text under the `text` key.
 

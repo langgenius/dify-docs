@@ -107,6 +107,7 @@ async def execute(task_id: str, text: str) -> None:
             raise TypeError("run_agent must return text")
         task["artifacts"] = [{"artifactId": str(uuid4()), "name": "text", "parts": [{"text": result}]}]
         task["status"] = {"state": "TASK_STATE_COMPLETED"}
+        logger.info("Task %s completed", task_id)
     except Exception:
         logger.exception("Task %s failed", task_id)
         # Never return exception text, stack traces, prompts, or credentials.
@@ -431,13 +432,16 @@ printf '%s\n' "$AGENT_TOKEN"
 
 認証情報やモデルのキーは、コードではなくエンドポイントの環境変数で管理してください。
 
-Chatflow アプリでターンをまたいで履歴を保持するには、タスクの `contextId` をエージェントのセッション ID またはスレッド ID として使います。公開済みの Chatflow アプリでは、会話の最初のターンに `contextId` が含まれないため、ラッパーが作成します。以降のターンでは、同じ Agent ノードから呼び出すたびに、Dify がその値を送り返します。
-
-`run_agent` に `context_id` パラメータを追加し、`execute` から渡します。
+Chatflow アプリで使うエージェントに前のターンの内容を覚えさせたい場合は、タスクの `contextId` をセッション ID またはスレッド ID として使います。`run_agent` に `context_id` パラメータを追加し、`execute` から渡します。
 
 ```python
+# A synchronous run_agent:
 result = await asyncio.to_thread(run_agent, text, task["contextId"])
+# An async run_agent:
+result = await run_agent(text, task["contextId"])
 ```
+
+`contextId` のないタスクは新しいセッションとして始まり、ラッパーがそのセッションの ID を作成します。公開済みの Chatflow アプリでは、同じ会話の以降のターンでも、同じ Agent ノードからの呼び出しには Dify がその ID を付けて送ります。ただし、Dify が [新しいセッションを始める場合](/ja/self-host/use-dify/build/new-agent/prepare-external-agents#input) は除きます。プレビュー実行では毎ターン新しいセッションになるため、試すには Chatflow を公開してください。
 
 変更を反映するため、エンドポイントを再起動します。
 
@@ -506,10 +510,15 @@ AGENT_SERVER_PID=$!
   <Accordion title="タスクが実行中のままになる">
     テストの待機時間は最大 10 分です。それ以上かかるタスクは、ワークフローでエージェントを使い、[Agent ノードの待機時間を延ばして](/ja/self-host/use-dify/nodes/agent#external-time-limits) ください。
 
-    テストを停止するには、**テストを停止** をクリックします。このラッパーは Python 関数をキャンセルできないため、サーバー上では処理が続きます。その結果がテストに届くことはありません。タスクを再実行する前に、処理がすでに完了していないか、エンドポイントの出力で確認してください。
+    テストを停止するには、**テストを停止** をクリックします。このラッパーは Python 関数をキャンセルできないため、サーバー上では処理が続きます。その結果がテストに届くことはありません。
+
+    タスクを再実行する前に、エンドポイントの出力でそのタスクの ID を確認し、`AGENT_TASK_ID` に設定して、[ローカルでの起動と確認](#ローカルでの起動と確認) と同じ手順でポーリングします。まだ実行中なら、完了するまで待ちます。`TASK_STATE_COMPLETED` になっている場合、処理はすでに終わっているため、再実行すると同じ処理が繰り返されます。
   </Accordion>
   <Accordion title="以前のタスクをポーリングすると 404 が返る">
-    ラッパーはタスクをメモリ内に保持するため、再起動するとタスクは失われます。操作を伴う作業を再送信する前に、エージェントがすでに何を実行したかを確認してください。
+    ラッパーはタスクをメモリ内に保持するため、再起動するとタスクは失われます。操作を伴う作業を再送信する前に、そのタスクが完了していたかを確認してください。
+
+    - **Python または自分の HTTPS ホストの場合**：エンドポイントの以前の出力から、そのタスクの `completed` 行を探します。見つからない場合は、エージェントがすでに何を実行したかを確認してください。
+    - **Docker の場合**：このページの再起動手順ではコンテナとその出力が削除されるため、エージェントがすでに何を実行したかを確認してください。
   </Accordion>
 </AccordionGroup>
 

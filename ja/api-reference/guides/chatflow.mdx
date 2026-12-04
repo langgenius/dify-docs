@@ -33,7 +33,10 @@ description: Chatflow アプリ向けの API です。チャットメッセー�
     [人間の入力フォームを送信](/ja/api-reference/human-input/submit-human-input-form) で受信者の入力内容を送信します。送信すると実行が再開します。
   </Step>
   <Step title="ストリームの再開">
-    一時停止したストリームの `workflow_run_id` を使い、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で新しいストリームを開きます。最終回答までの残りのイベントを追跡します。
+    一時停止したストリームの `workflow_run_id` と、同じ `user` を指定して、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で新しいストリームを開きます。実行が終わるまで残りのイベントを追跡します。
+  </Step>
+  <Step title="回答全文の取得">
+    回答全文は [会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) で読み取ります。最初のレスポンスの `conversation_id` を使い、そのレスポンスの `message_id` と一致するメッセージを探します。新しいストリームに回答がすべて含まれるとは限りません。
   </Step>
 </Steps>
 
@@ -41,9 +44,9 @@ description: Chatflow アプリ向けの API です。チャットメッセー�
 
 ## 外部エージェントの待機
 
-[外部エージェント](/ja/self-host/use-dify/nodes/agent#external-agents) を使う Agent ノードに実行が到達すると、Dify がエージェントを待つ間、実行は一時停止します。待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。
+[外部エージェント](/ja/self-host/use-dify/nodes/agent#external-agents) を使う Agent ノードに実行が到達すると、Dify がエージェントを待つ間、実行は一時停止します。待機が終わると、実行は自動的に再開します。ただし、実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。
 
-ただし、実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。送信するものはありませんが、クライアントは次の手順で一時停止の後も実行を追跡する必要があります。
+送信するものはありませんが、クライアントは次の手順で一時停止の後も実行を追跡する必要があります。
 
 <Steps>
   <Step title="一時停止の検知">
@@ -52,15 +55,18 @@ description: Chatflow アプリ向けの API です。チャットメッセー�
     ブロッキングモードでは、呼び出しはすぐに返ります。レスポンスでは `event` が `workflow_paused` になり、それまでに生成された `answer` も含まれます。`data.reasons` には同じエントリが含まれます。
   </Step>
   <Step title="実行の追跡">
-    [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) でストリームを開きます。`workflow_run_id`、同じ `user`、`include_state_snapshot=true`、`continue_on_pause=true` を指定し、最終回答までイベントを追跡します。
+    [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) でストリームを開きます。`workflow_run_id`、同じ `user`、`include_state_snapshot=true`、`continue_on_pause=true` を指定し、実行が終わるまでイベントを追跡します。
 
     実行は、外部エージェントを使う Agent ノードに到達するたびに再び一時停止します。ストリームはどの一時停止の間も開いたままです。`ping` 以外のイベントが 5 分間届かないと、ストリームは終了イベントを送らずに閉じます。その時点で実行が終わっていなければ、再接続して追跡を続けるか、[ワークフロー実行詳細を取得](/ja/api-reference/workflow-runs/get-workflow-run-detail) で実行のステータスを確認してください。
+  </Step>
+  <Step title="回答全文の取得">
+    実行が終わったら、[会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) で回答全文を読み取ります。最初のレスポンスの `conversation_id` を使い、そのレスポンスの `message_id` と一致するメッセージを探します。再接続したストリームに回答がすべて含まれるとは限りません。
   </Step>
 </Steps>
 
 同じ会話で次のメッセージを送る前に、各実行の完了を待ってください。以前のターンで始まったエージェントのタスクが終わっていないと、次のメッセージで Agent ノードが失敗し、`The previous external task has no confirmed terminal result.` というエラーになります。
 
-[チャットメッセージの生成を停止](/ja/api-reference/chat-messages/stop-chat-message-generation) で実行を停止しても、エージェントのタスクはエージェントの実行環境で動き続けます。Dify がそのタスクの終了を確認すると、会話を続けられます。次のメッセージが同じエラーで失敗し続ける場合は、新しい会話を始めてください。新しい会話では、エージェントはそれまでのターンを受け取りません。
+[チャットメッセージの生成を停止](/ja/api-reference/chat-messages/stop-chat-message-generation) で実行を停止しても、エージェントのタスクはエージェントの実行環境で動き続けます。Dify がそのタスクの終了を確認すると、会話を続けられます。次のメッセージが同じエラーで失敗し続ける場合は、新しい会話を始めてください。新しい会話では、エージェントはそれまでのターンで保持した内容を使えません。
 
 ## 会話の管理
 

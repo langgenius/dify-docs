@@ -31,7 +31,10 @@ When a run reaches a [Human Input node](/en/cloud/use-dify/nodes/human-input) th
     Send the recipient's input with [Submit Human Input Form](/en/api-reference/human-input/submit-human-input-form). Submitting resumes the run.
   </Step>
   <Step title="Resume the stream">
-    Open a new stream with [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events), using the `workflow_run_id` from the paused stream, and follow the remaining events through the final answer.
+    Open a new stream with [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events), using the `workflow_run_id` from the paused stream and the same `user`, and follow the remaining events until the run finishes.
+  </Step>
+  <Step title="Read the full answer">
+    Get it from [List Conversation Messages](/en/api-reference/conversations/list-conversation-messages), using the `conversation_id` from the first response and matching its `message_id`. The new stream may not carry all of it.
   </Step>
 </Steps>
 
@@ -39,9 +42,9 @@ For file-attached submissions and the full event sequence, see the [Human Input 
 
 ## Wait for External Agents
 
-When a run reaches an Agent node that uses an [external agent](/en/self-host/use-dify/nodes/agent#external-agents), it pauses while Dify waits for the agent. When the wait ends, the run resumes on its own, and the Agent node gets the agent's result or fails. 
+When a run reaches an Agent node that uses an [external agent](/en/self-host/use-dify/nodes/agent#external-agents), it pauses while Dify waits for the agent and resumes on its own when the wait ends. If the run's [time budget](/en/self-host/use-dify/nodes/agent#run-time-budget) runs out first, the whole run fails instead.
 
-If the run's [time budget](/en/self-host/use-dify/nodes/agent#run-time-budget) runs out first, the whole run fails instead. There's nothing to submit, but your client has to follow the run past the pause:
+There's nothing to submit, but your client has to follow the run past the pause:
 
 <Steps>
   <Step title="Notice the pause">
@@ -50,15 +53,18 @@ If the run's [time budget](/en/self-host/use-dify/nodes/agent#run-time-budget) r
     In blocking mode, the call returns right away with `event` set to `workflow_paused`, the `answer` produced so far, and the same entry in `data.reasons`.
   </Step>
   <Step title="Follow the run">
-    Open [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events) with the `workflow_run_id`, the same `user`, `include_state_snapshot=true`, and `continue_on_pause=true`, and follow the events through the final answer.
+    Open [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events) with the `workflow_run_id`, the same `user`, `include_state_snapshot=true`, and `continue_on_pause=true`, and follow the events until the run finishes.
 
     A run pauses again at each Agent node with an external agent that it reaches, and the stream stays open through each pause. After 5 minutes with no events other than pings, the stream closes without a final event. If the run hasn't finished by then, reconnect to keep following it, or check [Get Workflow Run Detail](/en/api-reference/workflow-runs/get-workflow-run-detail) for its status.
+  </Step>
+  <Step title="Read the full answer">
+    Once the run finishes, get it from [List Conversation Messages](/en/api-reference/conversations/list-conversation-messages), using the `conversation_id` from the first response and matching its `message_id`. The reconnected stream may not carry all of it.
   </Step>
 </Steps>
 
 Wait for each run to finish before sending the next message in the same conversation. While the agent's task from an earlier turn is unfinished, the Agent node fails on the next message with the error `The previous external task has no confirmed terminal result.`
 
-Stopping a run with [Stop Chat Message Generation](/en/api-reference/chat-messages/stop-chat-message-generation) leaves the agent's task running wherever the agent runs. The conversation can continue once Dify sees that task finish. If the next message keeps failing with the same error, start a new conversation, where the agent gets none of the earlier turns.
+Stopping a run with [Stop Chat Message Generation](/en/api-reference/chat-messages/stop-chat-message-generation) leaves the agent's task running wherever the agent runs. The conversation can continue once Dify sees that task finish. If the next message keeps failing with the same error, start a new conversation, where the agent can't use what it kept from the earlier turns.
 
 ## Manage Conversations
 

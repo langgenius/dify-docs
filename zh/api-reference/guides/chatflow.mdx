@@ -33,7 +33,10 @@ description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事
     通过 [提交人工介入表单](/zh/api-reference/human-input/submit-human-input-form) 发送接收者的填写内容。提交后运行恢复执行。
   </Step>
   <Step title="继续跟踪事件流">
-    使用暂停时事件流中的 `workflow_run_id`，调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 打开新的事件流，跟踪剩余事件，直到最终回复。
+    使用暂停时事件流中的 `workflow_run_id` 和同一个 `user`，调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 打开新的事件流，跟踪剩余事件，直到运行结束。
+  </Step>
+  <Step title="读取完整回答">
+    通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 获取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。新的事件流未必包含完整回答。
   </Step>
 </Steps>
 
@@ -41,9 +44,9 @@ description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事
 
 ## 等待外部 Agent
 
-运行到达使用 [外部 Agent](/zh/self-host/use-dify/nodes/agent#external-agents) 的 Agent 节点时会暂停，等待该 Agent。等待结束后，运行会自动恢复：Agent 节点要么拿到 Agent 返回的结果，要么失败。
+运行到达使用 [外部 Agent](/zh/self-host/use-dify/nodes/agent#external-agents) 的 Agent 节点时会暂停等待该 Agent，等待结束后自动恢复。如果运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 先耗尽，整个运行会直接失败。
 
-如果运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 先耗尽，整个运行会直接失败。这种暂停无需提交任何内容，但客户端仍需跟进暂停之后的运行：
+这种暂停无需提交任何内容，但客户端仍需跟进暂停之后的运行：
 
 <Steps>
   <Step title="识别暂停">
@@ -52,15 +55,18 @@ description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事
     阻塞式返回时，调用会立即返回：响应的 `event` 为 `workflow_paused`，`answer` 是目前已生成的内容，`data.reasons` 中也包含同一项。
   </Step>
   <Step title="跟进运行">
-    调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)，传入 `workflow_run_id`、同一个 `user`、`include_state_snapshot=true` 和 `continue_on_pause=true`，跟踪后续事件，直到最终回复。
+    调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)，传入 `workflow_run_id`、同一个 `user`、`include_state_snapshot=true` 和 `continue_on_pause=true`，跟踪后续事件，直到运行结束。
 
     运行每到达一个使用外部 Agent 的 Agent 节点都会再次暂停，事件流在每次暂停期间都保持打开。连续 5 分钟除 `ping` 外没有其他事件时，事件流会关闭，且不发送结束事件。如果此时运行尚未结束，可重新连接继续跟进，或调用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 查看运行状态。
+  </Step>
+  <Step title="读取完整回答">
+    运行结束后，通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 获取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。重连后的事件流未必包含完整回答。
   </Step>
 </Steps>
 
 在同一会话中，等每次运行结束后再发送下一条消息。前面某轮交给 Agent 的任务尚未完成时，Agent 节点处理下一条消息会失败，错误信息为 `The previous external task has no confirmed terminal result.`。
 
-用 [停止对话消息生成](/zh/api-reference/chat-messages/stop-chat-message-generation) 停止运行后，Agent 的任务仍会在其运行环境中继续执行。Dify 获知该任务已结束后，会话即可继续。如果下一条消息一直因同样的错误失败，则需开启新会话；在新会话中，Agent 不会收到之前任何一轮的内容。
+用 [停止对话消息生成](/zh/api-reference/chat-messages/stop-chat-message-generation) 停止运行后，Agent 的任务仍会在其运行环境中继续执行。Dify 获知该任务已结束后，会话即可继续。如果下一条消息一直因同样的错误失败，则需开启新会话；在新会话中，Agent 无法使用它在之前各轮中保留的内容。
 
 ## 管理会话
 

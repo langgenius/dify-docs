@@ -62,6 +62,10 @@ Dify 会在两个时机访问你的 Agent：
 
 - **Card 与 A2A 1.0 的 Schema 完全一致**。Schema 未定义的字段、类型错误的值都会被拒绝；除 [Traceability](#report-what-it-did) 外，标记为必需的扩展同样会被拒绝。
 
+- **如果 Card 将 `capabilities.extendedAgentCard` 设为 `true`，需提供扩展版 Agent Card**。Dify 不会使用其中的任何内容，因此只有其他客户端需要扩展版 Card 时，才设置这个标志。
+
+  设置后，需在接口 URL 下的 `extendedAgentCard` 路径（例如 `https://agents.example.com/a2a/extendedAgentCard`）提供扩展版 Card，并用同一个令牌保护。如果该 Card 不存在，或不是有效的 A2A 1.0 Card，验证连接会失败，并显示 `无法验证 Agent Card。`
+
 - **Card 的 `defaultInputModes` 接受 `text/plain`**，可以直接列出它，也可以列出涵盖它的通配符，比如 `text/*` 或 `*/*`。
 
   构建者在 Agent 节点中写的任务，哪怕只包含文件，也总是以 `text/plain` 发给 Agent。缺少这一项时，该 Agent 的节点无法运行，使用它的工作流也无法发布。
@@ -151,9 +155,17 @@ Accept-Encoding: identity
 }
 ```
 
-- **`contextId`** 只在已发布的 Chatflow 应用中出现：同一场对话里，从同一个 Agent 节点的第二轮开始才会带上，并且前提是你的 Agent 在之前的轮次中返回过它。
+- **`contextId`** 只会出现在已发布 Chatflow 应用的对话中，并且前提是你的 Agent 之前返回过它。Dify 从同一个 Agent 节点的第二轮开始发送它；[取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 重新发送的任务也会带上它。
 
-  Dify 不会发送历史记录，对话历史要由你按 `contextId` 自行保存。预览和调试运行每一轮都从头开始，因此需发布 Chatflow 应用后再试。
+  Dify 不会发送历史记录，对话历史要由你按 `contextId` 自行保存。
+
+  不带 `contextId` 的任务，即使出现在对话中途，也要当作新会话处理。除第一轮外，Dify 在以下情况下也不发送它：
+
+  - 节点位于迭代或循环中（对话的每一轮都不发送，取消并重试重新发送其任务时除外）
+  - 构建者将节点切换到另一个 Agent 并重新发布后
+  - Agent 的地址、令牌或 Agent Card 发生变化，所有者或管理员保存连接后
+
+  预览和调试运行每一轮都从头开始，因此需发布 Chatflow 应用后再试。
 - **`messageId`** 每次调用都不同，Dify 也从不重发调用。只有一种情况会重复发送任务：Agent 节点设为 [取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 时，你的 Agent 确认已停止后，节点会把同一任务作为新调用再发一次。
 - **`configuration`** 要求 Agent 不必等工作完成就先答复。`acceptedOutputModes` 始终为空：按 Card 中声明的内容返回即可。
 
@@ -213,7 +225,7 @@ Dify 从已完成 Task 的产物或 Message 的 part 中读取结果，并按返
 
 为了让节点能用上结果：
 
-- **用文本作答，或在 JSON 的 `text` 键下放一个字符串**。凡是使用你这个 Agent 的 Agent 节点，一开始都带有一个必填输出 `text`；答复没有填上它时，除非构建者删除了 `text`、关闭了它的 **必填**，或为它设置了默认值，否则节点会失败。
+- **用文本作答，或在 JSON 的 `text` 键下放一个字符串**。凡是使用你这个 Agent 的 Agent 节点，一开始都带有一个必填输出 `text`。答复没有填上它时，除非构建者删除了 `text`、关闭了它的 **必填**，或为它设置了默认值，否则节点会失败。
 
   结果中有 JSON 对象时，其中的文本 part 会被忽略，因此要把文本都放在 `text` 键下。
 

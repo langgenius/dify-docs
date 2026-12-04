@@ -107,6 +107,7 @@ async def execute(task_id: str, text: str) -> None:
             raise TypeError("run_agent must return text")
         task["artifacts"] = [{"artifactId": str(uuid4()), "name": "text", "parts": [{"text": result}]}]
         task["status"] = {"state": "TASK_STATE_COMPLETED"}
+        logger.info("Task %s completed", task_id)
     except Exception:
         logger.exception("Task %s failed", task_id)
         # Never return exception text, stack traces, prompts, or credentials.
@@ -431,13 +432,16 @@ printf '%s\n' "$AGENT_TOKEN"
 
 将凭据和模型密钥保存在端点的环境变量中，不要写在代码里。
 
-要在 Chatflow 应用中跨轮次保留历史记录，可将任务的 `contextId` 用作 Agent 的会话 ID 或线程 ID。在已发布的 Chatflow 应用中，对话的第一轮不带 `contextId`，由封装代码创建；之后在同一个 Agent 节点的每一轮，Dify 都会把它发回来。
-
-为 `run_agent` 添加 `context_id` 参数，并在 `execute` 中传入：
+如果要在 Chatflow 应用中使用该 Agent，并让它记住前几轮对话，可将任务的 `contextId` 用作 Agent 的会话 ID 或线程 ID。为 `run_agent` 添加 `context_id` 参数，并在 `execute` 中传入：
 
 ```python
+# A synchronous run_agent:
 result = await asyncio.to_thread(run_agent, text, task["contextId"])
+# An async run_agent:
+result = await run_agent(text, task["contextId"])
 ```
+
+不带 `contextId` 的任务会开启一个新会话，封装代码会为它创建 ID。在已发布的 Chatflow 应用中，同一场对话的后续轮次运行到同一个 Agent 节点时，Dify 会把这个 ID 发回来，只有 [开启新会话](/zh/self-host/use-dify/build/new-agent/prepare-external-agents#input) 的情况例外。预览运行每一轮都从头开始，因此需发布 Chatflow 应用后再试。
 
 然后重启端点，使修改生效：
 
@@ -506,10 +510,15 @@ AGENT_SERVER_PID=$!
   <Accordion title="任务一直在运行">
     测试最多等待 10 分钟。耗时更长的任务，可在工作流中使用该 Agent，并 [给 Agent 节点更多时间](/zh/self-host/use-dify/nodes/agent#external-time-limits)。
 
-    要停止测试，点击 **停止测试**。这段封装代码无法取消 Python 函数，因此工作会在你的服务器上继续运行，但其结果不会再返回给测试。再次运行该任务前，先在端点的输出中确认它是否已经完成。
+    要停止测试，点击 **停止测试**。这段封装代码无法取消 Python 函数，因此工作会在你的服务器上继续运行，但其结果不会再返回给测试。
+
+    再次运行该任务前，先在端点的输出中找到它的 ID，将 `AGENT_TASK_ID` 设为该 ID，然后按 [在本地运行并检查](#在本地运行并检查) 中的方法轮询。任务仍在运行时，等它结束。如果状态已变为 `TASK_STATE_COMPLETED`，说明工作已经完成，再运行一次就会重复执行。
   </Accordion>
   <Accordion title="轮询之前的任务返回 404">
-    封装代码把任务保存在内存中，重启后任务会丢失。对于可能执行操作的任务，再次提交前先检查 Agent 已经做了什么。
+    封装代码把任务保存在内存中，重启后任务会丢失。对于可能执行操作的任务，再次提交前先确认原任务是否已经完成：
+
+    - **使用 Python 或自己的 HTTPS 主机时**，在端点重启前的输出中查找该任务的 `completed` 日志行。如果找不到，检查 Agent 已经做了什么。
+    - **使用 Docker 时**，本页的重启步骤会删除容器及其输出，因此只能检查 Agent 已经做了什么。
   </Accordion>
 </AccordionGroup>
 

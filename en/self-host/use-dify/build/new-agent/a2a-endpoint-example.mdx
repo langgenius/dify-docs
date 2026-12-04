@@ -105,6 +105,7 @@ async def execute(task_id: str, text: str) -> None:
             raise TypeError("run_agent must return text")
         task["artifacts"] = [{"artifactId": str(uuid4()), "name": "text", "parts": [{"text": result}]}]
         task["status"] = {"state": "TASK_STATE_COMPLETED"}
+        logger.info("Task %s completed", task_id)
     except Exception:
         logger.exception("Task %s failed", task_id)
         # Never return exception text, stack traces, prompts, or credentials.
@@ -429,13 +430,16 @@ Replace the body of `run_agent` with a call to your agent. It receives the task 
 
 Keep credentials and model keys in the endpoint's environment, not in the code.
 
-To keep history across turns in a Chatflow app, use the task's `contextId` as your agent's session or thread ID. In a published Chatflow app, the first turn of a conversation arrives without one, so the wrapper creates it; Dify then sends it back with every later turn at the same Agent node.
-
-Give `run_agent` a `context_id` parameter and pass it from `execute`:
+If you'll use the agent in a Chatflow app and it should remember earlier turns, use the task's `contextId` as your agent's session or thread ID. Give `run_agent` a `context_id` parameter and pass it from `execute`:
 
 ```python
+# A synchronous run_agent:
 result = await asyncio.to_thread(run_agent, text, task["contextId"])
+# An async run_agent:
+result = await run_agent(text, task["contextId"])
 ```
+
+A task that arrives without a `contextId` starts a new session, and the wrapper creates the ID for it. In a published Chatflow app, Dify sends the ID back on later turns of the same conversation at the same Agent node, except where it [starts a new session](/en/self-host/use-dify/build/new-agent/prepare-external-agents#input). Preview runs start fresh every turn, so publish the Chatflow to try it.
 
 Then restart the endpoint with your changes:
 
@@ -504,10 +508,15 @@ Finally, [document what your agent returns](/en/self-host/use-dify/build/new-age
   <Accordion title="The task keeps running">
     A test waits up to 10 minutes. For longer tasks, use the agent in a workflow and [give the Agent node more time](/en/self-host/use-dify/nodes/agent#external-time-limits).
 
-    To stop a test, click **Stop test**. This wrapper can't cancel the Python function, so the work continues on your server. Its result no longer reaches the test. Before you run the task again, check in the endpoint's output whether it already finished.
+    To stop a test, click **Stop test**. This wrapper can't cancel the Python function, so the work continues on your server. Its result no longer reaches the test.
+
+    Before you run the task again, find its ID in the endpoint's output, set `AGENT_TASK_ID` to it, and poll it as in [Run and Check It Locally](#run-and-check-it-locally). Wait while it's still running. If it reached `TASK_STATE_COMPLETED`, the work is already done, and running it again repeats it.
   </Accordion>
   <Accordion title="Polling an earlier task returns 404">
-    The wrapper keeps tasks in memory, so a restart loses them. Check what your agent already did before you resubmit work that can perform actions.
+    The wrapper keeps tasks in memory, so a restart loses them. Before you resubmit work that can perform actions, find out whether the task finished:
+
+    - **With Python or your own HTTPS host**, look for the task's `completed` line in the endpoint's earlier output. If it isn't there, check what your agent already did.
+    - **With Docker**, the restart steps on this page remove the container and its output, so check what your agent already did.
   </Accordion>
 </AccordionGroup>
 
