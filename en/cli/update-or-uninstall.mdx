@@ -12,11 +12,47 @@ description: Update difyctl when your Dify server moves to a new release, or rem
 
 Update `difyctl` whenever your server moves to a new Dify release:
 
-1. Re-run the [install command](/en/cli/get-started#install) for the corresponding server version, with the same `DIFYCTL_PREFIX` if you used one. The new build replaces the old one in place.
+1. Install the build for your server's version, which `difyctl version` shows. For a server on 1.21.0:
+
+    ```bash
+    difyctl upgrade 1.21.0
+    ```
+
+    {/* VERIFY: the first Dify release that ships `difyctl upgrade` (langgenius/dify#47803 is not in a release yet). Replace X.Y.Z. */}
+    Builds before X.Y.Z don't have `upgrade`. For those, re-run the [install command](/en/cli/get-started#install) for your server's version, with the same `DIFYCTL_PREFIX` if you used one.
+
 2. Run `difyctl version` and check that your build's version matches the server's.
 3. If a coding agent uses `difyctl`, [reinstall](/en/cli/get-started#set-up-your-coding-agent) the difyctl skill. Otherwise the agent keeps following the old build's instructions.
 
 `difyctl` fetches the server's new commands on its own. If `difyctl help` still shows the old list, run `difyctl refresh cache`.
+
+### How `upgrade` Works
+
+`upgrade` downloads builds from [Dify's GitHub Releases](https://github.com/langgenius/dify/releases) and never contacts your Dify server, so it works while you're signed out. To download from a mirror instead, set [`DIFYCTL_RELEASE_BASE`](/en/cli/reference/configuration#environment-variables).
+
+- **With a version**, it installs exactly that build, newer or older than yours. To go back after an upgrade, pass the version from the result's `from` field.
+- **Without a version**, it installs the latest Dify release's build, and only if that's newer than yours. Use it only when your server runs the latest release.
+- **With `--dry-run`**, it shows what it would install and changes nothing.
+
+`upgrade` replaces the binary where it's installed. Before it does, it checks the download against the release's checksums and makes sure the new build starts. If either check fails, your build stays as it was.
+
+### Turn Off the Update Notice
+
+In a terminal, `difyctl` tells you when a newer Dify release has a build, at the end of a command's output:
+
+```text
+difyctl 1.21.0 is available (this is 1.20.0); run "difyctl upgrade"
+```
+
+It checks at most once a day, in the background, so no command waits for it. It never prints where [errors print as JSON](/en/cli/reference/results-errors-and-exit-codes#where-output-goes), such as with `--json` or when a script sends stderr to a file.
+
+The notice follows the latest Dify release, not your server's. If your server stays on an older release, turn it off:
+
+```bash
+difyctl set config upgrade.notice false
+```
+
+To turn it off for a shell or a shared environment instead, set `DIFYCTL_NO_UPDATE_NOTIFIER` to any value, such as `1`.
 
 ## Uninstall
 
@@ -63,3 +99,12 @@ Update `difyctl` whenever your server moves to a new Dify release:
     If you set `DIFY_CONFIG_DIR`, delete that folder instead.
 
 4. If you installed the difyctl skill for a coding agent, delete the `difyctl` folder from [that agent's skills folder](/en/cli/get-started#set-up-your-coding-agent).
+
+## Troubleshooting
+
+| Message | What to do |
+|:--|:--|
+| `cannot write to <folder>` or `cannot replace <path>` | You can't write to the folder `difyctl` is installed in. Run the upgrade with `sudo`, or [reinstall](/en/cli/get-started#install) `difyctl` into a folder you own. |
+| `the latest Dify release has no difyctl build for this platform yet` | Try again later, or pass your server's version. |
+| `no difyctl build is published for version <version>` | Check the version against [Dify's GitHub Releases](https://github.com/langgenius/dify/releases). |
+| `the downloaded difyctl <version> does not match its sha256` or `did not start` | Nothing was changed. Run the upgrade again. |
