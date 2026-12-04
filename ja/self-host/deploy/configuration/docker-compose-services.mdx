@@ -1,0 +1,755 @@
+---
+title: Docker Compose のサービス
+sidebarTitle: Docker Compose のサービス
+description: デフォルトの Docker Compose 構成で、サービスどうしがどう呼び合うかをユースケースごとに示します
+---
+
+> このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/self-host/deploy/configuration/docker-compose-services) を参照してください。
+
+デフォルトの `COMPOSE_PROFILES`（`weaviate,postgresql,collaboration`）では、Docker Compose は 16 のサービスを起動します。`init_permissions` はストレージの権限を準備すると終了し、残りの 15 が動き続けます。ある処理にどのサービスが関わるかを知るには、下のユースケースを開き、呼び出しをたどってください。
+
+<Note>
+  これらの図は、Dify 1.20.0（[`7bef4e1`](https://github.com/langgenius/dify/tree/7bef4e1b2dc21b2c694d3243425dd3fa6288f916/docker)）の Compose ファイルとソースコードから IceShore で生成しました。plugin_daemon と sandbox は別のリポジトリでビルドされているため、その内部の動きは Dify からの呼び出し方から推定しています。
+</Note>
+
+## 概要
+
+矢印は、呼び出す側から呼び出される側のサービスへ向いています。画像を選択すると拡大できます。
+
+<Frame caption="デフォルトの Docker Compose 構成のサービス">
+  ![デフォルトの Docker Compose 構成のサービス](/images/self-host/docker-compose-services.png)
+</Frame>
+
+## ユースケース
+
+各ユースケースでは、サービス間の呼び出しを示します。T はトリガーで、番号は図の番号と同じです。
+
+<AccordionGroup>
+  <Accordion title="コンソールへのログイン">
+    メンバーがメールとパスワードでログインする（POST /console/api/login）。
+    api が PostgreSQL の accounts を確かめて last_login_at を書き、リフレッシュトークンと失敗の回数を Redis に置く（5 回で締め出し）。
+    アクセストークンは保存しない JWT で、Cookie で返す。
+    画面は web（Next.js）が返し、web のサーバーも api から機能の設定やプロフィールを読む。
+    メールのコードでのログインと GitHub ・ Google の OAuth は既定で無効。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="コンソールへのログイン">
+      ![コンソールへのログイン](/images/self-host/docker-compose-sign-in.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `web` | web（Next.js ・ 3000） | 3000 |
+    | 2 | `web` → `api` | api（/console/api ・サーバーから） | 5001 |
+    | 3 | `nginx` → `api` | api（/console/api/login） | 5001 |
+    | 4 | `api` → `db_postgres` | PostgreSQL（accounts） | 5432 |
+    | 5 | `api` → `redis` | Redis（リフレッシュトークン） | 6379 |
+    | 6 | `nginx` → `api` | api（/console/api/version） | 5001 |
+    | 7 | `api` → Dify の提供元のサービス（Marketplace ほか） | updates.dify.ai（更新の確認） | 443 |
+
+    - **T.** ブラウザからコンソールへ。
+    - **1.** nginx が / と /explore を web（3000）へ渡し、画面を返す。
+    - **2.** web のサーバーが SERVER_CONSOLE_API_URL（http://api:5001）で api につなぎ、利用者の Cookie と CSRF トークンを付けて、機能の設定・プロフィール・ワークスペースを読む。
+    - **3.** nginx が /console/api/login を api（5001）へ渡す。
+    - **4.** accounts とワークスペースの所属を読み、last_login_at ・ last_login_ip を書く。
+    - **5.** refresh_token:&lt;token&gt; と account_refresh_token:&lt;account_id&gt; を TTL 付きで置き、失敗の回数（login_error_rate_limit）を数える。
+    - **6.** nginx が /console/api/version を api（5001）へ渡す。
+    - **7.** コンソールが新しい版の有無を聞くと、api が CHECK_UPDATE_URL（https://updates.dify.ai）をプロキシを通さずに呼ぶ。
+  </Accordion>
+  <Accordion title="スタジオでのアプリの作成と編集">
+    メンバーがスタジオでアプリ（チャットボット・テキスト生成・チャットフロー・ワークフロー・エージェント）を作って設定し（ワークフローとチャットフローではグラフを編集し）、公開する。
+    api が apps ・ app_model_configs ・ workflows ・ sites を書く。
+    テンプレートの一覧は tmpl.dify.ai から、DSL のインポートで要るプラグインは Marketplace から、api が読む。
+    URL からの DSL のインポートは ssrf_proxy を通る。
+    編集中の試し実行は「Web アプリでのワークフローとチャットフローの実行」と同じ流れになる。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="スタジオでのアプリの作成と編集">
+      ![スタジオでのアプリの作成と編集](/images/self-host/docker-compose-studio-build.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/apps） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（apps ・ workflows） | 5432 |
+    | 3 | `api` → `redis` | Redis（app_check_dependencies） | 6379 |
+    | 4 | `api` → Dify の提供元のサービス（Marketplace ほか） | tmpl.dify.ai ・ Marketplace | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy（URL からの DSL） | 3128 |
+    | 6 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | DSL を置いた Web サーバー | 443 |
+
+    - **T.** ブラウザからスタジオへ。
+    - **1.** nginx が /console/api/apps を api（5001）へ渡す。
+    - **2.** apps ・ app_model_configs ・ workflows を読み書きし、アプリを作ると sites と installed_apps も足す。
+    - **3.** DSL のインポートで、依存するプラグインのうち、まだ確かめていないものを app_check_dependencies: に置く。
+    - **4.** テンプレートの一覧（HOSTED_FETCH_APP_TEMPLATES_MODE=remote）と、DSL のプラグインの解決（marketplace.dify.ai/api/v1/plugins/batch）を、api が直接読む。
+    - **5.** URL を指定した DSL のインポートは、ssrf_proxy を通して取りに行く。
+    - **6.** ssrf_proxy が、公開のアドレスにだけ取り次ぐ。
+  </Accordion>
+  <Accordion title="ワークフローの共同編集">
+    複数のメンバーが同じワークフローやチャットフローを開くと、ブラウザは Socket.IO（/socket.io/）で api_websocket につなぎ続ける。
+    api_websocket は、カーソル・いま開いている人・グラフの変更（Loro CRDT の更新）・コメントの更新の知らせを中継し、Redis でプロセスの間に配る。
+    PostgreSQL は、権限の確認とアバターの URL の署名のときだけ読む。
+    下書きの保存は通常の HTTP の API（api）で行う。
+    collaboration の profile で起動し、ENABLE_COLLABORATION_MODE（既定 true）のときに有効になる。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="ワークフローの共同編集">
+      ![ワークフローの共同編集](/images/self-host/docker-compose-collaboration.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | ストリーム（トリガー） | 80 |
+    | 1 | `nginx` → `api_websocket` | api_websocket（Socket.IO） | 5001 |
+    | 2 | `api_websocket` → `redis` | Redis（socketio ・開いている人） | 6379 |
+    | 3 | `api_websocket` → `db_postgres` | PostgreSQL（権限の確認・アバター） | 5432 |
+
+    - **T.** 編集中の画面がつなぎ続ける WebSocket。
+    - **1.** nginx が /socket.io/ を api_websocket:5001 へ渡す（NGINX_SOCKET_IO_UPSTREAM）。gunicorn の GeventWebSocketWorker で 1 プロセス 1000 接続まで。
+    - **2.** イベントを Redis の socketio のチャネルで配り、workflow_online_users: ・ workflow_leader: ・ ws_sid_map: などを読み書きする。開いている人はハッシュに、リーダーは TTL つきのキー（SET NX EX）に置く。
+    - **3.** 接続のとき（connect）はユーザーと編集の権限を、ワークフローの部屋に入るとき（user_connect）はアプリへの権限を確かめ、アバターを求められたとき（get_online_user_avatars）は、URL に署名するためにアップロードしたアバターの画像（upload_files）を引く（読むだけ）。collaboration_event と graph_event のときは中継するだけで、PostgreSQL は読まない。
+  </Accordion>
+  <Accordion title="Web アプリでのチャットボット・テキスト生成・従来のエージェントの利用">
+    利用者が公開された Web アプリ（チャットボット・テキスト生成・従来のエージェント）で話しかける（/api/chat-messages ほか）。
+    この 3 種類のアプリは、api のプロセスの中のスレッドで動く。
+    ナレッジがついていれば Weaviate で検索し、モデルとツールは plugin_daemon を通して呼ぶ。
+    カスタムツール・ MCP のツール・ HTTP の呼び出しは ssrf_proxy を通る。
+    会話は PostgreSQL に、実行中の印は Redis に置く（同時実行の上限は既定で無制限）。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="Web アプリでのチャットボット・テキスト生成・従来のエージェントの利用">
+      ![Web アプリでのチャットボット・テキスト生成・従来のエージェントの利用](/images/self-host/docker-compose-web-app-chat.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Web アプリの利用者 → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `web` | web（Web アプリの画面） | 3000 |
+    | 2 | `nginx` → `api` | api（/api） | 5001 |
+    | 3 | `api` → `db_postgres` | PostgreSQL（conversations ・ messages） | 5432 |
+    | 4 | `api` → `redis` | Redis（実行中の印・停止の印） | 6379 |
+    | 5 | `api` → `weaviate` | Weaviate（ナレッジの検索） | 8080, 50051 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 7 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 8 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+    | 9 | `api` → `ssrf_proxy` | ssrf_proxy（カスタムツール・ MCP のツール） | 3128 |
+    | 10 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API | 443 |
+
+    - **T.** ブラウザから Web アプリ（/chat/&lt;code&gt; ほか）へ。回答は SSE で返る。メンバーがコンソールの「Web アプリ」から使う場合も同じ流れ。
+    - **1.** nginx が Web アプリの画面を web（3000）へ渡す。
+    - **2.** nginx が /api を api（5001）へ渡す。
+    - **3.** end_users ・ conversations ・ messages ・ message_agent_thoughts を読み書きする。
+    - **4.** generate_task_belong を 1800 秒の TTL で置く。アプリごとに同時実行の上限を設けたときだけ、dify:rate_limit:\{app_id\}:* で数える（既定の上限は 0＝無制限で、置かない）。利用者が停止を押したときだけ generate_task_stopped を 600 秒置く。
+    - **5.** アプリにナレッジがついているとき、データセットのコレクションを検索する。
+    - **6.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **7.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **8.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+    - **9.** アプリにカスタムツールや MCP のツールがあるとき、api が ssrf_proxy（3128）を通して呼ぶ。
+    - **10.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+  </Accordion>
+  <Accordion title="Web アプリでのワークフローとチャットフローの実行">
+    利用者がワークフローやチャットフローの Web アプリを動かす。
+    既定のストリーミングでは、api が実行を Celery へ入れ、worker が Redis へ出したイベントを SSE で返す。
+    ブロッキングで呼んだときは api のプロセスの中で実行する。
+    グラフは worker が実行し、ノードの種類に応じて、モデル（plugin_daemon）、ナレッジ（Weaviate）、コード（sandbox）、HTTP リクエスト（ssrf_proxy）、Agent（v2）（agent_backend）を呼ぶ。
+    「人間の入力」ノードの通知（メール・チャットツール）は、既定では送られない。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="Web アプリでのワークフローとチャットフローの実行">
+      ![Web アプリでのワークフローとチャットフローの実行](/images/self-host/docker-compose-web-app-workflow.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Web アプリの利用者 → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/api/workflows/run ・ /api/chat-messages） | 5001 |
+    | 2 | `api` → `redis` | Redis（Celery のキューとイベントの購読） | 6379 |
+    | 3 | `redis` → `worker` | worker（workflow_based_app_execution） | 6379 |
+    | 4 | `worker` → `db_postgres` | PostgreSQL（workflow_runs ・ messages） | 5432 |
+    | 5 | `worker` → `redis` | Redis（channel:\{mode\}:\{run_id\}） | 6379 |
+    | 6 | `worker` → `weaviate` | Weaviate（知識検索のノード） | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox（コードノード） | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy（コードの外向きの通信） | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP リクエストのノード） | 3128 |
+    | 10 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API | 443 |
+    | 11 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API（コードから） | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend（Agent のノード） | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 14 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 15 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+
+    - **T.** ブラウザから Web アプリ（ワークフローは /workflow/&lt;code&gt;、チャットフローは /chat/&lt;code&gt;。サイトに埋め込むときは /chatbot/&lt;code&gt;）へ。
+    - **1.** nginx が /api/workflows/run ・ /api/chat-messages を api（5001）へ渡す。
+    - **2.** api が channel:\{app_mode\}:\{workflow_run_id\} を購読し、最初の購読者がついた時点で workflow_based_app_execution_task を Celery のブローカー（Redis の db 1 ・キュー workflow_based_app_execution）へ入れる。アプリごとに同時実行の上限（アプリの max_active_requests か APP_MAX_ACTIVE_REQUESTS）を設けたときは、dify:rate_limit:\{app_id\}:* でも数える（既定は無制限で、このキーは置かない）。
+    - **3.** worker が Celery のタスクを取り出し、ワークフロー・チャットフローのグラフを実行する。
+    - **4.** workflow_runs ・ workflow_node_executions ・ workflow_app_logs と、チャットフローでは conversations ・ messages を書く（既定の WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。書く行の数はノードの数に比例する。
+    - **5.** 実行のイベントを Redis の channel:\{app_mode\}:\{workflow_run_id\} へ出す（既定は pub/sub）。api はそれを購読して SSE で返す。
+    - **6.** 「知識検索」ノードがあるとき、データセットのコレクション Vector_index_&lt;id&gt;_Node を、ベクトル（near_vector）・全文（bm25）・ハイブリッドのいずれかで検索する。HTTP は 8080、gRPC は 50051。
+    - **7.** コードノードの Python や JavaScript を、http://sandbox:8194/v1/sandbox/run へ送って実行する（X-Api-Key は CODE_EXECUTION_API_KEY）。api と worker は、ssrf_proxy_network で sandbox へ直接つながる。
+    - **8.** sandbox はインターネットへ直接出られず（ssrf_proxy_network は内部用）、コードが外へつなぐときは、HTTP_PROXY に設定した ssrf_proxy を通る。
+    - **9.** HTTP リクエストのノード、カスタムツール、MCP のツールの呼び出しは、SSRF_PROXY_HTTP(S)_URL に設定した ssrf_proxy（3128）を通る。
+    - **10.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **11.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **12.** Agent（v2）のノードがあるとき、worker が agent_backend へ POST /runs で実行を頼み、イベントを読む（AGENT_BACKEND_BASE_URL）。その先は「エージェント（Agent v2）の実行」と同じ。
+    - **13.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **14.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **15.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+  </Accordion>
+  <Accordion title="バックエンドサービス API からのアプリの実行">
+    利用者側のアプリが、アプリの API キー（Bearer）で /v1/chat-messages ・ /v1/completion-messages ・ /v1/workflows/run を呼ぶ。
+    API キーは PostgreSQL の api_tokens にある。
+    api はそれを Redis の api_token:&lt;scope&gt;:&lt;token&gt; にキャッシュし、使ったことを示す印を api_token_active: に置く（定期の処理が last_used_at へ書き写す）。
+    実行の流れは「Web アプリでのワークフローとチャットフローの実行」と同じで、ストリーミングのワークフローとチャットフローは worker が、チャットボットとテキスト生成は api が実行する（図は worker の経路）。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="バックエンドサービス API からのアプリの実行">
+      ![バックエンドサービス API からのアプリの実行](/images/self-host/docker-compose-service-api.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | バックエンドサービス API を呼ぶアプリ → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/v1） | 5001 |
+    | 2 | `api` → `redis` | Redis（API キーのキャッシュ） | 6379 |
+    | 3 | `api` → `redis` | Redis（Celery のキューとイベントの購読） | 6379 |
+    | 4 | `redis` → `worker` | worker（workflow_based_app_execution） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（workflow_runs ・ messages） | 5432 |
+    | 6 | `worker` → `redis` | Redis（channel:\{mode\}:\{run_id\}） | 6379 |
+    | 7 | `worker` → `weaviate` | Weaviate（知識検索のノード） | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox（コードノード） | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy（コードの外向きの通信） | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP リクエストのノード） | 3128 |
+    | 11 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API | 443 |
+    | 12 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API（コードから） | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend（Agent のノード） | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 15 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 16 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+
+    - **T.** API の呼び出し 1 回ごと。
+    - **1.** nginx が /v1 を api（5001）へ渡す。
+    - **2.** API キーを api_token:&lt;scope&gt;:&lt;token&gt; から読み（無ければ PostgreSQL の api_tokens）、api_token_active:&lt;scope&gt;:&lt;token&gt; を置く。
+    - **3.** api が channel:\{app_mode\}:\{workflow_run_id\} を購読し、最初の購読者がついた時点で workflow_based_app_execution_task を Celery のブローカー（Redis の db 1）へ入れる。アプリごとに同時実行の上限（アプリの max_active_requests か APP_MAX_ACTIVE_REQUESTS）を設けたときは、dify:rate_limit:\{app_id\}:* でも数える（既定は無制限で、このキーは置かない）。
+    - **4.** worker が Celery のタスクを取り出し、ワークフロー・チャットフローのグラフを実行する。
+    - **5.** workflow_runs ・ workflow_node_executions ・ workflow_app_logs と、チャットフローでは conversations ・ messages を書く（既定の WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。書く行の数はノードの数に比例する。
+    - **6.** 実行のイベントを Redis の channel:\{app_mode\}:\{workflow_run_id\} へ出す（既定は pub/sub）。api はそれを購読して SSE で返す。
+    - **7.** 「知識検索」ノードがあるとき、データセットのコレクション Vector_index_&lt;id&gt;_Node を、ベクトル（near_vector）・全文（bm25）・ハイブリッドのいずれかで検索する。HTTP は 8080、gRPC は 50051。
+    - **8.** コードノードの Python や JavaScript を、http://sandbox:8194/v1/sandbox/run へ送って実行する（X-Api-Key は CODE_EXECUTION_API_KEY）。api と worker は、ssrf_proxy_network で sandbox へ直接つながる。
+    - **9.** sandbox はインターネットへ直接出られず（ssrf_proxy_network は内部用）、コードが外へつなぐときは、HTTP_PROXY に設定した ssrf_proxy を通る。
+    - **10.** HTTP リクエストのノード、カスタムツール、MCP のツールの呼び出しは、SSRF_PROXY_HTTP(S)_URL に設定した ssrf_proxy（3128）を通る。
+    - **11.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **12.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **13.** Agent（v2）のノードがあるとき、worker が agent_backend へ POST /runs で実行を頼み、イベントを読む（AGENT_BACKEND_BASE_URL）。その先は「エージェント（Agent v2）の実行」と同じ。
+    - **14.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **15.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **16.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+  </Accordion>
+  <Accordion title="MCP サーバーとして公開したアプリの呼び出し">
+    AI アシスタントが、MCP サーバーとして公開したアプリを /mcp/server/&lt;server_code&gt;/mcp（Streamable HTTP）で呼ぶ。
+    api が app_mcp_servers を引き、アプリを実行する（AppGenerateService）。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="MCP サーバーとして公開したアプリの呼び出し">
+      ![MCP サーバーとして公開したアプリの呼び出し](/images/self-host/docker-compose-mcp-server.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | MCP クライアント（AI アシスタント） → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/mcp） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（app_mcp_servers ・実行の記録） | 5432 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 4 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 5 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+
+    - **T.** MCP の呼び出し 1 回ごと。
+    - **1.** nginx が /mcp を api（5001）へ渡す。
+    - **2.** app_mcp_servers でアプリを引き、実行の記録を書く。
+    - **3.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **4.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **5.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+  </Accordion>
+  <Accordion title="ナレッジへの文書のアップロードと索引づけ">
+    メンバーが「ナレッジ」にファイルをアップロードする。
+    api はファイルをストレージの upload_files/&lt;tenant&gt;/ へ置く（既定はボリューム ./volumes/app/storage の OpenDAL のローカルのファイルで、図に無い）。
+    続けて upload_files ・ documents を書き、索引づけのタスクを Celery のキュー priority_dataset へ入れる。
+    worker は Dify の抽出器（ETL_TYPE=dify）でテキストを取り出してチャンクに分け、plugin_daemon でベクトルにし、Weaviate へ書く。
+    Unstructured での抽出と要約の索引は既定で無効。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="ナレッジへの文書のアップロードと索引づけ">
+      ![ナレッジへの文書のアップロードと索引づけ](/images/self-host/docker-compose-knowledge-upload.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/files/upload ・ /datasets） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（upload_files ・ documents） | 5432 |
+    | 3 | `api` → `redis` | Redis（priority_dataset） | 6379 |
+    | 4 | `redis` → `worker` | worker（priority_dataset） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（documents ・ document_segments） | 5432 |
+    | 6 | `worker` → `plugin_daemon` | plugin_daemon（埋め込み） | 5002 |
+    | 7 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | 埋め込みモデルの API | 443 |
+    | 8 | `worker` → `weaviate` | Weaviate（Vector_index_&lt;id&gt;_Node） | 8080, 50051 |
+    | 9 | `worker` → `redis` | Redis（索引づけのロック） | 6379 |
+
+    - **T.** アップロード 1 回ごと。
+    - **1.** nginx が /console/api/files/upload ・ /datasets を api（5001）へ渡す。
+    - **2.** upload_files ・ documents の行を足す。
+    - **3.** priority_document_indexing_task を Celery のブローカー（Redis の db 1）へ入れる。
+    - **4.** worker がキュー priority_dataset（セルフホストの既定）のタスクを取り出す。
+    - **5.** documents の indexing_status を進め、document_segments（親子のときは child_chunks）を書く。文書の埋め込みは embeddings の表にキャッシュする（モデル・提供元・ハッシュで一意）。書く行の数はチャンクの数に比例する。
+    - **6.** チャンクをまとめて plugin/\{tenant\}/dispatch/text_embedding/invoke へ送る（インデックス方法が「高品質」のナレッジのとき）。回数はチャンクの数による。
+    - **7.** 埋め込みのプラグインが提供元を呼ぶ。
+    - **8.** データセットごとのコレクション Vector_index_&lt;dataset_id&gt;_Node へベクトルと本文を書く（10 スレッド）。全文検索は Weaviate の BM25 で、インデックス方法が「高品質」のナレッジでは、jieba のキーワードの表を作らない。「経済的」のナレッジではベクトルを使わず、jieba のキーワードの表（dataset_keyword_tables）だけを作る。
+    - **9.** コレクションを作るときのロック（vector_indexing_lock_&lt;collection&gt;）や、キーワードの表のロック（keyword_indexing_lock_&lt;dataset_id&gt;）をかける。
+  </Accordion>
+  <Accordion title="データソースからのナレッジの取り込み（Web サイト・ Notion ・ナレッジパイプライン）">
+    メンバーが Web サイトのクロールや Notion からナレッジを作るか、ナレッジパイプラインを実行する。
+    Firecrawl と WaterCrawl は api が ssrf_proxy を通して呼び、Jina Reader と Notion はプロキシを通さずに呼ぶ。
+    ナレッジパイプラインの実行は、api が入力をストレージに置き、Celery のキュー priority_pipeline へ入れる。
+    worker がデータソースのプラグイン（plugin_daemon 経由）で取り込み、以降は「ナレッジへの文書のアップロードと索引づけ」と同じく Weaviate へ書く。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="データソースからのナレッジの取り込み（Web サイト・ Notion ・ナレッジパイプライン）">
+      ![データソースからのナレッジの取り込み（Web サイト・ Notion ・ナレッジパイプライン）](/images/self-host/docker-compose-knowledge-sources.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/datasets ・ /rag/pipelines） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（datasets ・ documents ・パイプライン） | 5432 |
+    | 3 | `api` → `ssrf_proxy` | ssrf_proxy（Firecrawl ・ WaterCrawl） | 3128 |
+    | 4 | `ssrf_proxy` → ナレッジのデータソース（Notion ・ Web サイトほか） | Firecrawl ・ WaterCrawl | 443 |
+    | 5 | `api` → ナレッジのデータソース（Notion ・ Web サイトほか） | Jina Reader ・ Notion | 443 |
+    | 6 | `api` → `redis` | Redis（website_crawl_ ・ priority_pipeline） | 6379 |
+    | 7 | `redis` → `worker` | worker（priority_pipeline ・ priority_dataset） | 6379 |
+    | 8 | `worker` → `plugin_daemon` | plugin_daemon（データソース） | 5002 |
+    | 9 | `plugin_daemon` → ナレッジのデータソース（Notion ・ Web サイトほか） | データソース（プラグインから） | 443 |
+    | 10 | `worker` → `db_postgres` | PostgreSQL（documents ・ document_segments） | 5432 |
+    | 11 | `worker` → `plugin_daemon` | plugin_daemon（埋め込み） | 5002 |
+    | 12 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | 埋め込みモデルの API | 443 |
+    | 13 | `worker` → `weaviate` | Weaviate（Vector_index_&lt;id&gt;_Node） | 8080, 50051 |
+
+    - **T.** ブラウザからナレッジの作成とパイプラインの画面へ。
+    - **1.** nginx が /console/api/datasets ・ /rag/pipelines を api（5001）へ渡す。
+    - **2.** api がナレッジ・文書・パイプラインの行と、データソースの資格情報（datasource_providers ・ data_source_oauth_bindings）を読み書きする。
+    - **3.** Firecrawl と WaterCrawl へのクロールの依頼と結果の取得は ssrf_proxy を通る。
+    - **4.** ssrf_proxy が、公開のアドレスへ取り次ぐ。
+    - **5.** https://r.jina.ai/ と https://api.notion.com/v1/ は、api がプロキシを通さずに呼ぶ。
+    - **6.** クロールの開始時刻（website_crawl_&lt;job_id&gt;）を置き、索引づけ（priority_dataset）やパイプラインの実行（priority_pipeline）のタスクを入れる。
+    - **7.** worker がパイプラインや索引づけを実行する。
+    - **8.** データソースのプラグインを dispatch/datasource/（get_website_crawl ・ get_online_document_page_content ・ online_drive_download_file など）で呼ぶ。
+    - **9.** データソースのプラグインが外部の置き場を読む。
+    - **10.** 文書・チャンク・パイプラインの実行の記録を書く。
+    - **11.** チャンクを埋め込みモデルでベクトルにする。
+    - **12.** 埋め込みのプラグインが提供元を呼ぶ。
+    - **13.** ベクトルと本文をデータセットのコレクションへ書く。
+  </Accordion>
+  <Accordion title="ナレッジの API での検索">
+    利用者側のアプリがナレッジの API キーで /v1/datasets/&lt;id&gt;/retrieve（hit-testing）を呼ぶ（コンソールの「検索テスト」も同じ処理）。
+    api が質問を plugin_daemon の埋め込みモデルでベクトルにし、Weaviate をベクトル・全文（BM25）・ハイブリッドのいずれかで検索し、リランクを有効にしたとき（reranking_enable ・既定 false）はリランクのモデルで並べ直す。
+    外部ナレッジベースのときは、登録した API の &lt;endpoint&gt;/retrieval を ssrf_proxy 経由で呼ぶ。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="ナレッジの API での検索">
+      ![ナレッジの API での検索](/images/self-host/docker-compose-knowledge-retrieval.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | バックエンドサービス API を呼ぶアプリ → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/v1/datasets） | 5001 |
+    | 2 | `api` → `redis` | Redis（API キー・質問の埋め込み） | 6379 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon（埋め込み・リランク） | 5002 |
+    | 4 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | 埋め込み・リランクの API | 443 |
+    | 5 | `api` → `weaviate` | Weaviate（near_vector ・ bm25） | 8080, 50051 |
+    | 6 | `api` → `db_postgres` | PostgreSQL（dataset_queries ・ document_segments） | 5432 |
+    | 7 | `api` → `ssrf_proxy` | ssrf_proxy（外部ナレッジベース） | 3128 |
+    | 8 | `ssrf_proxy` → 外部ナレッジベースの API | 外部ナレッジベースの API | 443 |
+
+    - **T.** 検索 1 回ごと。
+    - **1.** nginx が /v1/datasets を api（5001）へ渡す。
+    - **2.** api_token: のキャッシュを読み、質問の埋め込みを &lt;provider&gt;_&lt;model&gt;_&lt;hash&gt; に 600 秒置く。
+    - **3.** 質問の埋め込みを呼び（キャッシュに無いとき）、リランクを有効にしたときはリランクも呼ぶ。
+    - **4.** プラグインが提供元を呼ぶ。
+    - **5.** データセットのコレクションを検索する。ハイブリッドでは 2 回検索する。
+    - **6.** チャンクの本文を読み、検索を dataset_queries に記録する。
+    - **7.** 外部ナレッジベースのときだけ、ssrf_proxy 経由で呼ぶ。
+    - **8.** &lt;endpoint&gt;/retrieval へ POST する。
+  </Accordion>
+  <Accordion title="ナレッジと文書の削除">
+    メンバーが文書やナレッジを消す。
+    api が行を消し、片付けのタスク（文書 1 件は clean_document_task、複数は batch_clean_document_task、ナレッジは clean_dataset_task）を Celery のキュー dataset へ入れる。
+    worker が Weaviate のベクトル、キーワードの表、チャンク、ストレージのファイルを消す。
+    文書の削除では、Weaviate が応答しなくても残りの片付けを続ける。
+    ナレッジの削除では、索引の片付けに失敗すると後の手順を止めて再試行する。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="ナレッジと文書の削除">
+      ![ナレッジと文書の削除](/images/self-host/docker-compose-knowledge-delete.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/datasets） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（documents ・ datasets） | 5432 |
+    | 3 | `api` → `redis` | Redis（dataset） | 6379 |
+    | 4 | `redis` → `worker` | worker（dataset） | 6379 |
+    | 5 | `worker` → `weaviate` | Weaviate（ベクトルの削除） | 8080, 50051 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL（document_segments ・ upload_files） | 5432 |
+
+    - **T.** 削除 1 回ごと。
+    - **1.** nginx が /console/api/datasets を api（5001）へ渡す。
+    - **2.** api が文書やナレッジの行を消す。
+    - **3.** 片付けのタスクをキュー dataset へ入れる。
+    - **4.** worker が片付けのタスクを取り出す。
+    - **5.** 文書のベクトルを消す。ナレッジを消すときはコレクションを消す。
+    - **6.** チャンク・キーワードの表・ upload_files の行を消す。ナレッジの削除では文書の行も消す（文書の削除では、文書の行は api が消す）。
+  </Accordion>
+  <Accordion title="プラグインのインストール（連携）">
+    メンバーが「連携」の画面でプラグイン（モデル・ツール・エージェント戦略・データソース・トリガー・拡張機能）を Marketplace ・ GitHub ・手元のパッケージから入れる。
+    Marketplace の一覧と検索は、ブラウザが marketplace.dify.ai を直接読む（図に無い）。
+    パッケージは api が取りに行き（Marketplace と GitHub からは ssrf_proxy を通る）、plugin_daemon にインストールさせる。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="プラグインのインストール（連携）">
+      ![プラグインのインストール（連携）](/images/self-host/docker-compose-plugin-install.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Dify のワークスペースのメンバー → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/workspaces/current/plugin） | 5001 |
+    | 2 | `nginx` → `web` | web（連携・テンプレートの画面） | 3000 |
+    | 3 | `web` → Dify の提供元のサービス（Marketplace ほか） | Marketplace（web のサーバーから） | 443 |
+    | 4 | `api` → Dify の提供元のサービス（Marketplace ほか） | Marketplace（一覧・確認） | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy（パッケージのダウンロード） | 3128 |
+    | 6 | `ssrf_proxy` → Dify の提供元のサービス（Marketplace ほか） | Marketplace（パッケージ） | 443 |
+    | 7 | `ssrf_proxy` → パッケージの配布元（GitHub ・ PyPI） | GitHub のリリース | 443 |
+    | 8 | `api` → `plugin_daemon` | plugin_daemon（インストール） | 5002 |
+    | 9 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+    | 10 | `plugin_daemon` → `redis` | Redis（plugin_daemon） | 6379 |
+    | 11 | `plugin_daemon` → パッケージの配布元（GitHub ・ PyPI） | PyPI（プラグインの依存） | 443 |
+
+    - **T.** ブラウザから「連携」の画面へ。
+    - **1.** nginx が /console/api/workspaces/current/plugin を api（5001）へ渡す。
+    - **2.** nginx が画面を web（3000）へ渡す。
+    - **3.** web の Next.js のサーバーが、テンプレートの一覧・作者のページ・ /plugins の転送で marketplace.dify.ai を読む（MARKETPLACE_API_URL）。
+    - **4.** プラグインの一覧や識別子の確認で、api が marketplace.dify.ai を直接呼ぶ（MARKETPLACE_ENABLED=true）。
+    - **5.** Marketplace（/api/v1/plugins/download-url）や GitHub のリリースからのダウンロードは ssrf_proxy を通る（上限 50MB）。api は、plugin_daemon が既に持っているパッケージを取りに行かない。
+    - **6.** ssrf_proxy が marketplace.dify.ai へ取り次ぐ（Squid の設定で許可）。
+    - **7.** GitHub から入れるときは `https://github.com/{repo}/releases/download/` を取りに行く。
+    - **8.** パッケージを multipart で plugin/\{tenant\}/management/install/upload/package へ送り、install/identifiers ・ install/upgrade を呼び、install/tasks で進み具合を見る。api から plugin_daemon へはプロキシを通さない。plugin_daemon は署名を確かめ（FORCE_VERIFYING_SIGNATURE=true）、パッケージをボリューム ./volumes/plugin_daemon へ置く。
+    - **9.** plugin_daemon がデータベース dify_plugin にインストールの記録を書く。
+    - **10.** plugin_daemon は REDIS_HOST=redis などの設定を読む（api-worker.defaults ・ redis.env）。何に使うかはソースがこのリポジトリに無いため分からない。
+    - **11.** プラグインの Python の環境を作るときにライブラリを取る。
+  </Accordion>
+  <Accordion title="プラグインのエンドポイントの呼び出し">
+    外部のシステムが、プラグインのエンドポイント（`http://<host>/e/<hook_id>`、ENDPOINT_URL_TEMPLATE）を呼ぶ。
+    nginx が /e/ を plugin_daemon:5002 へ渡し（元の URL を Dify-Hook-Url の HTTP ヘッダーで付ける）、plugin_daemon がプラグインの処理を動かす。
+    プラグインは api の内部 API（/inner/api/invoke/app ・ /invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でアプリやモデルを呼び返せる。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="プラグインのエンドポイントの呼び出し">
+      ![プラグインのエンドポイントの呼び出し](/images/self-host/docker-compose-plugin-endpoint.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Webhook を送る外部のシステム → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `plugin_daemon` | plugin_daemon（/e/&lt;hook_id&gt;） | 5002 |
+    | 2 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+    | 3 | `plugin_daemon` → `api` | api（/inner/api） | 5001 |
+    | 4 | `api` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+
+    - **T.** エンドポイントへの呼び出し 1 回ごと。
+    - **1.** nginx が /e/ を plugin_daemon:5002 へ渡す。
+    - **2.** フックに結びついたエンドポイントとプラグインを引く。
+    - **3.** プラグインがアプリやモデルを呼び返す。nginx には /inner を転送する設定が無く、この内部 API にはコンテナどうしでしか届かない。
+    - **4.** 呼び返しの中で api がモデルを使うとき、再び plugin_daemon へ送る。
+  </Accordion>
+  <Accordion title="トリガー（Webhook ・プラグイン）からのワークフローの実行">
+    外部のシステムがワークフローのトリガーを呼ぶ。
+    Webhook のトリガー（/triggers/webhook/&lt;id&gt;）では、api が workflow_trigger_logs を書いて、実行を Celery のキュー workflow へ入れ、設定した応答を実行の終わりを待たずに返す。
+    プラグインのトリガー（/triggers/plugin/&lt;id&gt;）では、api が plugin_daemon に要求を読み解かせ、キュー triggered_workflow_dispatcher へ入れる（そこから実行を workflow へ）。
+    ノードが呼ぶ先は「Web アプリでのワークフローとチャットフローの実行」と同じ。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="トリガー（Webhook ・プラグイン）からのワークフローの実行">
+      ![トリガー（Webhook ・プラグイン）からのワークフローの実行](/images/self-host/docker-compose-trigger-run.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Webhook を送る外部のシステム → `nginx` | 要求（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/triggers） | 5001 |
+    | 2 | `api` → `plugin_daemon` | plugin_daemon（dispatch_event） | 5002 |
+    | 3 | `api` → `db_postgres` | PostgreSQL（workflow_trigger_logs） | 5432 |
+    | 4 | `api` → `redis` | Redis（workflow ・ triggered_workflow_dispatcher） | 6379 |
+    | 5 | `redis` → `worker` | worker（workflow） | 6379 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL（workflow_runs ・ messages） | 5432 |
+    | 7 | `worker` → `weaviate` | Weaviate（知識検索のノード） | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox（コードノード） | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy（コードの外向きの通信） | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP リクエストのノード） | 3128 |
+    | 11 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API | 443 |
+    | 12 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API（コードから） | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend（Agent のノード） | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 15 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 16 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+    | 17 | `worker` → `plugin_daemon` | plugin_daemon（invoke_event） | 5002 |
+
+    - **T.** トリガーへの呼び出し 1 回ごと。
+    - **1.** nginx が /triggers を api（5001）へ渡す。
+    - **2.** プラグインのトリガーのとき、api は要求と本文をストレージの triggers/ に置き、dispatch/trigger/dispatch_event で要求をプラグインに読み解かせる。
+    - **3.** トリガーの設定（プラグインのトリガーでは trigger_subscriptions）を引き、workflow_trigger_logs を書く。
+    - **4.** 実行のタスクを Celery のブローカーへ入れる。
+    - **5.** worker が Celery のタスクを取り出し、ワークフローのグラフをブロッキング（streaming=False）で実行する。結果は実行の記録に書き、Redis へのイベントは出さない。
+    - **6.** workflow_runs ・ workflow_node_executions ・ workflow_app_logs と、チャットフローでは conversations ・ messages を書く（既定の WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。書く行の数はノードの数に比例する。
+    - **7.** 「知識検索」ノードがあるとき、データセットのコレクション Vector_index_&lt;id&gt;_Node を、ベクトル（near_vector）・全文（bm25）・ハイブリッドのいずれかで検索する。HTTP は 8080、gRPC は 50051。
+    - **8.** コードノードの Python や JavaScript を、http://sandbox:8194/v1/sandbox/run へ送って実行する（X-Api-Key は CODE_EXECUTION_API_KEY）。api と worker は、ssrf_proxy_network で sandbox へ直接つながる。
+    - **9.** sandbox はインターネットへ直接出られず（ssrf_proxy_network は内部用）、コードが外へつなぐときは、HTTP_PROXY に設定した ssrf_proxy を通る。
+    - **10.** HTTP リクエストのノード、カスタムツール、MCP のツールの呼び出しは、SSRF_PROXY_HTTP(S)_URL に設定した ssrf_proxy（3128）を通る。
+    - **11.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **12.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **13.** Agent（v2）のノードがあるとき、worker が agent_backend へ POST /runs で実行を頼み、イベントを読む（AGENT_BACKEND_BASE_URL）。その先は「エージェント（Agent v2）の実行」と同じ。
+    - **14.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **15.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **16.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+    - **17.** プラグインのトリガーのとき、triggered_workflow_dispatcher のタスクで worker が dispatch/trigger/invoke_event を呼び、ワークフローへ渡す入力を作らせる。
+  </Accordion>
+  <Accordion title="スケジュールトリガーの実行">
+    worker_beat（Celery beat）が 1 分ごとに poll_workflow_schedules をキュー schedule_poller へ入れる（ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK ・既定 true、WORKFLOW_SCHEDULE_POLLER_INTERVAL=1）。
+    worker が workflow_schedule_plans から時刻の来た予定を探し、予定ごとにワークフローの実行をキュー workflow へ入れる。
+    ノードが呼ぶ先は「Web アプリでのワークフローとチャットフローの実行」と同じ。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="スケジュールトリガーの実行">
+      ![スケジュールトリガーの実行](/images/self-host/docker-compose-schedule-trigger.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 予定（トリガー） | 6379 |
+    | 1 | `redis` → `worker` | worker（schedule_poller） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（workflow_schedule_plans） | 5432 |
+    | 3 | `worker` → `redis` | Redis（schedule_executor ・ workflow） | 6379 |
+    | 4 | `redis` → `worker` | worker（workflow） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（workflow_runs ・ messages） | 5432 |
+    | 6 | `worker` → `weaviate` | Weaviate（知識検索のノード） | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox（コードノード） | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy（コードの外向きの通信） | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP リクエストのノード） | 3128 |
+    | 10 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API | 443 |
+    | 11 | `ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 外部の Web と API（コードから） | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend（Agent のノード） | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon（モデルの呼び出し） | 5002 |
+    | 14 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 15 | `plugin_daemon` → `api` | api（/inner/api ・プラグインからの呼び返し） | 5001 |
+
+    - **T.** 1 分ごとに 1 件、Celery のブローカー（Redis の db 1）へ入れる（月に 43,200〜44,640 件）。
+    - **1.** worker がポーリングのタスクを取り出す。
+    - **2.** 時刻の来た予定を探し、次の時刻を書く。
+    - **3.** 時刻の来た予定ごとに、run_schedule_trigger（schedule_executor）を経て実行のタスクを入れる。
+    - **4.** worker が Celery のタスクを取り出し、ワークフローのグラフをブロッキング（streaming=False）で実行する。結果は実行の記録に書き、Redis へのイベントは出さない。
+    - **5.** workflow_runs ・ workflow_node_executions ・ workflow_app_logs と、チャットフローでは conversations ・ messages を書く（既定の WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。書く行の数はノードの数に比例する。
+    - **6.** 「知識検索」ノードがあるとき、データセットのコレクション Vector_index_&lt;id&gt;_Node を、ベクトル（near_vector）・全文（bm25）・ハイブリッドのいずれかで検索する。HTTP は 8080、gRPC は 50051。
+    - **7.** コードノードの Python や JavaScript を、http://sandbox:8194/v1/sandbox/run へ送って実行する（X-Api-Key は CODE_EXECUTION_API_KEY）。api と worker は、ssrf_proxy_network で sandbox へ直接つながる。
+    - **8.** sandbox はインターネットへ直接出られず（ssrf_proxy_network は内部用）、コードが外へつなぐときは、HTTP_PROXY に設定した ssrf_proxy を通る。
+    - **9.** HTTP リクエストのノード、カスタムツール、MCP のツールの呼び出しは、SSRF_PROXY_HTTP(S)_URL に設定した ssrf_proxy（3128）を通る。
+    - **10.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **11.** ssrf_proxy がプライベートのアドレスを拒み、公開のアドレスへ取り次ぐ。
+    - **12.** Agent（v2）のノードがあるとき、worker が agent_backend へ POST /runs で実行を頼み、イベントを読む（AGENT_BACKEND_BASE_URL）。その先は「エージェント（Agent v2）の実行」と同じ。
+    - **13.** モデル・ツール・エージェント戦略の呼び出しを plugin_daemon へ送る。送り先は plugin/\{tenant\}/dispatch/ の下で、LLM は llm/invoke、埋め込みは text_embedding/invoke、リランクは rerank/invoke、ツールは tool/invoke、エージェント戦略は agent_strategy/invoke。X-Api-Key は PLUGIN_DAEMON_KEY。回数はアプリの作りによる。
+    - **14.** plugin_daemon の中のプラグインが、提供元の API を呼ぶ。plugin_daemon の環境変数には SSRF_PROXY_HTTP(S)_URL も入っているが、プラグインがこのプロキシを使うかは、ソースがこのリポジトリに無いため分からない。
+    - **15.** エージェント戦略やツールのプラグインが、api の内部 API（/inner/api/invoke/llm ・ /invoke/tool など、キーは INNER_API_KEY_FOR_PLUGIN）でモデルやツールを呼び返す。
+  </Accordion>
+  <Accordion title="プラグインの自動更新の確認">
+    worker_beat が 15 分ごとに check_upgradable_plugin_task をキュー plugin へ入れる（MARKETPLACE_ENABLED=true のとき）。
+    worker が自動更新の設定を読み、時刻の来た設定があるときだけ、Marketplace の目録全体を 1 回取って Redis にキャッシュし、ワークスペースごとのタスクをキュー plugin へ入れる。
+    ワークスペースごとのタスクはキャッシュを読み（無いものだけ Marketplace に問い合わせ）、新しい版があれば plugin_daemon に更新させる。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="プラグインの自動更新の確認">
+      ![プラグインの自動更新の確認](/images/self-host/docker-compose-plugin-upgrade-check.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 予定（トリガー） | 6379 |
+    | 1 | `redis` → `worker` | worker（plugin） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（自動更新の設定） | 5432 |
+    | 3 | `worker` → Dify の提供元のサービス（Marketplace ほか） | Marketplace（目録） | 443 |
+    | 4 | `worker` → `redis` | Redis（目録のキャッシュ・ワークスペースごとのタスク） | 6379 |
+    | 5 | `worker` → `plugin_daemon` | plugin_daemon（更新） | 5002 |
+
+    - **T.** 15 分ごとに 1 件（月に 2,880〜2,976 件）。
+    - **1.** worker がタスクを取り出す。
+    - **2.** PostgreSQL から自動更新の設定と時刻を読む。
+    - **3.** 時刻の来た設定があるとき、目録全体（api/v1/dist/plugins/manifest.json）を 1 回取る。
+    - **4.** 予定の時刻を毎回置き、時刻の来た設定があるときは、目録を plugin_autoupgrade_check_task:cached_plugin_snapshot: に、ワークスペースごとの予約を plugin-autoupgrade:\{plugin-autoupgrade\}: に置いて、ワークスペースごとのタスク（process_tenant_plugin_autoupgrade_check_task）をキュー plugin へ入れる。ワークスペースごとのタスクは、ここでキャッシュを読み、実行の枠（20 件まで）を取る。同じ時間帯を二重に流さないため。
+    - **5.** 新しい版があれば更新させる。
+  </Accordion>
+  <Accordion title="コミュニティ版のテレメトリーの送信">
+    worker_beat が 30 分ごと（と起動のとき）に community_telemetry_heartbeat を入れる。
+    worker は PostgreSQL の dify_setups を読み、UTC の日付が変わって最初の回だけ https://otel.dify.ai/v1/events へ稼働の知らせを送る（つながらなければ .cn。
+    初回は install のイベントも送る。
+    /install で最初の管理者を作るときも api が install のイベントを送る）。
+    コミュニティ版で、DISABLE_TELEMETRY ・ DO_NOT_TRACK ・ CI のどれも設定されていないとき（既定）に動く。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="コミュニティ版のテレメトリーの送信">
+      ![コミュニティ版のテレメトリーの送信](/images/self-host/docker-compose-telemetry.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 予定（トリガー） | 6379 |
+    | 1 | `redis` → `worker` | worker（schedule_executor） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（dify_setups） | 5432 |
+    | 3 | `worker` → Dify の提供元のサービス（Marketplace ほか） | otel.dify.ai | 443 |
+
+    - **T.** 30 分ごとに 1 件（月に 1,440〜1,488 件）。送るのはそのうち 1 日 1 回。
+    - **1.** worker がタスクを取り出す。
+    - **2.** instance_id と last_heartbeat_at を読み、送ったら last_heartbeat_at を書く（初回は instance_id と install_reported_at も）。
+    - **3.** UTC の日付が変わって最初の回だけ稼働の知らせを送る（30 分ごとの確認の約 48 回に 1 回、月 30〜31 件）。
+  </Accordion>
+  <Accordion title="定期の処理（トリガーの購読の更新・「人間の入力」の期限・ API キーの記録ほか）">
+    worker_beat が既定で有効な定期の処理を入れる。
+    1 分ごと：トリガーの購読の更新、「人間の入力」のフォームの期限切れ、ハートビートが途絶えた評価の実行の回収。
+    5 分ごと：消した会話の片付け。
+    30 分ごと：API キーを最後に使った時刻を、Redis から api_tokens へ書く。
+    毎日：残ったトレースのペイロードと OAuth のアクセストークンの片付け。
+    埋め込みのキャッシュやメッセージの片付けなどは既定で無効。
+    件数はスケジュールから計算した。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="定期の処理（トリガーの購読の更新・「人間の入力」の期限・ API キーの記録ほか）">
+      ![定期の処理（トリガーの購読の更新・「人間の入力」の期限・ API キーの記録ほか）](/images/self-host/docker-compose-maintenance.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 予定（トリガー） | 6379 |
+    | 1 | `redis` → `worker` | worker（定期の処理） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（片付け・期限） | 5432 |
+    | 3 | `worker` → `redis` | Redis（api_token_active:） | 6379 |
+    | 4 | `worker` → `plugin_daemon` | plugin_daemon（trigger/refresh） | 5002 |
+
+    - **T.** 1 分ごと 3 件・ 5 分ごと 1 件・ 30 分ごと 1 件・毎日 2 件（月に 139,740〜144,398 件）。毎日の 2 件は、sweep_trace_payloads（3:30。配送が途中で止まり、ストレージに残ったトレースのペイロード）と OAuth のアクセストークンの片付け（5:00）で、時刻は LOG_TZ（既定は UTC）。
+    - **1.** worker がタスクを取り出す。
+    - **2.** 期限の来たフォーム（human_input_form_timeout）・消した会話・ api_tokens ・ oauth_access_tokens を読み書きし、evaluation_runs を読む（evaluation-run-reconciler ・キュー evaluation。評価の機能は Cloud 版と Enterprise 版だけで使えるため、この構成では対象が無い）。
+    - **3.** API キーを使った印を読んで消す（30 分ごとの処理）。
+    - **4.** 1 分ごとの trigger_provider_refresh で、期限の近いトリガーの購読を、trigger_refresh_executor から plugin_daemon の trigger/refresh を呼んで更新する。
+  </Accordion>
+  <Accordion title="エージェント（Agent v2）の実行">
+    利用者がエージェントの Web アプリ（1.20.0 の Agent のアプリ）で話しかける。
+    ワークフローの中の Agent（v2）のノードも、worker から同じく agent_backend を呼ぶ。
+    従来のエージェントのノードは、plugin_daemon のエージェント戦略を呼ぶ。
+    api が conversations ・ messages を作り、agent_backend に実行を頼む。
+    agent_backend は、LLM を api を通して、プラグインのツールを plugin_daemon で呼ぶ。
+    シェルの作業は local_sandbox で動かす。
+    E2B は既定で使わない（DIFY_AGENT_RUNTIME_BACKEND=local）。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="エージェント（Agent v2）の実行">
+      ![エージェント（Agent v2）の実行](/images/self-host/docker-compose-agent-run.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | Web アプリの利用者 → `nginx` | セッション（トリガー） | 80 |
+    | 1 | `nginx` → `api` | api（/api/chat-messages） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（conversations ・ messages） | 5432 |
+    | 3 | `api` → `agent_backend` | agent_backend（/runs） | 5050 |
+    | 4 | `agent_backend` → `redis` | Redis（db 2 ・実行の Stream） | 6379 |
+    | 5 | `agent_backend` → `api` | api（/inner/api/agent） | 5001 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon（LLM） | 5002 |
+    | 7 | `plugin_daemon` → モデルの API（LLM ・埋め込み・リランク） | モデルの API | 443 |
+    | 8 | `agent_backend` → `plugin_daemon` | plugin_daemon（ツール） | 5002 |
+    | 9 | `agent_backend` → `local_sandbox` | local_sandbox（shellctl） | 5004 |
+    | 10 | `local_sandbox` → `agent_ssrf_proxy` | agent_ssrf_proxy（Squid） | 3128 |
+    | 11 | `agent_ssrf_proxy` → `agent_backend` | agent_backend（/agent-stub/） | 5050 |
+    | 12 | `agent_ssrf_proxy` → `api` | api（/files/） | 5001 |
+    | 13 | `agent_ssrf_proxy` → ワークフローやエージェントが呼ぶ外部の Web と API | 公開のインターネット | 443 |
+
+    - **T.** ブラウザからエージェントの Web アプリへ。
+    - **1.** nginx が /api/chat-messages を api（5001）へ渡す。
+    - **2.** 会話とメッセージを書く。
+    - **3.** agent_backend（5050。Pydantic AI の FastAPI のサーバー）に POST /runs（202）で実行を頼み、/runs/\{id\}/events/sse を読む。トークンは DIFY_AGENT_API_TOKEN。
+    - **4.** 実行の記録とイベントの Stream（7200 秒で消える）、取り消しの印、実行の依頼の重複を防ぐ印（idempotency）を、Redis の db 2 の Stream に置く。agent_backend は PostgreSQL を使わない。
+    - **5.** LLM（/inner/api/agent/llm/invoke）・ Dify の組み込みのツール・ナレッジ・ファイル・エージェントの設定を、api の内部 API で呼ぶ（キーは PLUGIN_DIFY_INNER_API_KEY）。
+    - **6.** api がモデルを plugin_daemon で呼ぶ。
+    - **7.** モデルのプラグインが提供元を呼ぶ。
+    - **8.** プラグインのツールを plugin/\{tenant\}/dispatch/tool/invoke で直接呼ぶ。
+    - **9.** local_sandbox（shellctl ・ 5004）で POST /v1/jobs/run でコマンドを動かし、ログ・入力・待ち・終了を操作し、ホームディレクトリの保存と復元（/v1/snapshot）をする。agent_sandbox_network でつながる。local_sandbox は、このネットワークで agent_backend へも直接届く（compose のファイルのコメントが既知の制限として書いている）。
+    - **10.** local_sandbox は HTTP(S)_PROXY で agent_ssrf_proxy を通る（local_sandbox_proxy_network は内部用）。
+    - **11.** サンドボックスの中の dify-agent の CLI が、設定やファイルの依頼を /agent-stub/ へ送る（JWE のトークン）。
+    - **12.** 署名つきの /files/ の URL でファイルを読み書きする。
+    - **13.** プライベートのアドレス以外へは出られる（http_access allow all）。
+  </Accordion>
+  <Accordion title="プラグインのリモートデバッグ">
+    開発者が「連携」の画面でデバッグのキーを受け取り（api が plugin_daemon の debugging/key を呼び、ホストと 5003 番を返す）、手元のプラグインをホストの 5003 番（EXPOSE_PLUGIN_DEBUGGING_PORT）から plugin_daemon へ TCP でつなぎ続ける。
+    つないだプラグインはワークスペースで使えるようになる。
+    プラグインが呼ばれると、plugin_daemon がその呼び出しをこの接続へ送る。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="プラグインのリモートデバッグ">
+      ![プラグインのリモートデバッグ](/images/self-host/docker-compose-plugin-debug.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | プラグインの開発者 → `plugin_daemon` | ストリーム（トリガー） | 5003 |
+    | 1 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+
+    - **T.** 開発中のプラグインからの TCP の接続。
+    - **1.** デバッグ中のプラグインを記録する。
+  </Accordion>
+  <Accordion title="起動時の準備：DB の移行">
+    dify-api のイメージのコンテナ（api ・ api_websocket ・ worker ・ worker_beat）は、起動するたびに entrypoint.sh で flask upgrade-db を実行する（MIGRATION_ENABLED=true が既定）。
+    Redis のロック（db_upgrade_lock。
+    60 秒で切れ、自動で延長される）を先に取ったコンテナだけが移行し、取れなかったコンテナは待たずに起動を続ける。
+    図は api の場合を描いた。
+    plugin_daemon の自分のデータベース（dify_plugin）の移行はソースがこのリポジトリに無いため描いていない。
+
+    **T**（トリガー）はこのユースケースを始める呼び出しです。1、2…はほかの呼び出しに付けた番号で、呼び出しの起きる順とは限りません。下の表も同じ呼び出しを並べています。
+
+    <Frame caption="起動時の準備：DB の移行">
+      ![起動時の準備：DB の移行](/images/self-host/docker-compose-startup-migrate.png)
+    </Frame>
+
+    | # | どこから → どこへ | 呼び出し | ポート |
+    |---|---|---|---|
+    | T | `api` → `db_postgres` | 状態の変化（トリガー） | 5432 |
+
+    - **T.** 起動ごとに移行を 1 回実行する。
+  </Accordion>
+</AccordionGroup>
