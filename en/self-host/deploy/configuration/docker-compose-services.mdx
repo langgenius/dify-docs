@@ -1,0 +1,742 @@
+---
+title: Docker Compose Services
+sidebarTitle: Docker Compose Services
+description: How the services in the default Docker Compose deployment call each other, use case by use case
+---
+
+With the default `COMPOSE_PROFILES` (`weaviate,postgresql,collaboration`), Docker Compose starts 16 services. `init_permissions` exits after preparing storage permissions; the other 15 keep running. To see which services a task involves, open its use case below and follow the calls.
+
+<Note>
+  These diagrams were generated with IceShore from the Compose file and source code of Dify 1.20.0 ([`7bef4e1`](https://github.com/langgenius/dify/tree/7bef4e1b2dc21b2c694d3243425dd3fa6288f916/docker)). plugin_daemon and sandbox are built from separate repositories, so their internals are inferred from how Dify calls them.
+</Note>
+
+## Overview
+
+Arrows point from the caller to the service it calls. Select the image to enlarge it.
+
+<Frame caption="Services in the Default Docker Compose Deployment">
+  ![Services in the Default Docker Compose Deployment](/images/self-host/docker-compose-services.png)
+</Frame>
+
+## Use Cases
+
+Each use case lists the calls between services. T is the trigger, and the numbers match the diagram.
+
+<AccordionGroup>
+  <Accordion title="Signing in to the console">
+    A member signs in with email and password (POST /console/api/login).
+    api checks accounts in PostgreSQL, writes last_login_at and keeps the refresh token and the count of failed attempts in Redis (lockout after 5).
+    The access token is a JWT that is not stored on the server and is returned in a cookie.
+    web (Next.js) serves the pages; its server also reads system features and the profile from api.
+    Email-code sign-in and GitHub/Google OAuth are off by default.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Signing in to the Console">
+      ![Signing in to the Console](/images/self-host/docker-compose-sign-in.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `web` | web (Next.js, 3000) | 3000 |
+    | 2 | `web` → `api` | api (/console/api, from the server) | 5001 |
+    | 3 | `nginx` → `api` | api (/console/api/login) | 5001 |
+    | 4 | `api` → `db_postgres` | PostgreSQL (accounts) | 5432 |
+    | 5 | `api` → `redis` | Redis (refresh tokens) | 6379 |
+    | 6 | `nginx` → `api` | api (/console/api/version) | 5001 |
+    | 7 | `api` → Services run by Dify's developer (Marketplace and others) | updates.dify.ai (update check) | 443 |
+
+    - **T.** Browser to the console.
+    - **1.** nginx passes / and /explore to web (3000), which returns the pages.
+    - **2.** The web server reaches api through SERVER_CONSOLE_API_URL (http://api:5001), forwards the user's cookie and CSRF token and reads system features, the profile and workspaces.
+    - **3.** nginx passes /console/api/login to api (5001).
+    - **4.** Reads accounts and workspace membership and writes last_login_at and last_login_ip.
+    - **5.** Sets refresh_token:&lt;token&gt; and account_refresh_token:&lt;account_id&gt; with a TTL and counts failures (login_error_rate_limit).
+    - **6.** nginx passes /console/api/version to api (5001).
+    - **7.** When the console asks for a newer version, api calls CHECK_UPDATE_URL (https://updates.dify.ai) without a proxy.
+  </Accordion>
+  <Accordion title="Building and editing apps in Studio">
+    Members build apps in Studio (Chatbot, Text Generator, Chatflow, Workflow, Agent), configure them (editing the graph for Workflow and Chatflow) and publish them.
+    api writes apps, app_model_configs, workflows and sites.
+    api fetches the template list from tmpl.dify.ai and looks up the plugins a DSL import needs in the Marketplace.
+    Importing a DSL from a URL goes through ssrf_proxy.
+    Test runs while editing follow "Running workflows and chatflows from web apps".
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Building and Editing Apps in Studio">
+      ![Building and Editing Apps in Studio](/images/self-host/docker-compose-studio-build.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `api` | api (/console/api/apps) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (apps, workflows) | 5432 |
+    | 3 | `api` → `redis` | Redis (app_check_dependencies) | 6379 |
+    | 4 | `api` → Services run by Dify's developer (Marketplace and others) | tmpl.dify.ai, Marketplace | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy (DSL from URL) | 3128 |
+    | 6 | `ssrf_proxy` → External web and APIs called by workflows and agents | Web server hosting the DSL | 443 |
+
+    - **T.** Browser use of Studio.
+    - **1.** nginx passes /console/api/apps to api (5001).
+    - **2.** Reads and writes apps, app_model_configs and workflows; creating an app also adds sites and installed_apps.
+    - **3.** Stores the plugin dependencies of a DSL import that have not yet been checked under app_check_dependencies:.
+    - **4.** api reads the template list (HOSTED_FETCH_APP_TEMPLATES_MODE=remote) and resolves DSL plugin dependencies (marketplace.dify.ai/api/v1/plugins/batch) directly.
+    - **5.** A DSL import from a URL is fetched through ssrf_proxy.
+    - **6.** Forwards to public addresses only.
+  </Accordion>
+  <Accordion title="Co-editing workflows">
+    When several members open the same workflow or chatflow, the browser keeps a Socket.IO connection (/socket.io/) to api_websocket, which relays cursors, presence, graph changes (Loro CRDT updates) and comment updates and fans them out between processes over Redis.
+    It reads PostgreSQL only for access checks and to sign avatar URLs; drafts are saved through the regular HTTP API (api).
+    Enabled by the collaboration profile and ENABLE_COLLABORATION_MODE (default true).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Co-editing Workflows">
+      ![Co-editing Workflows](/images/self-host/docker-compose-collaboration.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Stream trigger | 80 |
+    | 1 | `nginx` → `api_websocket` | api_websocket (Socket.IO) | 5001 |
+    | 2 | `api_websocket` → `redis` | Redis (socketio, presence) | 6379 |
+    | 3 | `api_websocket` → `db_postgres` | PostgreSQL (access check, avatars) | 5432 |
+
+    - **T.** WebSocket held open by the editor.
+    - **1.** nginx passes /socket.io/ to api_websocket:5001 (NGINX_SOCKET_IO_UPSTREAM). It runs on gunicorn's GeventWebSocketWorker, with up to 1000 connections per process.
+    - **2.** Fans out events over the Redis channel socketio and reads and writes workflow_online_users:, workflow_leader:, ws_sid_map: and similar keys. Presence is kept in hashes and the leader in a key with a TTL (SET NX EX).
+    - **3.** Read only: checks the user and edit permission on connect and app access when joining a workflow room (user_connect), and looks up uploaded avatar files (upload_files) to sign their URLs when asked for the avatars (get_online_user_avatars). collaboration_event and graph_event are relayed without reading PostgreSQL.
+  </Accordion>
+  <Accordion title="Using Chatbot, Text Generator and legacy Agent web apps">
+    End users talk to a published web app of type Chatbot, Text Generator or legacy Agent, through /api/chat-messages and similar endpoints.
+    These three types run in a thread inside the api process: they search Weaviate when Knowledge is attached and call models and tools through plugin_daemon.
+    Custom tools, MCP tools and HTTP calls go through ssrf_proxy.
+    Conversations are stored in PostgreSQL and active-run marks in Redis (concurrency is unlimited by default).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Using Chatbot, Text Generator and Legacy Agent Web Apps">
+      ![Using Chatbot, Text Generator and Legacy Agent Web Apps](/images/self-host/docker-compose-web-app-chat.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Web app users → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `web` | web (web app pages) | 3000 |
+    | 2 | `nginx` → `api` | api (/api) | 5001 |
+    | 3 | `api` → `db_postgres` | PostgreSQL (conversations, messages) | 5432 |
+    | 4 | `api` → `redis` | Redis (active-run and stop marks) | 6379 |
+    | 5 | `api` → `weaviate` | Weaviate (knowledge retrieval) | 8080, 50051 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 7 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 8 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+    | 9 | `api` → `ssrf_proxy` | ssrf_proxy (custom and MCP tools) | 3128 |
+    | 10 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs | 443 |
+
+    - **T.** Browser to the web app (/chat/&lt;code&gt; and others); answers return as SSE. Members using the apps from the console's Web apps list follow the same path.
+    - **1.** nginx passes the web app pages to web (3000).
+    - **2.** nginx passes /api to api (5001).
+    - **3.** Reads and writes end_users, conversations, messages and message_agent_thoughts.
+    - **4.** Sets generate_task_belong with a 1800-second TTL; concurrent runs are counted under dify:rate_limit:\{app_id\}:* only when a per-app limit is set (by default the limit is 0, meaning unlimited, and nothing is written); generate_task_stopped is set for 600 seconds only when the user presses stop.
+    - **5.** When Knowledge is attached to the app, searches the dataset collections.
+    - **6.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **7.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **8.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+    - **9.** When the app has custom tools or MCP tools, api calls them through ssrf_proxy (3128).
+    - **10.** ssrf_proxy refuses private addresses and forwards to public ones.
+  </Accordion>
+  <Accordion title="Running workflows and chatflows from web apps">
+    End users run a workflow or chatflow web app.
+    By default (streaming), api queues the run on Celery and returns the worker's events from Redis as SSE; in blocking mode, the run happens inside the api process.
+    The worker runs the graph and, node by node, calls models (plugin_daemon), Knowledge (Weaviate), code (sandbox), HTTP requests (ssrf_proxy) and, for Agent (v2) nodes, agent_backend.
+    Notifications from Human Input nodes (email, chat apps) are not sent by default.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Running Workflows and Chatflows from Web Apps">
+      ![Running Workflows and Chatflows from Web Apps](/images/self-host/docker-compose-web-app-workflow.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Web app users → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `api` | api (/api/workflows/run, /api/chat-messages) | 5001 |
+    | 2 | `api` → `redis` | Redis (Celery queue, event subscription) | 6379 |
+    | 3 | `redis` → `worker` | worker (workflow_based_app_execution) | 6379 |
+    | 4 | `worker` → `db_postgres` | PostgreSQL (workflow_runs, messages) | 5432 |
+    | 5 | `worker` → `redis` | Redis (channel:\{mode\}:\{run_id\}) | 6379 |
+    | 6 | `worker` → `weaviate` | Weaviate (Knowledge Retrieval node) | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox (Code node) | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy (outbound from code) | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy (HTTP Request node) | 3128 |
+    | 10 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs | 443 |
+    | 11 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs (from code) | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend (Agent node) | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 14 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 15 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+
+    - **T.** Browser to the web app (/workflow/&lt;code&gt; for workflows, /chat/&lt;code&gt; for chatflows; /chatbot/&lt;code&gt; when embedded in a site).
+    - **1.** nginx passes /api/workflows/run and /api/chat-messages to api (5001).
+    - **2.** api subscribes to channel:\{app_mode\}:\{workflow_run_id\} and, once the first subscriber attaches, puts workflow_based_app_execution_task on the Celery broker (Redis db 1, queue workflow_based_app_execution). When a per-app concurrency limit is set (the app's max_active_requests or APP_MAX_ACTIVE_REQUESTS), runs are also counted under dify:rate_limit:\{app_id\}:* (the default is unlimited, so these keys are not written).
+    - **3.** The worker takes the Celery task and runs the workflow or chatflow graph.
+    - **4.** Writes workflow_runs, workflow_node_executions and workflow_app_logs, plus conversations and messages for chatflows (default WORKFLOW_NODE_EXECUTION_STORAGE=rdbms). Grows with the number of nodes.
+    - **5.** Publishes run events to the Redis channel channel:\{app_mode\}:\{workflow_run_id\} (pub/sub by default); api subscribes and returns them as SSE.
+    - **6.** When there is a Knowledge Retrieval node, searches the dataset collection Vector_index_&lt;id&gt;_Node by vector (near_vector), full text (bm25) or hybrid. HTTP on 8080, gRPC on 50051.
+    - **7.** Runs the Python or JavaScript of Code nodes by posting it to http://sandbox:8194/v1/sandbox/run (X-Api-Key CODE_EXECUTION_API_KEY). api and worker reach it directly over ssrf_proxy_network.
+    - **8.** sandbox has no direct internet route (ssrf_proxy_network is internal); outbound connections from code go through ssrf_proxy, which is set as HTTP_PROXY.
+    - **9.** HTTP Request nodes, custom tools and MCP tools go through ssrf_proxy (3128) set by SSRF_PROXY_HTTP(S)_URL.
+    - **10.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **11.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **12.** When there is an Agent (v2) node, the worker starts a run on agent_backend with POST /runs (AGENT_BACKEND_BASE_URL) and reads its events; from there the flow is the same as in "Running agents (Agent v2)".
+    - **13.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **14.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **15.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+  </Accordion>
+  <Accordion title="Running apps from the Backend Service API">
+    Users' own apps call /v1/chat-messages, /v1/completion-messages and /v1/workflows/run with an app API key (Bearer).
+    Keys live in api_tokens, are cached in Redis as api_token:&lt;scope&gt;:&lt;token&gt; and marked as used under api_token_active: (a scheduled job writes last_used_at).
+    Runs follow "Running workflows and chatflows from web apps": the worker runs streaming workflows and chatflows, while api runs Chatbot and Text Generator apps (the diagram shows the worker path).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Running Apps from the Backend Service API">
+      ![Running Apps from the Backend Service API](/images/self-host/docker-compose-service-api.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Apps calling the Backend Service API → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/v1) | 5001 |
+    | 2 | `api` → `redis` | Redis (API key cache) | 6379 |
+    | 3 | `api` → `redis` | Redis (Celery queue, event subscription) | 6379 |
+    | 4 | `redis` → `worker` | worker (workflow_based_app_execution) | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL (workflow_runs, messages) | 5432 |
+    | 6 | `worker` → `redis` | Redis (channel:\{mode\}:\{run_id\}) | 6379 |
+    | 7 | `worker` → `weaviate` | Weaviate (Knowledge Retrieval node) | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox (Code node) | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy (outbound from code) | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy (HTTP Request node) | 3128 |
+    | 11 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs | 443 |
+    | 12 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs (from code) | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend (Agent node) | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 15 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 16 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+
+    - **T.** One call per API request.
+    - **1.** nginx passes /v1 to api (5001).
+    - **2.** Reads the key from api_token:&lt;scope&gt;:&lt;token&gt; (falling back to PostgreSQL api_tokens on a cache miss) and sets api_token_active:&lt;scope&gt;:&lt;token&gt;.
+    - **3.** api subscribes to channel:\{app_mode\}:\{workflow_run_id\} and, once the first subscriber attaches, puts workflow_based_app_execution_task on the Celery broker (Redis db 1). When a per-app concurrency limit is set (the app's max_active_requests or APP_MAX_ACTIVE_REQUESTS), runs are also counted under dify:rate_limit:\{app_id\}:* (the default is unlimited, so these keys are not written).
+    - **4.** The worker takes the Celery task and runs the workflow or chatflow graph.
+    - **5.** Writes workflow_runs, workflow_node_executions and workflow_app_logs, plus conversations and messages for chatflows (default WORKFLOW_NODE_EXECUTION_STORAGE=rdbms). Grows with the number of nodes.
+    - **6.** Publishes run events to the Redis channel channel:\{app_mode\}:\{workflow_run_id\} (pub/sub by default); api subscribes and returns them as SSE.
+    - **7.** When there is a Knowledge Retrieval node, searches the dataset collection Vector_index_&lt;id&gt;_Node by vector (near_vector), full text (bm25) or hybrid. HTTP on 8080, gRPC on 50051.
+    - **8.** Runs the Python or JavaScript of Code nodes by posting it to http://sandbox:8194/v1/sandbox/run (X-Api-Key CODE_EXECUTION_API_KEY). api and worker reach it directly over ssrf_proxy_network.
+    - **9.** sandbox has no direct internet route (ssrf_proxy_network is internal); outbound connections from code go through ssrf_proxy, which is set as HTTP_PROXY.
+    - **10.** HTTP Request nodes, custom tools and MCP tools go through ssrf_proxy (3128) set by SSRF_PROXY_HTTP(S)_URL.
+    - **11.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **12.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **13.** When there is an Agent (v2) node, the worker starts a run on agent_backend with POST /runs (AGENT_BACKEND_BASE_URL) and reads its events; from there the flow is the same as in "Running agents (Agent v2)".
+    - **14.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **15.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **16.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+  </Accordion>
+  <Accordion title="Calling apps published as MCP servers">
+    An AI assistant calls an app published as an MCP server at /mcp/server/&lt;server_code&gt;/mcp (Streamable HTTP).
+    api looks up app_mcp_servers and runs the app (AppGenerateService).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Calling Apps Published as MCP Servers">
+      ![Calling Apps Published as MCP Servers](/images/self-host/docker-compose-mcp-server.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | MCP clients (AI assistants) → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/mcp) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (app_mcp_servers, run records) | 5432 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 4 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 5 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+
+    - **T.** One per MCP request.
+    - **1.** nginx passes /mcp to api (5001).
+    - **2.** Looks up the app in app_mcp_servers and writes run records.
+    - **3.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **4.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **5.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+  </Accordion>
+  <Accordion title="Uploading documents to Knowledge and indexing them">
+    A member uploads a file to Knowledge.
+    api stores the file under upload_files/&lt;tenant&gt;/ (OpenDAL local files on the volume ./volumes/app/storage by default; not drawn), writes upload_files and documents, and puts the indexing task on the Celery queue priority_dataset.
+    The worker extracts the text with Dify's extractors (ETL_TYPE=dify), splits it, embeds it through plugin_daemon and writes to Weaviate.
+    Unstructured extraction and summary indexes are off by default.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Uploading Documents to Knowledge and Indexing Them">
+      ![Uploading Documents to Knowledge and Indexing Them](/images/self-host/docker-compose-knowledge-upload.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/console/api/files/upload, /datasets) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (upload_files, documents) | 5432 |
+    | 3 | `api` → `redis` | Redis (priority_dataset) | 6379 |
+    | 4 | `redis` → `worker` | worker (priority_dataset) | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL (documents, document_segments) | 5432 |
+    | 6 | `worker` → `plugin_daemon` | plugin_daemon (embedding) | 5002 |
+    | 7 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Embedding model API | 443 |
+    | 8 | `worker` → `weaviate` | Weaviate (Vector_index_&lt;id&gt;_Node) | 8080, 50051 |
+    | 9 | `worker` → `redis` | Redis (indexing locks) | 6379 |
+
+    - **T.** One call per upload.
+    - **1.** nginx passes /console/api/files/upload and /datasets to api (5001).
+    - **2.** Adds upload_files and documents rows.
+    - **3.** Puts priority_document_indexing_task on the Celery broker (Redis db 1).
+    - **4.** The worker takes the task from the priority_dataset queue (the self-hosted default).
+    - **5.** Advances indexing_status in documents and writes document_segments (and child_chunks in Parent-child mode). Document embeddings are cached in the embeddings table (unique per model, provider and hash). Grows with the number of chunks.
+    - **6.** Sends batches of chunks to plugin/\{tenant\}/dispatch/text_embedding/invoke (High Quality index method only). The count depends on the number of chunks.
+    - **7.** The embedding plugin calls the provider.
+    - **8.** Writes vectors and text to the per-dataset collection Vector_index_&lt;dataset_id&gt;_Node (10 threads). Full-text search uses Weaviate BM25, so Knowledge indexed with High Quality builds no jieba keyword table; Knowledge indexed with Economical skips vectors and builds only the jieba keyword table (dataset_keyword_tables).
+    - **9.** Takes vector_indexing_lock_&lt;collection&gt; when creating a collection and keyword_indexing_lock_&lt;dataset_id&gt; for the keyword table.
+  </Accordion>
+  <Accordion title="Importing Knowledge from websites, Notion and Knowledge Pipeline">
+    A member builds Knowledge from a website crawl or Notion, or runs a Knowledge Pipeline.
+    api calls Firecrawl and WaterCrawl through ssrf_proxy, and calls Jina Reader and Notion directly.
+    For a Knowledge Pipeline run, api stores the inputs in storage and puts the run on the Celery queue priority_pipeline.
+    The worker imports the content through data source plugins (via plugin_daemon) and then writes to Weaviate as in "Uploading documents to Knowledge and indexing them".
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Importing Knowledge from Websites, Notion and Knowledge Pipeline">
+      ![Importing Knowledge from Websites, Notion and Knowledge Pipeline](/images/self-host/docker-compose-knowledge-sources.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `api` | api (/console/api/datasets, /rag/pipelines) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (datasets, documents, pipelines) | 5432 |
+    | 3 | `api` → `ssrf_proxy` | ssrf_proxy (Firecrawl, WaterCrawl) | 3128 |
+    | 4 | `ssrf_proxy` → Knowledge data sources (Notion, websites, etc.) | Firecrawl, WaterCrawl | 443 |
+    | 5 | `api` → Knowledge data sources (Notion, websites, etc.) | Jina Reader, Notion | 443 |
+    | 6 | `api` → `redis` | Redis (website_crawl_, priority_pipeline) | 6379 |
+    | 7 | `redis` → `worker` | worker (priority_pipeline, priority_dataset) | 6379 |
+    | 8 | `worker` → `plugin_daemon` | plugin_daemon (data sources) | 5002 |
+    | 9 | `plugin_daemon` → Knowledge data sources (Notion, websites, etc.) | Data sources (from plugins) | 443 |
+    | 10 | `worker` → `db_postgres` | PostgreSQL (documents, document_segments) | 5432 |
+    | 11 | `worker` → `plugin_daemon` | plugin_daemon (embedding) | 5002 |
+    | 12 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Embedding model API | 443 |
+    | 13 | `worker` → `weaviate` | Weaviate (Vector_index_&lt;id&gt;_Node) | 8080, 50051 |
+
+    - **T.** Browser use of the knowledge creation and pipeline pages.
+    - **1.** nginx passes /console/api/datasets and /rag/pipelines to api (5001).
+    - **2.** api reads and writes Knowledge, document and pipeline rows and data source credentials (datasource_providers, data_source_oauth_bindings).
+    - **3.** Crawl requests and result fetches to Firecrawl and WaterCrawl go through ssrf_proxy.
+    - **4.** Forwarded to public addresses.
+    - **5.** api calls https://r.jina.ai/ and https://api.notion.com/v1/ without a proxy.
+    - **6.** Keeps the crawl start time (website_crawl_&lt;job_id&gt;) and queues indexing (priority_dataset) or pipeline runs (priority_pipeline).
+    - **7.** The worker runs the pipeline or indexing.
+    - **8.** Calls data source plugins via dispatch/datasource/ (get_website_crawl, get_online_document_page_content, online_drive_download_file and others).
+    - **9.** The data source plugin reads the external store.
+    - **10.** Writes documents, chunks and pipeline run records.
+    - **11.** Embeds chunks with the embedding model.
+    - **12.** The embedding plugin calls the provider.
+    - **13.** Writes vectors and text to the dataset collection.
+  </Accordion>
+  <Accordion title="Searching Knowledge through the API">
+    A user's own app calls /v1/datasets/&lt;id&gt;/retrieve (hit-testing) with a knowledge API key (the console's Retrieval Testing uses the same code).
+    api embeds the query with the embedding model through plugin_daemon, searches Weaviate by vector, full text (BM25) or hybrid, and reorders with a rerank model when reranking is enabled (reranking_enable, default false).
+    For external knowledge, api calls the registered &lt;endpoint&gt;/retrieval through ssrf_proxy.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Searching Knowledge Through the API">
+      ![Searching Knowledge Through the API](/images/self-host/docker-compose-knowledge-retrieval.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Apps calling the Backend Service API → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/v1/datasets) | 5001 |
+    | 2 | `api` → `redis` | Redis (API key, query embedding) | 6379 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon (embedding, rerank) | 5002 |
+    | 4 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Embedding and rerank APIs | 443 |
+    | 5 | `api` → `weaviate` | Weaviate (near_vector, bm25) | 8080, 50051 |
+    | 6 | `api` → `db_postgres` | PostgreSQL (dataset_queries, document_segments) | 5432 |
+    | 7 | `api` → `ssrf_proxy` | ssrf_proxy (External Knowledge API) | 3128 |
+    | 8 | `ssrf_proxy` → External Knowledge APIs | External Knowledge API | 443 |
+
+    - **T.** One call per search.
+    - **1.** nginx passes /v1/datasets to api (5001).
+    - **2.** Reads the api_token: cache and keeps the query embedding under &lt;provider&gt;_&lt;model&gt;_&lt;hash&gt; for 600 seconds.
+    - **3.** Calls the embedding model (on a cache miss) and, when reranking is enabled, the rerank model.
+    - **4.** The plugin calls the provider.
+    - **5.** Searches the dataset collection; twice for hybrid search.
+    - **6.** Reads chunk text and logs the search in dataset_queries.
+    - **7.** For external knowledge only; the call goes through ssrf_proxy.
+    - **8.** POSTs to &lt;endpoint&gt;/retrieval.
+  </Accordion>
+  <Accordion title="Deleting Knowledge and documents">
+    A member deletes documents or Knowledge.
+    api removes the rows and puts clean-up tasks (clean_document_task for one document, batch_clean_document_task for several, clean_dataset_task for Knowledge) on the Celery queue dataset.
+    The worker removes the Weaviate vectors, the keyword table, the chunks and the stored files.
+    Document deletion continues even if Weaviate is down; Knowledge deletion stops the later steps and retries when index clean-up fails.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Deleting Knowledge and Documents">
+      ![Deleting Knowledge and Documents](/images/self-host/docker-compose-knowledge-delete.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/console/api/datasets) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (documents, datasets) | 5432 |
+    | 3 | `api` → `redis` | Redis (dataset) | 6379 |
+    | 4 | `redis` → `worker` | worker (dataset) | 6379 |
+    | 5 | `worker` → `weaviate` | Weaviate (vector deletion) | 8080, 50051 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL (document_segments, upload_files) | 5432 |
+
+    - **T.** One call per deletion.
+    - **1.** nginx passes /console/api/datasets to api (5001).
+    - **2.** api deletes the document or Knowledge rows.
+    - **3.** Puts the clean-up task on the dataset queue.
+    - **4.** The worker takes the clean-up task.
+    - **5.** Deletes the document's vectors; deleting Knowledge drops the collection.
+    - **6.** Deletes chunks, the keyword table and upload_files rows, and document rows when Knowledge is deleted (for a document deletion, api deletes the document row).
+  </Accordion>
+  <Accordion title="Installing plugins (Integrations)">
+    A member installs plugins (models, tools, agent strategies, data sources, triggers, extensions) under Integrations, from the Marketplace, GitHub or a local package.
+    The browser reads Marketplace listings directly from marketplace.dify.ai (not drawn).
+    api fetches the package, through ssrf_proxy for the Marketplace and GitHub, and has plugin_daemon install it.
+    Everything inside plugin_daemon is inferred from its settings, as its source is not in this repository.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Installing Plugins (Integrations)">
+      ![Installing Plugins (Integrations)](/images/self-host/docker-compose-plugin-install.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Dify workspace members → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `api` | api (/console/api/workspaces/current/plugin) | 5001 |
+    | 2 | `nginx` → `web` | web (Integrations and template pages) | 3000 |
+    | 3 | `web` → Services run by Dify's developer (Marketplace and others) | Marketplace (from the web server) | 443 |
+    | 4 | `api` → Services run by Dify's developer (Marketplace and others) | Marketplace (listing, checks) | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy (package download) | 3128 |
+    | 6 | `ssrf_proxy` → Services run by Dify's developer (Marketplace and others) | Marketplace (package) | 443 |
+    | 7 | `ssrf_proxy` → Package sources (GitHub, PyPI) | GitHub releases | 443 |
+    | 8 | `api` → `plugin_daemon` | plugin_daemon (install) | 5002 |
+    | 9 | `plugin_daemon` → `db_postgres` | PostgreSQL (dify_plugin) | 5432 |
+    | 10 | `plugin_daemon` → `redis` | Redis (plugin_daemon) | 6379 |
+    | 11 | `plugin_daemon` → Package sources (GitHub, PyPI) | PyPI (plugin dependencies) | 443 |
+
+    - **T.** Browser use of the Integrations pages.
+    - **1.** nginx passes /console/api/workspaces/current/plugin to api (5001).
+    - **2.** nginx passes the pages to web (3000).
+    - **3.** web's Next.js server reads marketplace.dify.ai (MARKETPLACE_API_URL) for template lists, creator pages and the /plugins redirect.
+    - **4.** api calls marketplace.dify.ai directly to list plugins and check identifiers (MARKETPLACE_ENABLED=true).
+    - **5.** Downloads from the Marketplace (/api/v1/plugins/download-url) and GitHub releases go through ssrf_proxy (50 MB limit). Packages plugin_daemon already has are not fetched.
+    - **6.** ssrf_proxy forwards to marketplace.dify.ai (allowed in the Squid config).
+    - **7.** For GitHub installs, fetches `https://github.com/{repo}/releases/download/`.
+    - **8.** Sends the package as multipart to plugin/\{tenant\}/management/install/upload/package, calls install/identifiers or install/upgrade and polls install/tasks. api reaches plugin_daemon without a proxy. plugin_daemon checks the signature (FORCE_VERIFYING_SIGNATURE=true) and keeps packages on the volume ./volumes/plugin_daemon (inferred from its settings).
+    - **9.** plugin_daemon writes installation records to the dify_plugin database (inferred from DB_DATABASE=dify_plugin).
+    - **10.** plugin_daemon reads REDIS_HOST=redis and related settings (api-worker.defaults, redis.env); what it uses Redis for cannot be determined, because its source is not in this repository.
+    - **11.** Fetches libraries when building the plugin's Python environment.
+  </Accordion>
+  <Accordion title="Calling plugin endpoints">
+    An external system calls a plugin endpoint (http://&lt;host&gt;/e/&lt;hook_id&gt;, ENDPOINT_URL_TEMPLATE).
+    nginx passes /e/ to plugin_daemon:5002 (adding the original URL as the Dify-Hook-Url header), and plugin_daemon runs the plugin's handler.
+    The plugin can call back into api's inner API (/inner/api/invoke/app, /invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) to run apps or models.
+    What happens inside plugin_daemon is inferred from how api calls it.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Calling Plugin Endpoints">
+      ![Calling Plugin Endpoints](/images/self-host/docker-compose-plugin-endpoint.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | External systems sending webhooks → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `plugin_daemon` | plugin_daemon (/e/&lt;hook_id&gt;) | 5002 |
+    | 2 | `plugin_daemon` → `db_postgres` | PostgreSQL (dify_plugin) | 5432 |
+    | 3 | `plugin_daemon` → `api` | api (/inner/api) | 5001 |
+    | 4 | `api` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+
+    - **T.** One call per endpoint request.
+    - **1.** nginx passes /e/ to plugin_daemon:5002.
+    - **2.** Looks up the endpoint and plugin bound to the hook.
+    - **3.** The plugin calls back to run apps or models. nginx has no /inner route, so this is reachable only between containers.
+    - **4.** When api uses a model while handling the callback, it calls plugin_daemon again.
+  </Accordion>
+  <Accordion title="Running workflows from triggers (webhook, plugin)">
+    An external system calls a workflow trigger.
+    For a webhook (/triggers/webhook/&lt;id&gt;), api writes workflow_trigger_logs, puts the run on the Celery queue workflow and returns the configured response without waiting for the run.
+    For a plugin trigger (/triggers/plugin/&lt;id&gt;), api has plugin_daemon parse the request and queues triggered_workflow_dispatcher, which then queues the run.
+    The nodes call the same services as in "Running workflows and chatflows from web apps".
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Running Workflows from Triggers (Webhook, Plugin)">
+      ![Running Workflows from Triggers (Webhook, Plugin)](/images/self-host/docker-compose-trigger-run.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | External systems sending webhooks → `nginx` | Message trigger | 80 |
+    | 1 | `nginx` → `api` | api (/triggers) | 5001 |
+    | 2 | `api` → `plugin_daemon` | plugin_daemon (dispatch_event) | 5002 |
+    | 3 | `api` → `db_postgres` | PostgreSQL (workflow_trigger_logs) | 5432 |
+    | 4 | `api` → `redis` | Redis (workflow, triggered_workflow_dispatcher) | 6379 |
+    | 5 | `redis` → `worker` | worker (workflow) | 6379 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL (workflow_runs, messages) | 5432 |
+    | 7 | `worker` → `weaviate` | Weaviate (Knowledge Retrieval node) | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox (Code node) | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy (outbound from code) | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy (HTTP Request node) | 3128 |
+    | 11 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs | 443 |
+    | 12 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs (from code) | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend (Agent node) | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 15 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 16 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+    | 17 | `worker` → `plugin_daemon` | plugin_daemon (invoke_event) | 5002 |
+
+    - **T.** One call per trigger request.
+    - **1.** nginx passes /triggers to api (5001).
+    - **2.** For plugin triggers, api stores the request and payload under triggers/ in storage and has the plugin parse the request through dispatch/trigger/dispatch_event.
+    - **3.** Looks up the trigger settings (trigger_subscriptions for plugin triggers) and writes workflow_trigger_logs.
+    - **4.** Puts the run task on the Celery broker.
+    - **5.** The worker takes the Celery task and runs the workflow graph in blocking mode (streaming=False); results are written to the run records, and no events are published to Redis.
+    - **6.** Writes workflow_runs, workflow_node_executions and workflow_app_logs, plus conversations and messages for chatflows (default WORKFLOW_NODE_EXECUTION_STORAGE=rdbms). Grows with the number of nodes.
+    - **7.** When there is a Knowledge Retrieval node, searches the dataset collection Vector_index_&lt;id&gt;_Node by vector (near_vector), full text (bm25) or hybrid. HTTP on 8080, gRPC on 50051.
+    - **8.** Runs the Python or JavaScript of Code nodes by posting it to http://sandbox:8194/v1/sandbox/run (X-Api-Key CODE_EXECUTION_API_KEY). api and worker reach it directly over ssrf_proxy_network.
+    - **9.** sandbox has no direct internet route (ssrf_proxy_network is internal); outbound connections from code go through ssrf_proxy, which is set as HTTP_PROXY.
+    - **10.** HTTP Request nodes, custom tools and MCP tools go through ssrf_proxy (3128) set by SSRF_PROXY_HTTP(S)_URL.
+    - **11.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **12.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **13.** When there is an Agent (v2) node, the worker starts a run on agent_backend with POST /runs (AGENT_BACKEND_BASE_URL) and reads its events; from there the flow is the same as in "Running agents (Agent v2)".
+    - **14.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **15.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **16.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+    - **17.** For plugin triggers, the worker calls dispatch/trigger/invoke_event in the triggered_workflow_dispatcher task to build the workflow inputs.
+  </Accordion>
+  <Accordion title="Running schedule triggers">
+    worker_beat (Celery beat) puts poll_workflow_schedules on the schedule_poller queue every minute (ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK, default true; WORKFLOW_SCHEDULE_POLLER_INTERVAL=1).
+    The worker finds due plans in workflow_schedule_plans and queues a workflow run for each on the workflow queue.
+    The nodes call the same services as in "Running workflows and chatflows from web apps".
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Running Schedule Triggers">
+      ![Running Schedule Triggers](/images/self-host/docker-compose-schedule-trigger.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | Scheduled trigger | 6379 |
+    | 1 | `redis` → `worker` | worker (schedule_poller) | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL (workflow_schedule_plans) | 5432 |
+    | 3 | `worker` → `redis` | Redis (schedule_executor, workflow) | 6379 |
+    | 4 | `redis` → `worker` | worker (workflow) | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL (workflow_runs, messages) | 5432 |
+    | 6 | `worker` → `weaviate` | Weaviate (Knowledge Retrieval node) | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox (Code node) | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy (outbound from code) | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy (HTTP Request node) | 3128 |
+    | 10 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs | 443 |
+    | 11 | `ssrf_proxy` → External web and APIs called by workflows and agents | External web and APIs (from code) | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend (Agent node) | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon (model invocation) | 5002 |
+    | 14 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 15 | `plugin_daemon` → `api` | api (/inner/api, callbacks from plugins) | 5001 |
+
+    - **T.** One task per minute on the Celery broker (Redis db 1): 43,200-44,640 a month.
+    - **1.** The worker takes the polling task.
+    - **2.** Finds due plans and writes the next run time.
+    - **3.** Queues a run task per due plan through run_schedule_trigger (schedule_executor).
+    - **4.** The worker takes the Celery task and runs the workflow graph in blocking mode (streaming=False); results are written to the run records, and no events are published to Redis.
+    - **5.** Writes workflow_runs, workflow_node_executions and workflow_app_logs, plus conversations and messages for chatflows (default WORKFLOW_NODE_EXECUTION_STORAGE=rdbms). Grows with the number of nodes.
+    - **6.** When there is a Knowledge Retrieval node, searches the dataset collection Vector_index_&lt;id&gt;_Node by vector (near_vector), full text (bm25) or hybrid. HTTP on 8080, gRPC on 50051.
+    - **7.** Runs the Python or JavaScript of Code nodes by posting it to http://sandbox:8194/v1/sandbox/run (X-Api-Key CODE_EXECUTION_API_KEY). api and worker reach it directly over ssrf_proxy_network.
+    - **8.** sandbox has no direct internet route (ssrf_proxy_network is internal); outbound connections from code go through ssrf_proxy, which is set as HTTP_PROXY.
+    - **9.** HTTP Request nodes, custom tools and MCP tools go through ssrf_proxy (3128) set by SSRF_PROXY_HTTP(S)_URL.
+    - **10.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **11.** ssrf_proxy refuses private addresses and forwards to public ones.
+    - **12.** When there is an Agent (v2) node, the worker starts a run on agent_backend with POST /runs (AGENT_BACKEND_BASE_URL) and reads its events; from there the flow is the same as in "Running agents (Agent v2)".
+    - **13.** Sends model, tool and agent strategy calls to plugin_daemon under plugin/\{tenant\}/dispatch/: llm/invoke for LLMs, text_embedding/invoke for embeddings, rerank/invoke for reranking, tool/invoke for tools and agent_strategy/invoke for agent strategies, with X-Api-Key PLUGIN_DAEMON_KEY. The count depends on the app.
+    - **14.** The plugin inside plugin_daemon calls the provider API. plugin_daemon's environment also includes SSRF_PROXY_HTTP(S)_URL; whether plugin_daemon uses it cannot be determined, because its source is not in this repository.
+    - **15.** Agent strategy and tool plugins call back into api's inner API (/inner/api/invoke/llm, /invoke/tool and others; key INNER_API_KEY_FOR_PLUGIN) for models and tools.
+  </Accordion>
+  <Accordion title="Checking for plugin auto-updates">
+    worker_beat puts check_upgradable_plugin_task on the plugin queue every 15 minutes (when MARKETPLACE_ENABLED=true).
+    The worker reads the Auto-update settings and, only when some are due, fetches the whole Marketplace manifest once, caches it in Redis and queues per-workspace tasks on the plugin queue.
+    Each per-workspace task reads the cache (asking the Marketplace only for missing plugins) and has plugin_daemon upgrade the plugin when a newer version exists.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Checking for Plugin Auto-updates">
+      ![Checking for Plugin Auto-updates](/images/self-host/docker-compose-plugin-upgrade-check.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | Scheduled trigger | 6379 |
+    | 1 | `redis` → `worker` | worker (plugin) | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL (Auto-update settings) | 5432 |
+    | 3 | `worker` → Services run by Dify's developer (Marketplace and others) | Marketplace (manifest) | 443 |
+    | 4 | `worker` → `redis` | Redis (manifest cache, per-workspace tasks) | 6379 |
+    | 5 | `worker` → `plugin_daemon` | plugin_daemon (upgrade) | 5002 |
+
+    - **T.** One task every 15 minutes: 2,880-2,976 a month.
+    - **1.** The worker takes the task.
+    - **2.** Reads the Auto-update strategies and times from PostgreSQL.
+    - **3.** When some settings are due, fetches the whole manifest (api/v1/dist/plugins/manifest.json) once.
+    - **4.** Records the schedule (every run) and, when some settings are due, stores the manifest under plugin_autoupgrade_check_task:cached_plugin_snapshot: and per-workspace reservations under plugin-autoupgrade:\{plugin-autoupgrade\}:, then queues the per-workspace tasks (process_tenant_plugin_autoupgrade_check_task) on the plugin queue; the per-workspace tasks read the cache and take an execution slot (at most 20) from here. This keeps a window from being dispatched twice.
+    - **5.** Has plugin_daemon upgrade the plugin when a newer version exists.
+  </Accordion>
+  <Accordion title="Sending community edition telemetry">
+    worker_beat queues community_telemetry_heartbeat every 30 minutes (and at startup).
+    The worker reads dify_setups in PostgreSQL and sends a heartbeat to https://otel.dify.ai/v1/events only on the first check after the UTC date changes, falling back to .cn on failure.
+    An install event is also sent the first time, and api sends one when the first admin account is created on /install.
+    It runs on the community edition when none of DISABLE_TELEMETRY, DO_NOT_TRACK or CI is set (the default).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Sending Community Edition Telemetry">
+      ![Sending Community Edition Telemetry](/images/self-host/docker-compose-telemetry.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | Scheduled trigger | 6379 |
+    | 1 | `redis` → `worker` | worker (schedule_executor) | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL (dify_setups) | 5432 |
+    | 3 | `worker` → Services run by Dify's developer (Marketplace and others) | otel.dify.ai | 443 |
+
+    - **T.** One task every 30 minutes: 1,440-1,488 a month. Only one task a day actually sends a heartbeat.
+    - **1.** The worker takes the task.
+    - **2.** Reads instance_id and last_heartbeat_at and writes last_heartbeat_at after a send (instance_id and install_reported_at the first time).
+    - **3.** Sends the heartbeat only on the first check after the UTC date changes (about 1 in 48 checks, 30-31 a month).
+  </Accordion>
+  <Accordion title="Scheduled jobs (trigger refresh, human input timeouts, API keys, etc.)">
+    worker_beat queues the jobs that are on by default.
+    Every minute: trigger subscription refresh, Human Input form timeouts and recovery of evaluation runs with expired heartbeats.
+    Every 5 minutes: clean-up of deleted conversations.
+    Every 30 minutes: API key last-used times copied from Redis to api_tokens.
+    Daily: clean-up of leftover trace payloads and of OAuth access tokens.
+    Jobs such as embedding cache and message clean-up are off by default.
+    Counts are computed from the schedules.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Scheduled Jobs (Trigger Refresh, Human Input Timeouts, API Keys, etc.)">
+      ![Scheduled Jobs (Trigger Refresh, Human Input Timeouts, API Keys, etc.)](/images/self-host/docker-compose-maintenance.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | Scheduled trigger | 6379 |
+    | 1 | `redis` → `worker` | worker (scheduled jobs) | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL (clean-up, timeouts) | 5432 |
+    | 3 | `worker` → `redis` | Redis (api_token_active:) | 6379 |
+    | 4 | `worker` → `plugin_daemon` | plugin_daemon (trigger/refresh) | 5002 |
+
+    - **T.** Three per minute, one per 5 minutes, one per 30 minutes and two a day: 139,740-144,398 a month. The daily jobs are sweep_trace_payloads (3:30; trace payloads that an interrupted delivery left in storage) and the OAuth access token clean-up (5:00); times follow LOG_TZ (default UTC).
+    - **1.** The worker takes the tasks.
+    - **2.** Reads and writes timed-out forms (human_input_form_timeout), deleted conversations, api_tokens and oauth_access_tokens, and reads evaluation_runs (evaluation-run-reconciler, on the evaluation queue; Evaluation is available only in the Cloud and Enterprise editions, so on this deployment it finds nothing).
+    - **3.** Scans and clears the API key usage marks (the 30-minute job).
+    - **4.** Every minute, trigger_provider_refresh refreshes trigger subscriptions nearing expiry by calling plugin_daemon trigger/refresh via trigger_refresh_executor.
+  </Accordion>
+  <Accordion title="Running agents (Agent v2)">
+    End users talk to an agent web app (the Agent app of 1.20.0).
+    api creates conversations and messages and has agent_backend run the agent; agent_backend calls the LLM through api and plugin tools on plugin_daemon, and runs shell commands on local_sandbox.
+    Agent (v2) nodes in workflows call agent_backend the same way from the worker; the classic Agent node calls an agent strategy on plugin_daemon instead.
+    E2B is off by default (DIFY_AGENT_RUNTIME_BACKEND=local).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Running Agents (Agent V2)">
+      ![Running Agents (Agent V2)](/images/self-host/docker-compose-agent-run.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Web app users → `nginx` | Session trigger | 80 |
+    | 1 | `nginx` → `api` | api (/api/chat-messages) | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL (conversations, messages) | 5432 |
+    | 3 | `api` → `agent_backend` | agent_backend (/runs) | 5050 |
+    | 4 | `agent_backend` → `redis` | Redis (db 2, run streams) | 6379 |
+    | 5 | `agent_backend` → `api` | api (/inner/api/agent) | 5001 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon (LLM) | 5002 |
+    | 7 | `plugin_daemon` → Model APIs (LLM, embedding, rerank) | Model API | 443 |
+    | 8 | `agent_backend` → `plugin_daemon` | plugin_daemon (tools) | 5002 |
+    | 9 | `agent_backend` → `local_sandbox` | local_sandbox (shellctl) | 5004 |
+    | 10 | `local_sandbox` → `agent_ssrf_proxy` | agent_ssrf_proxy (Squid) | 3128 |
+    | 11 | `agent_ssrf_proxy` → `agent_backend` | agent_backend (/agent-stub/) | 5050 |
+    | 12 | `agent_ssrf_proxy` → `api` | api (/files/) | 5001 |
+    | 13 | `agent_ssrf_proxy` → External web and APIs called by workflows and agents | Public internet | 443 |
+
+    - **T.** Browser to the agent web app.
+    - **1.** nginx passes /api/chat-messages to api (5001).
+    - **2.** Writes the conversation and messages.
+    - **3.** Starts the run on agent_backend (5050; a FastAPI server built on Pydantic AI) with POST /runs (202) and reads /runs/\{id\}/events/sse, authenticated with DIFY_AGENT_API_TOKEN.
+    - **4.** Keeps run records, event streams (expiring after 7,200 seconds), cancellation requests and idempotency claims for run requests in Redis Streams on db 2. agent_backend does not use PostgreSQL.
+    - **5.** Calls the LLM (/inner/api/agent/llm/invoke), Dify's built-in tools, Knowledge, files and agent config through api's inner API (key PLUGIN_DIFY_INNER_API_KEY).
+    - **6.** api calls the model through plugin_daemon.
+    - **7.** The model plugin calls the provider.
+    - **8.** Calls plugin tools directly at plugin/\{tenant\}/dispatch/tool/invoke.
+    - **9.** Over agent_sandbox_network, runs commands on local_sandbox (shellctl, 5004) with POST /v1/jobs/run, handles their logs, input, waiting and termination, and saves and restores the home directory (/v1/snapshot). local_sandbox can also reach agent_backend directly over this network (a comment in the compose file describes this as a known limitation).
+    - **10.** local_sandbox's outbound traffic goes through agent_ssrf_proxy, which is set as HTTP(S)_PROXY (local_sandbox_proxy_network is internal).
+    - **11.** The dify-agent CLI inside the sandbox sends config and file requests to /agent-stub/ (JWE token).
+    - **12.** Reads and writes files through signed /files/ URLs.
+    - **13.** All destinations except private addresses are allowed (http_access allow all).
+  </Accordion>
+  <Accordion title="Remote plugin debugging">
+    A developer gets a debugging key under Integrations (api calls plugin_daemon debugging/key and returns the host and port 5003), then keeps a TCP connection from the local plugin to plugin_daemon through host port 5003 (EXPOSE_PLUGIN_DEBUGGING_PORT).
+    The connected plugin becomes usable in the workspace, and plugin_daemon forwards invocations over this connection (inferred, because the plugin_daemon source is not in this repository).
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Remote Plugin Debugging">
+      ![Remote Plugin Debugging](/images/self-host/docker-compose-plugin-debug.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | Plugin developers → `plugin_daemon` | Stream trigger | 5003 |
+    | 1 | `plugin_daemon` → `db_postgres` | PostgreSQL (dify_plugin) | 5432 |
+
+    - **T.** TCP connections from plugins under development.
+    - **1.** Records the plugin being debugged.
+  </Accordion>
+  <Accordion title="Startup: database migration">
+    Containers from the dify-api image (api, api_websocket, worker, worker_beat) run flask upgrade-db from entrypoint.sh on every start (MIGRATION_ENABLED=true by default).
+    Only the container that takes the Redis lock db_upgrade_lock (60-second TTL, auto-renewed) migrates; the others keep starting without waiting.
+    The diagram shows this for api.
+    plugin_daemon's migration of its own database (dify_plugin) is not drawn, as its source is not in this repository.
+
+    **T** (Trigger) marks the call that starts this use case. The numbers 1, 2, … label the other calls; they are not necessarily the order in which the calls happen. The table below lists the same calls.
+
+    <Frame caption="Startup: Database Migration">
+      ![Startup: Database Migration](/images/self-host/docker-compose-startup-migrate.png)
+    </Frame>
+
+    | # | From → To | Call | Port |
+    |---|---|---|---|
+    | T | `api` → `db_postgres` | State change trigger | 5432 |
+
+    - **T.** Runs the migration once per start.
+  </Accordion>
+</AccordionGroup>
