@@ -1,6 +1,6 @@
 ---
 name: dify-docs-new-feature
-description: Additions to the dify-docs-write pipeline for documenting a feature that has not shipped yet, while its spec, design, and code still disagree. Adds source intake with a trust order, parallel research lanes with a reconcile report, sorting of open questions, information-architecture options, per-page translation, and re-verification on a test build. Triggers: "document this unreleased feature", "write docs for [feature]" when the feature is in no release.
+description: Additions to the dify-docs-write pipeline for documenting a feature that has not shipped yet, while its spec, design, and code still disagree. Adds source intake with a trust order, parallel research lanes reconciled into one set of findings, sorting of open questions, information-architecture options, per-page translation, and re-verification on a test build. Triggers: "document this unreleased feature", "write docs for [feature]" when the feature is in no release.
 ---
 
 # Documenting an Unreleased Feature
@@ -36,13 +36,13 @@ An unreleased feature is documented while its spec, design, and code disagree wi
     - a corrections list: where each older source is wrong
     - a surface-state table: spec, design, backend, and shipped UI side by side, each with its age
     - a gate ledger: for each surface that can ship, where its availability switch lives (a frontend gate or flag with its file path, a backend enum or route, a Helm or Compose value if any) and what "on" looks like, at the pinned ref. Gate state at drafting time is not an availability verdict, because development may simply be unfinished; the ledger exists so release time can assert it cheaply.
-11. Report to the owner and stop. This is an extra gate before the pipeline's S3: no task analysis, information architecture, or drafting until the corrections are reviewed.
+11. Pages describe the code at the pinned ref, so the four deliverables are working material for the session, not a document for the owner to review. Report from them only what changes what the feature is, such as a concept the spec promises that the code cut or renamed, and carry it into the pipeline's S4 report (in co-writing, into the briefing). The rest stays in the research record, and when the owner reads the page section by section, a correction that touches a section is shown beside it.
 
 ## S3 additions: sorting open questions
 
-12. Run the pipeline's task analysis at full depth as written, building the question list jointly with the owner: walk each journey asking "what does the user wonder at this moment?", merge in the owner's own questions, and answer at once whatever the evidence already answers.
+12. Run the pipeline's task analysis at full depth as written: walk each journey asking "what does the user wonder at this moment?", and answer at once whatever the evidence already answers. The owner's own questions join where the pipeline shows the analysis: the S4 report when the owner reviews only the finished page, beside each section when they read it section by section.
 13. Sort every open question into exactly one bucket:
-    - **ask the developers now**: draft the questions for the owner to send, and never contact anyone yourself
+    - **ask the developers now**: draft the questions for the owner to send, in plain language, each with what the page would say under each answer, and never contact anyone yourself
     - **verify on a test build**: write that checklist now, before the build exists
     - **docs commitment**: onto the fill-in list
 

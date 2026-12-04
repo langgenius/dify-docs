@@ -277,7 +277,7 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 **Adjustable parameter guidance.** When documenting parameters users can tune (thresholds, limits, intervals), describe the trade-off direction—not a recommended value. Tell users what happens when they go higher vs. lower so they can decide based on their own context. For example: "Higher thresholds return fewer, more relevant results; lower thresholds include broader matches."
 
-**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do.
+**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
 
 **Limits and quotas.** Match the claim to what the reader can change. A hardcoded product limit gets a plain number ("up to 50 MB") — on Cloud pages every limit reads this way, since readers there have no deployment configuration to change. On self-host pages, a deployment-configurable limit states the default and names the environment variable, linked to the environment variable reference ("up to 15 MB by default; adjust with `UPLOAD_FILE_SIZE_LIMIT`"); presenting a configurable default as a fixed rule breaks on any deployment that changed it.
 
@@ -306,6 +306,8 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 **Navigation hand-holding.** State where a surface lives once; don't re-explain routes to standard chrome (the avatar menu, **Settings**). Location-first instructions cover the step being performed, not repeated wayfinding.
 
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
+
+**Contrasts with pages the reader hasn't read.** A page for one surface among several, such as the setup page for one messaging platform, is read by someone who came for that surface and hasn't seen the others. A sentence that exists because a sibling page differs ("file fields work too", "no event subscription is needed") answers a question only someone holding the whole doc set would ask. Keep the fact only if this page's reader would ask for it on their own.
 
 **Information noise.** If content doesn't provide value beyond what the reader already knows or can see, it hinders rather than helps. Before including a detail, ask: does the reader need this to accomplish their goal? If it repeats the UI (see above) or restates what the previous sentence implied, cut it.
 
