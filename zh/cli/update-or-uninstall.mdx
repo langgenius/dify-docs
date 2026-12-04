@@ -1,7 +1,7 @@
 ---
 title: 更新或卸载 difyctl
 sidebarTitle: 更新或卸载
-description: Dify 服务器升级到新版本时更新 difyctl，或从机器上卸载 difyctl
+description: 把 difyctl 更新到较新的构建版本，或从机器上卸载 difyctl
 ---
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/cli/update-or-uninstall)。
@@ -12,13 +12,47 @@ description: Dify 服务器升级到新版本时更新 difyctl，或从机器上
   服务器从 1.17.x 或更早的版本升级到 1.18.0 或更高版本后，旧的构建版本就无法再与它配合使用。需要重做哪些步骤、哪些命令有变化，详见 [Dify 1.18.0 升级指南](/zh/cli/upgrade-across-1-18)。
 </Note>
 
-服务器每次升级到新的 Dify 版本，都要随之更新 `difyctl`：
+要把 `difyctl` 更新到最新版本，例如 [更新提示](#关闭更新提示) 告诉你有新版本发布时：
 
-1. 按对应的服务器版本重新运行 [安装命令](/zh/cli/get-started#安装)；如果之前设置过 `DIFYCTL_PREFIX`，也保持相同的值。新的构建版本会原地替换旧版本。
-2. 运行 `difyctl version`，确认构建版本与服务器版本一致。
-3. 如果有编码 Agent 在使用 `difyctl`，[重新安装](/zh/cli/get-started#配置编码-agent) difyctl Skill，否则 Agent 会继续按旧版本的说明操作。
+1. 安装最新的构建版本：
 
-`difyctl` 会自动获取服务器的新命令。如果 `difyctl help` 显示的仍是旧列表，运行 `difyctl refresh cache`。
+    ```bash
+    difyctl upgrade
+    ```
+
+    1.21.0 之前的构建版本没有 `upgrade`。这些版本需重新运行 [安装命令](/zh/cli/get-started#安装)；如果之前设置过 `DIFYCTL_PREFIX`，也保持相同的值。
+
+2. 如果有编码 Agent 在使用 `difyctl`，[重新安装](/zh/cli/get-started#配置编码-agent) difyctl Skill，否则 Agent 会继续按旧版本的说明操作。
+
+服务器升级到新的 Dify 版本时，无需更换构建版本：`difyctl` 会自动获取服务器的新命令。如果 `difyctl help` 显示的仍是旧列表，运行 `difyctl refresh cache`。
+
+### `upgrade` 的工作原理
+
+`upgrade` 从 [Dify 的 GitHub Releases](https://github.com/langgenius/dify/releases) 下载构建版本，从不连接你的 Dify 服务器，所以未登录时也能使用。要改从镜像下载，设置 [`DIFYCTL_RELEASE_BASE`](/zh/cli/reference/configuration#环境变量)。
+
+- **不指定版本**：安装最新 Dify 版本附带的构建版本，且只在它比你当前的构建版本新时才安装。
+- **指定版本**（例如 `difyctl upgrade 1.21.0`）：安装的正是该构建版本，无论它比你当前的构建版本新还是旧。升级后如需回退，传入结果中 `from` 字段的版本号。
+- **加上 `--dry-run`**：只显示将要安装的内容，不做任何改动。
+
+`upgrade` 会原地替换已安装的二进制文件。替换之前，它会用该版本发布的校验和核对下载的文件，并确认新的构建版本能正常启动。任一检查未通过，你的构建版本都保持原样。
+
+### 关闭更新提示
+
+如果较新的 Dify 版本已有对应的构建版本，`difyctl` 会在终端中、命令输出的末尾提示你：
+
+```text
+difyctl 1.22.0 is available (this is 1.21.0); run "difyctl upgrade"
+```
+
+它每天最多检查一次，且在后台进行，不会让任何命令等待。凡是 [错误以 JSON 输出](/zh/cli/reference/results-errors-and-exit-codes#输出去向) 的场合，它都不会显示，例如使用了 `--json`，或脚本把 stderr 重定向到文件时。
+
+要关闭它：
+
+```bash
+difyctl set config upgrade.notice false
+```
+
+如果只想在某个 Shell 或共享环境中关闭它，改为将 `DIFYCTL_NO_UPDATE_NOTIFIER` 设为任意值（如 `1`）。
 
 ## 卸载
 
@@ -65,3 +99,12 @@ description: Dify 服务器升级到新版本时更新 difyctl，或从机器上
     如果设置过 `DIFY_CONFIG_DIR`，改为删除它指向的目录。
 
 4. 如果为编码 Agent 安装过 difyctl Skill，从 [该 Agent 的 Skill 目录](/zh/cli/get-started#配置编码-agent) 中删除 `difyctl` 文件夹。
+
+## 故障排查
+
+| 错误信息 | 处理方法 |
+|:--|:--|
+| `cannot write to <folder>` 或 `cannot replace <path>` | 你没有 `difyctl` 安装目录的写入权限。用 `sudo` 运行升级，或将 `difyctl` [重新安装](/zh/cli/get-started#安装) 到你自己拥有的目录中。 |
+| `the latest Dify release has no difyctl build for this platform yet` | 稍后再试，或传入较早的版本号。 |
+| `no difyctl build is published for version <version>` | 对照 [Dify 的 GitHub Releases](https://github.com/langgenius/dify/releases) 核对版本号。 |
+| `the downloaded difyctl <version> does not match its sha256` 或 `did not start` | 没有做任何改动。重新运行升级。 |
