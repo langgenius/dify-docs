@@ -201,6 +201,8 @@ Dify Enterprise では、[…](https://enterprise-docs.dify.ai/ja/…)…でき�
 </Tip>
 ```
 
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: [Dify Cloud の料金](https://dify.ai/ja/pricing) を確認するか、Dify Enterprise については [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。 When the Sandbox plan includes the capability: [Dify Cloud で無料で試せます](https://cloud.dify.ai)。
+
 ## Translatable Elements
 
 These elements must be translated, not left in English:

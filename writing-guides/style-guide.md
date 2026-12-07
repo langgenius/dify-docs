@@ -194,7 +194,7 @@ For the mechanics of image syntax, alt text, captions, and storage, see the [For
 
 ## Paid Feature Callouts
 
-Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). The Enterprise `<Tip>` appears on self-host pages, and on Cloud pages where Dify Enterprise goes beyond what Cloud offers. A Cloud page can carry both: plan badges for what a plan gates, the Enterprise Tip for what only Enterprise adds.
+Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). On self-host pages, the Enterprise and Cloud Tip names Dify Enterprise, Dify Cloud, or both; on Cloud pages it names Enterprise, where Enterprise goes beyond what Cloud offers. A Cloud page can carry both: plan badges for what a plan gates, the Tip for what only Enterprise adds.
 
 ### Cloud pages: plan badges
 
@@ -235,11 +235,13 @@ Adding chunks is available on <Badge color="blue" size="sm">Professional</Badge>
 Unlimited log retention is available on <Badge color="blue">Professional</Badge> and <Badge color="blue">Team</Badge> for the duration of the active subscription. [Learn more](https://dify.ai/pricing).
 ```
 
-### Enterprise Tip
+### Enterprise and Cloud Tips
 
-Where a Community Edition or Cloud capability ends and Dify Enterprise extends it, add a `<Tip>` at that point. It names a different product, not the reader's own, so it is not an audience restatement. Do not add Enterprise mentions where the reader's edition isn't restricted, and no orphan headings for Enterprise-only features.
+Add a `<Tip>` where the reader would want to know that a product they aren't using does more: where a Community Edition or Cloud capability ends and Dify Enterprise extends it, or where the reader's task has a better way in Dify Enterprise or Dify Cloud. Weigh each case on its own. The Tip names a different product, not the reader's own, so it is not an audience restatement. Don't add one where the reader's own edition already does the job, and no orphan headings for features only another product has.
 
-The Tip gives the reader two ways on: the Enterprise docs page for the feature, for a reader who wants to see how it works first, and **Contact sales**, for one ready to talk. Put the Enterprise link on the words that name the capability, not in a sentence of its own. Link the Enterprise page in the page's language and without its version folder, as in `https://enterprise-docs.dify.ai/en/administer/sso/introduction`: the site redirects that address to the current version, so the link follows each Enterprise release. Link **Contact sales** to the sales form for the page's language, never to the pricing page or a webapp. Where the Enterprise docs have no page for the feature, the Tip carries the sales link only.
+Name only the products that ship the capability: Dify Enterprise, Dify Cloud, or both. Put the link on the words that name the capability, not in a sentence of its own, and point it to the Enterprise docs page for the capability, in the page's language and without its version folder, as in `https://enterprise-docs.dify.ai/en/administer/sso/introduction`: the site redirects that address to the current version, so the link follows each Enterprise release. Don't link a Cloud docs page from a self-host page, because navigation stays within the reader's product. Where the Enterprise docs have no page for the capability, leave the words unlinked.
+
+Close with a way on for each product the Tip names. For Dify Enterprise, **Contact sales**, linked to the sales form for the page's language, never to the pricing page or a webapp. For Dify Cloud, a free trial at `https://cloud.dify.ai` when the Sandbox plan includes the capability, or the pricing page when only paid plans do.
 
 On a Cloud page, add the Tip only where Enterprise does something no Cloud plan does, such as running an app in separate environments. Where a paid Cloud plan covers it, the plan badges are enough.
 
@@ -254,6 +256,12 @@ Outside these Tips, Enterprise appears in one place: its card in the home page's
 ```mdx
 <Tip>
   On Dify Enterprise, you can sign in with [OAuth or SAML single sign-on](https://enterprise-docs.dify.ai/en/administer/sso/introduction) instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+</Tip>
+```
+
+```mdx
+<Tip>
+  On Dify Cloud (Professional and Team plans) and Dify Enterprise, you can [publish a knowledge pipeline as a template](https://enterprise-docs.dify.ai/en/use/knowledge/knowledge-pipeline/publish-knowledge-pipeline) for others in your workspace to reuse. See [Dify Cloud pricing](https://dify.ai/pricing), or [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) about Dify Enterprise.
 </Tip>
 ```
 

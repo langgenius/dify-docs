@@ -155,6 +155,8 @@ The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Featur
 </Tip>
 ```
 
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: 可查看 [Dify Cloud 价格](https://dify.ai/zh/pricing)，或 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk) 了解 Dify Enterprise。 When the Sandbox plan includes the capability: 可 [在 Dify Cloud 上免费试用](https://cloud.dify.ai)。
+
 ## Translatable Elements
 
 These elements must be translated, not left in English:
