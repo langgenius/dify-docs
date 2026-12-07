@@ -42,6 +42,19 @@ CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 TAB_COMPONENT_RE = re.compile(r"""<(?:Tab|Accordion)\b[^>]*>""", re.IGNORECASE)
 ATTR_TITLE_RE = re.compile(r"""\btitle=["']([^"']+)["']""", re.IGNORECASE)
 ATTR_ID_RE = re.compile(r"""\bid=["']([\w-]+)["']""", re.IGNORECASE)
+# Images and videos are repo files (formatting guide § Storage), so an embed
+# from a URL fails the internal check. Code is exempt: a code block may show
+# Markdown image syntax as an example.
+MD_IMAGE_URL_RE = re.compile(r"!\[[^\]]*\]\(\s*<?(https?://[^)\s>]+)", re.IGNORECASE)
+MEDIA_SRC_URL_RE = re.compile(
+    r"""<(?:img|video|source)\b[^>]*?\bsrc\s*=\s*\{?\s*["'](https?://[^"']+)["']""", re.IGNORECASE
+)
+# img= (Mintlify <Card> and similar components) and poster= embed an image from any tag.
+IMAGE_PROP_URL_RE = re.compile(
+    r"""<[A-Za-z][\w.]*\b[^>]*?\b(?:img|poster)\s*=\s*\{?\s*["'](https?://[^"']+)["']""", re.IGNORECASE
+)
+FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+INLINE_CODE_RE = re.compile(r"(`+)[^\n]*?\1")
 
 # Per-file anchor cache: file path -> set of valid anchor slugs
 _anchor_cache: dict[Path, set[str]] = {}
@@ -280,6 +293,43 @@ def anchor_check_skipped(url: str, resolved: Path) -> bool:
     return False
 
 
+def blank_code(content: str) -> str:
+    """Blank out fenced and inline code, keeping line numbers.
+
+    A fence closes on a line holding only the same character, at least as
+    many times as it opened, so a ```` fence can show a ``` block inside it.
+    """
+    out: list[str] = []
+    fence = None
+    for line in content.split("\n"):
+        if fence is None:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                fence = m.group(1)
+                out.append("")
+            else:
+                out.append(INLINE_CODE_RE.sub("", line))
+            continue
+        close = line.strip()
+        if close and set(close) == {fence[0]} and len(close) >= len(fence):
+            fence = None
+        out.append("")
+    return "\n".join(out)
+
+
+def find_external_media(file_path: Path) -> list[tuple[int, str]]:
+    """Images and videos embedded from a URL, outside code. Returns [(line_num, url)]."""
+    try:
+        content = blank_code(file_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, OSError):
+        return []
+    found = []
+    for rx in (MD_IMAGE_URL_RE, MEDIA_SRC_URL_RE, IMAGE_PROP_URL_RE):
+        for m in rx.finditer(content):
+            found.append((content.count("\n", 0, m.start()) + 1, m.group(1)))
+    return sorted(found)
+
+
 def check_docs_json() -> list[tuple[str, str]]:
     """Check that docs.json entries point to real files."""
     issues = []
@@ -311,6 +361,18 @@ def check_docs_json() -> list[tuple[str, str]]:
                 sub_pages = item.get("pages", [])
                 check_pages(sub_pages, f"{context}{group_name} > ")
 
+    # favicon and logo take a path or a {light, dark} object; logo.href is a link.
+    site_assets = []
+    for name in ("favicon", "logo"):
+        value = data.get(name)
+        if isinstance(value, dict):
+            site_assets += [(f"{name}.{k}", v) for k, v in value.items() if k != "href"]
+        else:
+            site_assets.append((name, value))
+    for key, value in site_assets:
+        if isinstance(value, str) and value.startswith(("http://", "https://")):
+            issues.append(("docs.json", f"{key} is embedded from a URL; commit the file and use its repo path: {value}"))
+
     # Traverse the docs.json structure
     # Supports: navigation.languages[].versions[].dropdowns[].pages (Mintlify v2)
     # Also supports: tabs[].pages (legacy)
@@ -341,11 +403,14 @@ def check_internal_links():
     files = find_mdx_files()
     broken: list[tuple[str, int, str]] = []
     broken_anchors: list[tuple[str, int, str]] = []
+    external_media: list[tuple[str, int, str]] = []
     skipped_anchors = 0
     total = 0
     anchor_total = 0
 
     for f in files:
+        rel = str(f.relative_to(REPO_ROOT))
+        external_media.extend((rel, n, url) for n, url in find_external_media(f))
         links = extract_links(f)
         for line_num, text, url in links:
             cls = classify_link(url)
@@ -403,6 +468,7 @@ def check_internal_links():
     print(f"Anchors skipped (non-MDX targets): {skipped_anchors}")
     print(f"Broken links: {len(broken)}")
     print(f"Broken anchors: {len(broken_anchors)}")
+    print(f"Images and videos embedded from a URL: {len(external_media)}")
     print(f"docs.json issues: {len(docs_json_issues)}")
 
     if broken:
@@ -428,12 +494,24 @@ def check_internal_links():
             for line_num, url in by_file_a[file_path]:
                 print(f"    L{line_num}: {url}")
 
+    if external_media:
+        print(f"\n--- Images and Videos Embedded from a URL ---\n")
+        print("  Commit each file under images/ and reference its repo path (formatting guide § Storage).\n")
+        by_file_m: dict[str, list] = {}
+        for file_path, line_num, url in external_media:
+            by_file_m.setdefault(file_path, []).append((line_num, url))
+
+        for file_path in sorted(by_file_m):
+            print(f"  {file_path}:")
+            for line_num, url in by_file_m[file_path]:
+                print(f"    L{line_num}: {url}")
+
     if docs_json_issues:
         print(f"\n--- docs.json Issues ---\n")
         for source, issue in docs_json_issues:
             print(f"  {issue}")
 
-    return len(broken) + len(broken_anchors) + len(docs_json_issues)
+    return len(broken) + len(broken_anchors) + len(external_media) + len(docs_json_issues)
 
 
 # Hosts the external check never requests. Placeholders never resolve;
@@ -445,7 +523,6 @@ def check_internal_links():
 # every developer-console page (/app), so no status tells a working link
 # from a broken one there either; re-check those by hand too.
 SKIP_HOSTS = {
-    "assets-docs.dify.ai",   # CDN, blocks HEAD
     "volcengine.com",        # geo-restricted
     "twitter.com",
     "x.com",
@@ -625,7 +702,7 @@ def check_external_links(report_path: Path | None = None):
                 broken.append((url, detail, locs))
 
     print(f"\nBroken external links: {len(broken)}")
-    print(f"Skipped (CDN/403): {skipped}")
+    print(f"Skipped (skip list/403): {skipped}")
 
     if broken:
         print(f"\n--- Broken External Links ---\n")
