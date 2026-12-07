@@ -687,12 +687,37 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Multimodal | 多模态 | マルチモーダル | dataset.multimodal | REVIEW: Verify this is user-facing |
 | TOP K | Top K | トップ K | knowledge-space.settings.topKLabel | Agent knowledge base **Settings** > **Retrieval**; the general term is the Top K row |
 | Fast | 快速 | 高速 | knowledge-space.settings.retrievalMode.fast | Agent knowledge base retrieval depth option, in **Settings** > **Retrieval**, Retrieval Test, and quality evaluations |
+| Personal agents | 个人 Agent | 個人エージェント | knowledge-settings.settings.personalAgentLabel | Agent knowledge base **Settings**: the switch that lets MCP Connector connections read this knowledge base; saved with **Save changes** |
 | File security scan | 文件安全扫描 | ファイルセキュリティスキャン | file-scan.policy.title | Section of a knowledge base's settings; external knowledge bases don't have it |
 | Scanner | 扫描服务 | スキャナー | file-scan.policy.scanner | |
 | When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 | file-scan.policy.onUnavailable | |
 | When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） | file-scan.policy.onUnscannable | Also covers files the scanner doesn't support |
 | Block files | 拦截文件 | ファイルをブロック | file-scan.policy.block | |
 | Allow files | 放行文件 | ファイルを許可 | file-scan.policy.allow | |
+
+### Tidy
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Tidy | 内容体检 | コンテンツ診断 | knowledge-space.tidy.name | Agent knowledge base only: the sidebar item and its page, which finds duplicate, overlapping, and conflicting documents. Refer to the feature by this name |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする | knowledge-space.tidy.enabled | Switch on the Tidy page's settings card |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 | knowledge-space.tidy.conflicts | Switch on the settings card, and the title of the dialog that turns it on |
+| Copies & overlap | 重复与近似 | 重複・類似 | knowledge-space.tidy.overlapKind | Tab on the Tidy page for duplicate and overlapping documents |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 | knowledge-space.tidy.conflict | Tab on the Tidy page, and the label on a conflict card |
+| Use this statement | 采用这一篇的说法 | この記述を採用 | knowledge-space.tidy.adopt | Button under each side of a conflict; rewrites the other document's passage |
+| Dismissed | 已忽略 | 無視済み | knowledge-space.tidy.dismissed | Status filter option on the Tidy page |
+| Reviewed | 已确认 | 確認済み | knowledge-space.tidy.reviewed | Status filter option on the Tidy page |
+
+### MCP Connector
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Button on the agent knowledge base list and the panel it opens; untranslated in every UI language |
+| My connections | 我的连接 | 自分の接続 | knowledge-space.agents.connectionsTitle | Section of the MCP Connector panel listing the member's own connections |
+| Create personal token | 创建个人令牌 | 個人トークンを作成 | knowledge-space.agents.createToken | Button under **My connections**. The token works only with MCP Connector; it is not a personal access token |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス | knowledge-space.agents.workspaceTitle | Section of the MCP Connector panel that only the workspace Owner and Admins see |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 | knowledge-space.agents.allowAgents | Switch under **Workspace access** |
+| Member connections | 成员连接 | メンバーの接続 | knowledge-space.agents.membersConnections | List under **Workspace access** where the Owner and Admins can disconnect any member's connection |
 
 ### Chunking Mode Labels
 

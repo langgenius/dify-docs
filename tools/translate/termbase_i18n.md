@@ -673,12 +673,37 @@
 | Multimodal | 多模态 | マルチモーダル |
 | TOP K | Top K | トップ K |
 | Fast | 快速 | 高速 |
+| Personal agents | 个人 Agent | 個人エージェント |
 | File security scan | 文件安全扫描 | ファイルセキュリティスキャン |
 | Scanner | 扫描服务 | スキャナー |
 | When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 |
 | When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） |
 | Block files | 拦截文件 | ファイルをブロック |
 | Allow files | 放行文件 | ファイルを許可 |
+
+### Tidy
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Tidy | 内容体检 | コンテンツ診断 |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 |
+| Copies & overlap | 重复与近似 | 重複・類似 |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 |
+| Use this statement | 采用这一篇的说法 | この記述を採用 |
+| Dismissed | 已忽略 | 無視済み |
+| Reviewed | 已确认 | 確認済み |
+
+### MCP Connector
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| MCP Connector | MCP Connector | MCP Connector |
+| My connections | 我的连接 | 自分の接続 |
+| Create personal token | 创建个人令牌 | 個人トークンを作成 |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 |
+| Member connections | 成员连接 | メンバーの接続 |
 
 ### Chunking Mode Labels
 
