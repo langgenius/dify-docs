@@ -193,11 +193,11 @@ A plan-badge `<Tip>` on a Cloud page (`writing-guides/style-guide.md` § Paid Fe
 
 ## Enterprise Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/ja/`:
 
 ```mdx
 <Tip>
-Dify Enterprise では、…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
+Dify Enterprise では、[…](https://enterprise-docs.dify.ai/ja/…)…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
 </Tip>
 ```
 

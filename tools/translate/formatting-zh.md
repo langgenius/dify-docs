@@ -147,11 +147,11 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 ## Enterprise Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/zh/`:
 
 ```mdx
 <Tip>
-在 Dify Enterprise 中，你可以…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
+在 Dify Enterprise 中，你可以 [某项能力](https://enterprise-docs.dify.ai/zh/…)…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
 </Tip>
 ```
 
