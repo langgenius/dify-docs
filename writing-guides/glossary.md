@@ -700,6 +700,8 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Disable agent | 停用 Agent | エージェントを無効化 | agent-roster.external.disable | |
 | Delete agent | 删除 Agent | エージェントを削除 | agent-roster.external.delete | |
 | Edit connection | 编辑连接 | 接続を編集 | agent-roster.external.overview.editConnection | |
+| Connection verification | 连接验证 | 接続の検証 | agent-roster.external.overview.verification | Row in the Connection panel on Overview, showing when the connection was last verified |
+| Check for updates | 检查更新 | 更新を確認 | agent-roster.external.cardRefresh.action | Icon button at the end of the Connection verification row; the label shows as its tooltip. Re-reads the Agent Card |
 | Edit info | 编辑信息 | 情報を編集 | agent-roster.external.editInfo | Card menu in the External agents list. The Dify agent menu's `roster.editInfo` reads "Edit Info" |
 | Tracing | 追踪 | トレース | agent-roster.external.overview.tracing | Switch on Overview, and the steps section in test results and run details. ja differs from Tracing (追跡) and TRACING (実行追跡) |
 | The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 | agent-roster.external.overview.testRun.traceNotReturned | Shown under Tracing in a test result when the agent declares Traceability but sends no steps. A console message, quoted in zh and ja as here |

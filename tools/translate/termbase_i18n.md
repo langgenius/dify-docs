@@ -686,6 +686,8 @@
 | Disable agent | 停用 Agent | エージェントを無効化 |
 | Delete agent | 删除 Agent | エージェントを削除 |
 | Edit connection | 编辑连接 | 接続を編集 |
+| Connection verification | 连接验证 | 接続の検証 |
+| Check for updates | 检查更新 | 更新を確認 |
 | Edit info | 编辑信息 | 情報を編集 |
 | Tracing | 追踪 | トレース |
 | The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 |
