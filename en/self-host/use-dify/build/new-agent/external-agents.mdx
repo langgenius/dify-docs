@@ -11,7 +11,7 @@ Dify works with external agents over [A2A](https://a2a-protocol.org) (Agent2Agen
 The workspace Owner and Admins connect external agents and manage them under **External agents** on the **Agents** page. Editors can then test them and choose them in new Agent nodes.
 
 <Note>
-External agents are off by default. Enable them by setting:
+External agents are in beta and off by default. Enable them by setting:
 
 - `EXTERNAL_AGENTS_ENABLED` = `true`
 - `COMPOSE_PROFILES` = its current value plus `external-agents`, such as `weaviate,postgresql,collaboration,external-agents`
@@ -21,13 +21,13 @@ See [Environment Variables](/en/self-host/deploy/configuration/environments#exte
 
 ## Before You Connect {#before-you-connect}
 
-An external agent must meet [Dify's requirements](/en/self-host/use-dify/build/new-agent/prepare-external-agents). Share the link with whoever built the agent, and get these from them:
+An external agent must meet [Dify's requirements](/en/self-host/use-dify/build/new-agent/prepare-external-agents). Share the link with whoever maintains the agent, and get these from them:
 
 - The full URL of the agent's Agent Card, the JSON profile that tells Dify what the agent does and how to reach it.
 
 - A Bearer token, if the agent requires one. An agent that requires another kind of authentication can't connect.
 
-- Documentation of what the agent returns, linked from its Agent Card, so builders can set up the Agent node's outputs.
+- Documentation of what the agent returns, ideally linked from its Agent Card. You can connect without it, but builders need it to set up the Agent node's outputs.
 
 ## Connect an Agent {#connect}
 
@@ -37,11 +37,11 @@ An external agent must meet [Dify's requirements](/en/self-host/use-dify/build/n
 
 3. If the agent asks for a Bearer token, choose **Bearer token** under **Authentication** and paste the token.
 
-4. Click **Verify connection** to check the Agent Card. If verification fails, have whoever built the agent check it against [the requirements](/en/self-host/use-dify/build/new-agent/prepare-external-agents#requirements), then verify again.
+4. Click **Verify connection** to check the Agent Card. If verification fails, have whoever maintains the agent check it against [the requirements](/en/self-host/use-dify/build/new-agent/prepare-external-agents#requirements), then verify again.
+
+    If you entered a token and verification shows `Connection verified. Authentication was not exercised.`, Dify read the Agent Card but couldn't tell whether the token works. To find out, [test the agent](#test-it) with the kind of task your workflows will send.
 
 5. Once it passes, change the name, role, or description if you like, and click **Save**.
-
-    If you entered a token and verification shows **Connection verified. Authentication was not exercised.**, the token may still be wrong. To find out whether it works, [test the agent](#test-it) before you use it in a workflow.
 
 ## Test an Agent {#test-it}
 
@@ -52,37 +52,42 @@ A test waits up to 10 minutes. If the agent needs longer, try it in a workflow, 
 If the test fails:
 
 - **`The external task failed.`** or **`The external task rejected.`**: the agent itself ended the task. Look in the agent's logs, or in its [trace](#internal-tracing) if Tracing is on.
-- **`The external service rejected access.`**: the agent refused the token. An Owner or Admin can update it in **Edit connection**.
-- **`The external service request did not produce a complete verified response.`**, **`The external service rejected or failed the operation.`**, or **`External redirects are not followed.`**: Dify couldn't get a reply it can use. The agent may be down, too slow to answer, returning an error, or redirecting. Have whoever built the agent check it at the connected address.
-- **`The file output target cannot be uniquely mapped.`**: the agent returned files, and a test can only check a text answer. Try the agent in a workflow instead, with a file output to receive them.
-- **Any other reason**: the agent's Card or reply doesn't match what Dify expects. Share the message with whoever built the agent, along with [Prepare Your Agent for Dify](/en/self-host/use-dify/build/new-agent/prepare-external-agents#output).
+- **`The external service rejected access.`**: the token is missing, invalid, or not allowed to run the task. Get a working token from whoever maintains the agent, and have an Owner or Admin enter it in **Edit connection**.
+- **`The external service request did not produce a complete verified response.`**, **`The external service rejected or failed the operation.`**, or **`External redirects are not followed.`**: Dify couldn't get a reply it can use. The agent may be down, too slow to answer, returning an error, or redirecting. Have whoever maintains the agent check it at the connected address.
+- **Any other reason**: the agent's Card or reply doesn't match what Dify expects. Share the message with whoever maintains the agent, along with [Prepare Your Agent for Dify](/en/self-host/use-dify/build/new-agent/prepare-external-agents#output).
 
 ## See What an Agent Did {#internal-tracing}
 
-Once **Tracing** is on, you can see the steps an agent took on each call, such as the tools it called, in test results and on the Agent node in a workflow run's details.
+Once **Tracing** is on, you can see the steps an agent took on each call, such as the tools it called, in test results and on the Agent node in a workflow run's **TRACING** tab.
 
-Steps from calls in a published app are visible to anyone who can view the app's logs. Steps from tests, on the agent's overview page or in the app editor, are visible only to the person who ran them. If the steps may hold data that not everyone with access to those logs should see, leave Tracing off.
+If you test the agent, on its overview page or in the app editor, only you can see the steps from that test. Steps from calls in a published app are visible to anyone who can view the app's logs. If the steps may hold data that not everyone with access to those logs should see, leave Tracing off.
 
 1. On the agent's overview page, turn on **Tracing**.
 
-    If the switch stays unavailable to an Owner or Admin, the agent doesn't support the [Traceability](/en/self-host/use-dify/build/new-agent/prepare-external-agents#report-what-it-did) extension; ask whoever built it to add it.
+    If the switch stays unavailable to an Owner or Admin, the agent doesn't support the [Traceability](/en/self-host/use-dify/build/new-agent/prepare-external-agents#report-what-it-did) extension; ask whoever maintains it to add it.
 
-2. [Run a test](#test-it). The agent's steps should appear under **Tracing** in the test results.
+2. [Run a test](#test-it). In the test results, open the **Tracing** tab to see the agent's steps.
 
-    If the tab shows `The agent did not return a trace for this test.`, the agent declares the extension but sent no steps; ask whoever built it to check.
+    If the tab shows `The agent did not return a trace for this test.`, the agent declares the extension but sent no steps; ask whoever maintains it to check.
 
-## Update, Disable, or Delete an Agent {#update-disable-or-delete}
+## Update an Agent {#update}
 
-When the agent's address, token, or Agent Card changes, click **Edit connection** on its overview page and verify the connection again. Once you save, new calls to the agent use the new connection, including calls from workflow runs already in progress. Chatflow conversations already under way carry on, but the agent can no longer use what it kept from their earlier turns.
+When the agent's address or token changes, click **Edit connection** on its overview page, enter the new values, and verify the connection again.
 
-To change the name, role, or description shown for the agent, open its menu in the external agents list and choose **Edit info**.
+When only its Agent Card changes, such as when it adds skills, click the **Check for updates** icon next to **Connection verification** on the same page instead.
+
+Either way, once the change is saved, new calls to the agent use it, including calls from workflow runs already in progress. Chatflow conversations already under way carry on, but the agent can no longer use what it kept from their earlier turns.
+
+To change the name, role, or description shown for the agent, open its **⋯** menu in the external agents list and choose **Edit info**.
+
+## Disable or Delete an Agent {#disable-or-delete}
 
 If you might need an agent again, disable it instead of deleting it. Both are in **Manage agent** on its overview page:
 
-- **Disable agent** pauses the agent. Until you enable it again, runs fail at its nodes, published apps included, and workflows that use it can't be published. Tasks already sent keep running.
+- **Disable agent** pauses the agent. Until you enable it again, its nodes fail in published apps and in runs already under way. In the editor, workflows that use it can't be run or published. Tasks already sent can keep running.
 
     Once you enable it again, its nodes work as before, with no need to republish.
 
-- **Delete agent** removes the agent for good. In published apps its nodes fail until you choose another agent on them and publish again.
+- **Delete agent** removes the agent for good. In published apps its nodes fail until they're switched to another agent and the app is republished.
 
     When you choose one on any of these nodes, the other nodes in that workflow that used the deleted agent switch to it too, and keep their settings. To switch only that node, clear **Also connect other unconnected nodes**.

@@ -18,13 +18,15 @@ Dify 会在两个时机访问你的 Agent：
 
 - **连接时**，Dify 读取并检查它的 Agent Card。
 
+  只有所有者或管理员检查更新或编辑连接时，Dify 才会重新读取 Card，因此你的 Card 有变化时，要告知他们。
+
 - **每次测试或工作流调用它时**，Dify 发送任务并收取结果。
 
 <Frame>
   ![Dify 与外部 Agent 之间的请求](/images/use-dify/basic-app/external-agent-a2a-flow-zh.svg)
 </Frame>
 
-图中和下文要求里出现的 A2A 术语含义如下：
+本页中出现的 A2A 术语含义如下：
 
 | 术语 | 含义 |
 |:--|:--|
@@ -76,7 +78,7 @@ Dify 会在两个时机访问你的 Agent：
 
   如果 Agent 接收文件，也要在 `defaultInputModes` 中列出文件类型，具体见 [接收任务](#input)。
 
-- **在 30 秒内答复**，即返回带 JSON 正文（`application/a2a+json` 或 `application/json`）的 HTTP 2xx 响应。
+- **带 JSON 正文的 HTTP 2xx 响应**（`application/a2a+json` 或 `application/json`），须在 Dify 部署的 [答复时限](/zh/self-host/deploy/configuration/environments#网络与超时)（默认 30 秒）内返回。
 
     耗时更长的工作，应立即返回一个 Task。之后 Dify 会持续查询，直到工作完成，或达到设定的 [时限](/zh/self-host/use-dify/nodes/agent#external-time-limits)。
 
@@ -167,7 +169,7 @@ Accept-Encoding: identity
 
   - 节点位于迭代或循环中（对话的每一轮都不发送，取消并重试重新发送其任务时除外）
   - 构建者将节点切换到另一个 Agent 并重新发布后
-  - Agent 的地址、令牌或 Agent Card 发生变化，所有者或管理员保存连接后
+  - 连接或 Agent Card 发生变化，所有者或管理员在 Dify 中保存后
 
   预览和调试运行每一轮都从头开始，因此需发布 Chatflow 应用后再试。
 - **`messageId`** 每次调用都不同，Dify 也从不重发调用。只有一种情况会重复发送任务：Agent 节点设为 [取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 时，你的 Agent 确认已停止后，节点会把同一任务作为新调用再发一次。
@@ -191,7 +193,7 @@ Dify 不会指定使用哪个 skill，由你的 Agent 根据任务文本自行�
 
 ### 返回结果 {#output}
 
-答案能在 30 秒内就绪时，用 Message 答复；耗时更长时，用 Task 答复。一个最简的已完成 Task 如下：
+答案能在 [答复时限](/zh/self-host/deploy/configuration/environments#网络与超时) 内就绪时，用 Message 答复；耗时更长时，用 Task 答复。一个最简的已完成 Task 如下：
 
 ```json
 {
@@ -249,15 +251,15 @@ Dify 从已完成 Task 的产物或 Message 的 part 中读取结果，并按返
 
 ### 填充任务中指定的输出（可选） {#named-outputs}
 
-构建者可以直接在任务中声明输出，并告诉你的 Agent 在其中放什么。要支持这一点，让 Agent 在任务文本中找出输出标记，并为每个标记返回一个 JSON 键。
+构建者可以直接在任务中声明输出，并告诉你的 Agent 在其中放什么。如果构建者需要一些你的 Agent 不会主动返回的值，就应支持这一功能。
 
-每个标记都带有输出的名称，比如下面这个任务中的 `vendor_name`：
+声明的输出到达 Agent 时，会写成输出名称加上括号中的类型，比如下面这个任务：
 
 ```text wrap
-对比下面的供应商报价并推荐一家。把胜出供应商的名称放入 [§output:vendor_name:vendor_name§]。
+对比下面的供应商报价并推荐一家。把胜出供应商的名称放入 vendor_name (string)。
 ```
 
-要填充这个输出，Agent 应返回 `{"vendor_name": "Acme"}`。
+要填充某个输出，除了把答案放在 `text` 下，还要返回一个 JSON 键：键名取该输出的名称，值使用该输出的类型，例如 `{"text": "Acme 的报价最低。", "vendor_name": "Acme"}`。对于文件输出，比如 `reports (array[file])`，把文件放在同名的产物中返回。
 
 ### 告诉构建者 Agent 返回什么 {#tell-builders}
 
@@ -310,7 +312,7 @@ Agent 连接后，构建者可以在它的概览页看到它的 Card。上文的
 
 ### 流式更新（可选） {#streaming}
 
-Dify 只在你关闭流时或 30 秒后才读取流，因此在 Dify 中使用流式传输得不到任何好处。
+Dify 要等你关闭流或 [答复时限](/zh/self-host/deploy/configuration/environments#网络与超时) 耗尽才会读取流，因此在 Dify 中使用流式传输得不到任何好处。
 
 只有 Agent 的其他客户端需要时才开启。开启时，将 `capabilities.streaming` 设为 `true`。之后 Dify 会把任务发往 `message:stream`，并读取 `text/event-stream` 响应，每个 `data:` 事件包含一个 JSON 对象：
 

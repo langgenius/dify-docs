@@ -16,13 +16,15 @@ Dify reaches your agent at two moments:
 
 - **When it's connected**, Dify reads its Agent Card and checks it.
 
+  It reads the Card again only when an Owner or Admin checks for updates or edits the connection, so let them know when yours changes.
+
 - **Each time a test or a workflow calls it**, Dify sends a task and collects the result.
 
 <Frame>
   ![Requests Between Dify and an External Agent](/images/use-dify/basic-app/external-agent-a2a-flow.svg)
 </Frame>
 
-Here's what the A2A terms in the diagram and the requirements mean:
+Here's what the A2A terms on this page mean:
 
 | Term | What it is |
 |:--|:--|
@@ -74,7 +76,7 @@ For more details on the protocol, see the [A2A specification](https://a2a-protoc
 
   If the agent takes files, list their types in `defaultInputModes` too, as described in [Receive the Task](#input).
 
-- **An answer within 30 seconds**, as an HTTP 2xx response with a JSON body (`application/a2a+json` or `application/json`).
+- **An HTTP 2xx response with a JSON body** (`application/a2a+json` or `application/json`), within your Dify deployment's [reply time limit](/en/self-host/deploy/configuration/environments#network-and-timeouts), which defaults to 30 seconds.
 
     For longer work, return a Task right away. Dify then checks on it until the work finishes or a set [time limit](/en/self-host/use-dify/nodes/agent#external-time-limits) runs out.
 
@@ -165,7 +167,7 @@ Accept-Encoding: identity
 
   - on every turn at a node inside an Iteration or Loop, except when Cancel and retry resends its task
   - after the builder switches the node to another agent and republishes
-  - after an Owner or Admin saves the connection once the agent's address, token, or Agent Card has changed
+  - after an Owner or Admin saves a changed connection or Agent Card in Dify
 
   Preview and debug runs start fresh every turn, so publish the Chatflow to try it.
 - **`messageId`** is new on every call, and Dify never resends a call. The only repeat comes from an Agent node set to [Cancel and retry](/en/self-host/use-dify/nodes/agent#wait-limit), which sends the same task as a new call once your agent confirms it has stopped.
@@ -189,7 +191,7 @@ A Card that accepts `text/plain` also accepts TXT files, so be ready to receive 
 
 ### Return the Result {#output}
 
-Reply with a Message when the answer is ready within the 30 seconds, or with a Task when it takes longer. A minimal completed Task looks like this:
+Reply with a Message when the answer is ready within the [reply time limit](/en/self-host/deploy/configuration/environments#network-and-timeouts), or with a Task when it takes longer. A minimal completed Task looks like this:
 
 ```json
 {
@@ -247,15 +249,15 @@ So that the node can use the result:
 
 ### Fill Outputs Named in the Task (Optional) {#named-outputs}
 
-Builders can declare an output right in the task and tell your agent what to put in it. To support this, have your agent find the output markers in the task text and return a JSON key for each.
+Builders can declare an output right in the task and tell your agent what to put in it. Support this if builders will want values your agent doesn't return on its own.
 
-Each marker carries the output's name, such as `vendor_name` in this task:
+A declared output reaches your agent as its name with its type in parentheses, as in this task:
 
 ```text wrap
-Compare the vendor quotes below and recommend one. Put the winning vendor's name in [§output:vendor_name:vendor_name§].
+Compare the vendor quotes below and recommend one. Put the winning vendor's name in vendor_name (string).
 ```
 
-To fill this output, your agent should return `{"vendor_name": "Acme"}`.
+To fill an output, return a JSON key with its name and a value of its type, alongside your answer under `text`, such as `{"text": "Acme's quote is the lowest.", "vendor_name": "Acme"}`. For a file output, such as `reports (array[file])`, return the files in an artifact with that name.
 
 ### Tell Builders What It Returns {#tell-builders}
 
@@ -308,7 +310,7 @@ Dify sends `POST tasks/{id}:cancel` with the body `{}` when a node's wait limit 
 
 ### Stream Updates (Optional) {#streaming}
 
-Dify reads a stream only when you close it or after 30 seconds, so streaming gains nothing in Dify.
+Dify reads a stream only when you close it or when the [reply time limit](/en/self-host/deploy/configuration/environments#network-and-timeouts) runs out, so streaming gains nothing in Dify.
 
 Turn it on only if other clients of your agent need it. If you do, set `capabilities.streaming` to `true`. Dify then sends tasks to `message:stream` and reads a `text/event-stream` response, one JSON object per `data:` event:
 
