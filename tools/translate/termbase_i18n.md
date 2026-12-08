@@ -44,7 +44,7 @@
 | moderation model | 内容审核模型 | モデレーションモデル |
 | TTS model | 文字转语音模型 | TTSモデル |
 | Speech2Text model | 语音转文字模型 | 音声認識モデル |
-| token | token | token |
+| token | token | トークン |
 | API token | API 令牌 | APIトークン |
 | access token | 访问令牌 | アクセストークン |
 | personal access token | 个人访问令牌 | 個人アクセストークン |
