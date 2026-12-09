@@ -1,0 +1,146 @@
+---
+title: Connect Your Coding Agent over MCP
+sidebarTitle: Connect over MCP
+tag: 1.21.0
+description: Let your coding agent run, build, and change your Dify apps over MCP
+---
+
+Your coding agent can work with your Dify apps over the Model Context Protocol (MCP). You add your Dify server to the agent once with a [personal access token](/en/cli/personal-access-tokens), and install nothing on your machine.
+
+<Info>
+  Over MCP, your agent runs only Workflow and Chatflow apps. For other app types, or for scripts and CI jobs, use [the CLI](/en/cli/overview#choose-how-to-connect) instead.
+</Info>
+
+## Connect Your Coding Agent
+
+<Steps>
+  <Step title="Create a Personal Access Token">
+    On your [account page](/en/self-host/use-dify/workspace/personal-account-management#personal-access-tokens), create a token with the scopes for what you'll ask your agent to do:
+
+    - Only run and test apps: set **Resources** to those apps, and **Manage workspaces** to **None**.
+    - Also build and change apps: set **Resources** to **All**, and **Manage workspaces** to the workspaces it works in. 
+    
+        <Note>
+        **Manage workspaces** lets it change every app in those workspaces, whatever **Resources** selects.
+        </Note>
+
+    For everything each scope allows, see [Choose the Scopes](/en/cli/personal-access-tokens#choose-the-scopes).
+  </Step>
+  <Step title="Add Dify to Your Agent">
+    In your agent's MCP settings, add a server with:
+
+    - **URL**: the address you open Dify at, followed by `/openapi/v1/mcp`, such as `https://dify.example.com/openapi/v1/mcp`.
+    - **Transport**: HTTP, which some agents call Streamable HTTP.
+    - **Header**: `Authorization`, set to `Bearer` followed by your token.
+
+    For example, in Claude Code, with the token in the `DIFY_TOKEN` environment variable:
+
+    ```bash
+    claude mcp add --transport http dify https://dify.example.com/openapi/v1/mcp \
+      --header "Authorization: Bearer $DIFY_TOKEN"
+    ```
+
+    Keep the token out of the chat itself, where [anything you type passes through your agent's model](/en/cli/get-started#keep-control-of-commands-and-keys).
+  </Step>
+  <Step title="Check the Connection">
+    Ask your agent to list your Dify apps. A list, even an empty one, means you're connected. If apps you expect are missing, check that the token's **Resources** include them and that their Service API access is turned on.
+
+    If the agent can't reach Dify at all, see [Troubleshooting](#troubleshooting).
+  </Step>
+</Steps>
+
+## What Your Agent Can Do
+
+Ask in plain words. Your agent finds the Dify operations it needs on its own.
+
+### Run Apps
+
+<Info>
+The app must be published, with its Service API access turned on. 
+</Info>
+
+Ask your agent to run a Workflow or Chatflow app with the inputs you give it. For example:
+
+```text wrap
+Run the Daily Report workflow with the topic "Q4 sales" and show me the summary.
+```
+
+To use a file from your computer as an input, your agent must be able to run commands on your computer. Or you can give it a link to the file online.
+
+### Build and Change Apps
+
+<Info>
+Building and changing apps requires the Editor role or above.
+</Info>
+
+Before you ask, set up the API key for the app's model in Dify. To change an existing app, also turn on its Service API access.
+
+Then describe a new app, or name one you already have and say what to change. Your agent works out with you what the app should do and how to test it, then builds and tests it, and publishes it only when you say yes. For example:
+
+```text wrap
+Build a Workflow that reads a support ticket, sorts it by urgency, and drafts a reply.
+```
+
+You can also ask it to:
+
+- **Check that it works**: test a single node or the whole draft, or look into a failed run to see which node broke and why.
+- **Publish or roll back**: see what's changed since the last published version and publish it, or restore an earlier version and publish that again.
+- **Set up what the app needs**: install integrations from the Marketplace, when your workspace allows it, and set the app's environment variables.
+- **Manage the app**: export its DSL, turn its web app on or off, and change its name, icon, or description. With an Admin or Owner role, it can also turn the app's Service API access on or off.
+
+## What Your Agent Can't Do
+
+Your agent builds, changes, and runs only Workflow and Chatflow apps. 
+
+<Info>
+It can build and test a workflow that starts with a trigger, but can't run it once it's published.
+</Info>
+
+Over MCP, a result longer than 40,000 characters is cut short. Your agent can't read a larger app's DSL whole, so it can't change that app safely. Change such an app [with the CLI](/en/cli/build-apps), or on a self-hosted server raise the limit with `OPENAPI_MCP_RESULT_MAX_CHARS`.
+
+If the app needs any of these, do them yourself in Dify:
+
+- Set up the credentials of tools the app uses, such as an API key.
+- Authorize a tool that signs in with OAuth.
+- Install an integration from GitHub or a package file.
+- Upload files to a knowledge base.
+
+## While Your Agent Works
+
+Until your agent is done, don't edit the app in Studio, and keep teammates out of it too. A change saved there stops the agent's next update.
+
+For each app, your agent keeps its notes and the app's DSL in a folder under `difyctl/`, inside the folder you start it from. Keep that folder, and start the agent from the same place next time. From there, it can pick up an unfinished build, or build on its earlier work when you ask for a change.
+
+## Choose What Your Agent Runs Without Asking
+
+Your agent reaches Dify through five tools, sorted by what a call can change. In your agent's settings, you can let some of them run without asking you each time:
+
+| Tool | What a call does | Run without asking? |
+|:--|:--|:--|
+| `dify_find` | Finds operations and shows how to call one | Yes |
+| `dify_skill` | Returns Dify's instructions for coding agents | Yes |
+| `dify_read` | Reads data, such as apps, runs, and settings | Your call |
+| `dify_write` | Creates or updates data, runs apps, and publishes them | No |
+| `dify_destructive` | Deletes or overwrites data, or stops a run, and can't be undone | No |
+
+Your agent calls `dify_read` constantly, so letting it run saves you many approvals. But it also reads secrets: each app's API keys in full, and the values of secret environment variables in an exported DSL. Once it runs without asking, your agent can pass them to its model without you seeing it happen.
+
+The server tells your agent to check with you before each `dify_destructive` call, but whether it does depends on the agent. While building an app, your agent imports it in several steps, and each import is a `dify_destructive` call, so with approval on you'll confirm each one.
+
+## Troubleshooting
+
+| Message | What to do |
+|:--|:--|
+| `invalid bearer`, or your agent reports Dify as unauthorized | Check that the `Authorization` header holds `Bearer` and the whole token. If it does, the token may have expired or been deleted. [Create a new one](/en/self-host/use-dify/workspace/personal-account-management#personal-access-tokens) and put it in your agent's settings. |
+| `404 Not Found` when your agent connects | Check that the address ends in `/openapi/v1/mcp` and that the server runs Dify 1.21.0 or later. On a self-hosted server, also make sure `OPENAPI_ENABLED` and `OPENAPI_MCP_ENABLED` are set to `true`. |
+| `bearer_auth_disabled` | On a self-hosted server, make sure `ENABLE_OAUTH_BEARER` is set to `true`. |
+| `App is outside the PAT scope.` | Add the app to the token's **Resources**, or set **Resources** to **All**. |
+| `Workspace is outside the PAT scope.` | Add the app's workspace to the token's **Manage workspaces**. |
+| `insufficient workspace role` | Your role in the app's workspace doesn't allow this. Building and changing apps takes the Editor role or above, and turning Service API access on or off takes Admin or Owner. |
+| `This app's Service API is turned off.` | Turn on the app's Service API access. With an Admin or Owner role, your agent can turn it on for you. |
+| `invalid run input` | Check that the app is published. Your agent can test an unpublished app's draft, but can't run it. If it is published, check the inputs your agent sent. |
+| `Plugin install is limited to admins in this workspace.` | Ask an Owner or Admin of the workspace to install the integration. |
+| `Plugin install is turned off in this workspace.` | No one can install integrations in this workspace, until an Owner or Admin changes who can install integrations. |
+| `Nothing ran: the input is not usable (…: may not contain '/', '?' or '#')` | Your agent tried to work with a model provider, a tool provider, or another integration in a way it can't over MCP, such as setting up credentials or removing an integration. Do it yourself in Dify. |
+| `The result was cut at 40,000 of … characters` | The app is too large for your agent to read over MCP. Change it [with the CLI](/en/cli/build-apps), or on a self-hosted server raise `OPENAPI_MCP_RESULT_MAX_CHARS`. |
+| `too_many_requests`, or `Retry after … seconds.` | Your agent is calling Dify more often than the server allows: by default 500 times a minute per token on a self-hosted server, and 60 on Dify Cloud. The server tells your agent how long to wait before trying again.<br/><br/>On a self-hosted server, you can raise the limit with `OPENAPI_RATE_LIMIT_PER_TOKEN`. |
