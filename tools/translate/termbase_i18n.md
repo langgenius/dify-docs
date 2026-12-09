@@ -301,6 +301,7 @@
 |:--------|:--------|:---------|
 | Documents | 文档 | ドキュメント |
 | API Access | 访问 API | API アクセス |
+| MCP Connector | MCP Connector | MCP Connector |
 | API Access | API 访问 | API アクセス |
 | API access | API 访问 | API アクセス |
 | Retrieval Testing | 召回测试 | 検索テスト |
@@ -320,6 +321,11 @@
 | Never | 永不 | 無期限 |
 | Resources | 资源 | リソース |
 | Manage workspaces | 管理工作空间 | ワークスペースの管理 |
+| All | 全部 | すべて |
+| Selected | 指定项 | 選択した項目 |
+| None | 无 | なし |
+| Authorize difyctl | 授权 difyctl | difyctl を認証 |
+| Authorize | 授权 | 認証する |
 | Members | 成员 | メンバー |
 | Invited | 已邀请 | 招待済み |
 | Resend invitation | 重新发送邀请 | 招待を再送信 |
