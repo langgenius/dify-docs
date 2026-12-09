@@ -565,7 +565,7 @@ Controls cross-domain access policies for the frontend.
 
 ### Dify CLI and Programmatic API
 
-The [Dify CLI](/en/cli/get-started) (`difyctl`) and [personal access tokens](/en/cli/personal-access-tokens) are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`.
+The [Dify CLI](/en/cli/get-started) (`difyctl`), [personal access tokens](/en/cli/personal-access-tokens), and the [MCP endpoint](/en/cli/connect-over-mcp) that coding agents connect to are on by default. To turn them all off, set `OPENAPI_ENABLED` to `false`.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -574,8 +574,22 @@ The [Dify CLI](/en/cli/get-started) (`difyctl`) and [personal access tokens](/en
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | Comma-separated OAuth client IDs allowed to start a device-flow login.<br/>Add IDs to admit other clients without code changes; removing `difyctl` breaks CLI login with `unsupported_client`. |
 | `OAUTH_TTL_DAYS` | `14` | How many days a `difyctl login` stays valid, counted from the login. Accepts 1–365; values outside that range are clamped to the nearest end.<br/>Changes apply only to new logins. |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | (empty) | Browser origins allowed to call `/openapi/v1/*` cross-origin, comma-separated.<br/>Empty allows none, which is fine for the standard deployment and irrelevant to non-browser clients like the CLI. |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `60` | Requests per minute for each `difyctl` sign-in or personal access token across `/openapi/v1/*`, shared across API replicas via Redis.<br/>Exceeding it returns 429 with a `Retry-After` header. `0` disables the limit. |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | Requests per minute for each `difyctl` sign-in or personal access token across `/openapi/v1/*`, shared across API replicas via Redis. MCP tool calls that run an operation count too.<br/><br/>Exceeding it returns 429 with a `Retry-After` header. If agents or scripts get 429 in normal use, raise it. `0` disables the limit. |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | Device-flow login approvals or denials one browser session can perform per hour.<br/>Beyond that, approvals return 429 until the window passes. Cannot be `0`. |
+| `OPENAPI_MCP_ENABLED` | `true` | Turns on the MCP endpoint, `/openapi/v1/mcp`, along with [file transfers](#file-transfers). Works only while `OPENAPI_ENABLED` is `true`.<br/><br/>Set to `false` to turn off the MCP endpoint and keep the rest of `/openapi/v1/*`. The endpoint then returns 404. File transfers, and operations that ask for a file result as a transfer, return 503 `file_transfers_disabled`. `difyctl` doesn't use file transfers, so it keeps working. |
+| `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | Longest result, in characters, that one MCP tool call returns to a coding agent. A longer result is cut at this limit, with a note telling the agent to narrow its request. Results of the `dify_skill` tool are never cut.<br/><br/>The whole result counts toward the limit, so an app's DSL can be cut even when it's somewhat shorter than the limit. An agent can't safely change an app whose DSL it can't read whole. Raise the limit if agents can't change your larger apps. |
+| `RUN_JOB_TTL_SECONDS` | `86400` | How long, in seconds, Redis keeps a run job's state after its last change (24 hours by default). A run job is an app run started in the background, which the caller later waits on or stops.<br/><br/>The MCP endpoint starts every Workflow and Chatflow run this way, and other `/openapi/v1/*` callers can choose to.<br/><br/>Once the state expires, waiting on or stopping the job returns 404 `job_not_found`. Lower it to free Redis memory sooner, at the cost of a shorter window for the caller to collect a result. |
+
+#### File Transfers
+
+Coding agents and other `/openapi/v1/*` callers use file transfers to upload a file once and pass its ID to an operation, or to receive a file result as a download link. Transfers work only while `OPENAPI_MCP_ENABLED` is `true`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `FILE_TRANSFER_TTL_SECONDS` | `1800` | How long, in seconds, a transfer ID stays valid (30 minutes by default). Expired transfers are deleted along with their files.<br/><br/>A higher value gives agents longer between uploading a file and using it, and keeps files stored longer. |
+| `FILE_TRANSFER_MAX_BYTES` | `33554432` | Largest file, in bytes, that one transfer can hold (32 MiB by default). It also caps the total size of the transfers one request uses.<br/><br/>Raise it if agents need to pass larger files. |
+| `FILE_TRANSFER_MAX_PER_OWNER` | `20` | Most live transfers one account or one token can hold at once. At the limit, a new transfer makes room by deleting expired transfers first, then the oldest live ones.<br/><br/>Raise it if agents that work with many files lose transfers they uploaded earlier. |
+| `FILE_TRANSFER_MAX_ACTIVE` | `2` | How many requests in one API process can work with transfer data at once. Each of the `SERVER_WORKER_AMOUNT` processes applies the limit on its own. A request past the limit gets 429 `transfers_busy`.<br/><br/>Raise it if agents often get `transfers_busy` under load. Every admitted request keeps its file in memory and takes one of the process's `SERVER_WORKER_CONNECTIONS`, so a higher limit uses more of both. |
 
 ### File Storage Configuration
 

@@ -567,7 +567,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 
 ### Dify CLI 与编程 API
 
-[Dify CLI](/zh/cli/get-started)（`difyctl`）和 [个人访问令牌](/zh/cli/personal-access-tokens) 默认开启。如需同时关闭两者，将 `OPENAPI_ENABLED` 设为 `false`。
+[Dify CLI](/zh/cli/get-started)（`difyctl`）、[个人访问令牌](/zh/cli/personal-access-tokens)，以及供编码 Agent 连接的 [MCP 端点](/zh/cli/connect-over-mcp) 默认开启。如需全部关闭，将 `OPENAPI_ENABLED` 设为 `false`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
@@ -576,8 +576,22 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | 允许发起设备流登录的 OAuth 客户端 ID，逗号分隔。<br/>新增 ID 即可接入其他客户端，无需改代码；移除 `difyctl` 会让 CLI 登录报 `unsupported_client`。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` 登录的有效天数，从登录时起算。可设为 1～365，超出范围时自动取最接近的边界值。<br/>修改后仅对新登录生效。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | 允许跨域调用 `/openapi/v1/*` 的浏览器来源，逗号分隔。<br/>为空表示全部拒绝：标准部署下没有影响，CLI 等非浏览器客户端也不受 CORS 限制。 |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `60` | 每个 `difyctl` 登录或个人访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多副本间共享。<br/>超限返回 429 并附 `Retry-After` 头。设为 `0` 可关闭限流。 |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录或个人访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 单个浏览器会话每小时可批准或拒绝的设备流登录次数。<br/>超出后批准请求返回 429，需等待窗口重置。不能设为 `0`。 |
+| `OPENAPI_MCP_ENABLED` | `true` | 开启 MCP 端点 `/openapi/v1/mcp`，同时开启 [文件传输](#文件传输)。仅在 `OPENAPI_ENABLED` 为 `true` 时生效。<br/><br/>设为 `false` 可关闭 MCP 端点，同时保留 `/openapi/v1/*` 的其余部分。此时该端点返回 404。文件传输请求，以及要求以传输方式返回文件结果的操作，都会返回 503 `file_transfers_disabled`。`difyctl` 不使用文件传输，因此仍可正常使用。 |
+| `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 单次 MCP 工具调用返回给编码 Agent 的结果长度上限，单位为字符。超出部分会被截掉，并附上一条提示，让 Agent 缩小请求范围。`dify_skill` 工具的结果从不截断。<br/><br/>整个结果都计入此上限，因此即使应用的 DSL 比上限略短，也可能被截断。Agent 读不全应用的 DSL，就无法安全地修改该应用。如果 Agent 改不了较大的应用，可调高此上限。 |
+| `RUN_JOB_TTL_SECONDS` | `86400` | 运行作业状态在 Redis 中的保留时长，单位为秒，从最后一次变更算起（默认 24 小时）。运行作业是在后台启动的应用运行，调用方之后可等待其完成，或将其停止。<br/><br/>MCP 端点以这种方式启动所有 Workflow 和 Chatflow 应用的运行，其他 `/openapi/v1/*` 调用方也可选择这种方式。<br/><br/>状态过期后，等待或停止该作业都会返回 404 `job_not_found`。调低可更早释放 Redis 内存，但调用方取回结果的时间窗口也会缩短。 |
+
+#### 文件传输
+
+编码 Agent 和其他 `/openapi/v1/*` 调用方借助文件传输，可以只上传一次文件，再把文件 ID 传给操作；也可以通过下载链接接收文件结果。文件传输仅在 `OPENAPI_MCP_ENABLED` 为 `true` 时可用。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `FILE_TRANSFER_TTL_SECONDS` | `1800` | 传输 ID 保持有效的秒数（默认 30 分钟）。过期的传输会连同其文件一并删除。<br/><br/>调高此值，Agent 从上传文件到使用文件之间的时间更宽裕，文件的保存时间也会更长。 |
+| `FILE_TRANSFER_MAX_BYTES` | `33554432` | 单次传输可容纳的最大文件大小，单位为字节（默认 32 MiB）。单个请求所用传输的总大小也受此限制。<br/><br/>如果 Agent 需要传递更大的文件，可调高此值。 |
+| `FILE_TRANSFER_MAX_PER_OWNER` | `20` | 单个账户或单个令牌同时可持有的未过期传输数上限。达到上限时，新建传输会先删除已过期的传输来腾出空间，仍不够时再删除最早的未过期传输。<br/><br/>如果处理大量文件的 Agent 丢失了之前上传的传输，可调高此值。 |
+| `FILE_TRANSFER_MAX_ACTIVE` | `2` | 单个 API 进程中可同时处理传输数据的请求数。`SERVER_WORKER_AMOUNT` 设定的每个进程分别计算此限制。超出限制的请求会收到 429 `transfers_busy`。<br/><br/>如果 Agent 在高负载下经常收到 `transfers_busy`，可调高此值。每个获准处理的请求都会把文件放在内存里，并占用所在进程 `SERVER_WORKER_CONNECTIONS` 中的一个连接，所以上限越高，内存和连接占用越多。 |
 
 ### 文件存储配置
 
