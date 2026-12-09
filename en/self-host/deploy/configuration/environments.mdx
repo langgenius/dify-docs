@@ -1627,9 +1627,9 @@ The feature is enabled by default, and most of its settings derive from your exi
 
 Default: (development key in the bundled defaults; must be replaced for production)
 
-Root secret the agent backend uses to derive the keys for its internal tokens, including the bearer tokens that authenticate the sandboxed agent's calls back into the backend. 
+Replace the bundled default before production use. It's a publicly known development key, so anyone can forge the agent's callback tokens.
 
-The bundled default is a publicly known development key. Anyone who knows it can forge those tokens, so replace it before production use.
+The sandboxed agent presents these tokens when it calls the agent backend directly, which it does in `direct` [channel mode](#dify_agent_stub_channel_mode) and whenever `auto` falls back from the tunnel. With `tunnel` mode, the key isn't needed.
 
 The value must be unpadded base64url text that decodes to exactly 32 bytes; the agent backend refuses to start on a malformed value.
 
@@ -1745,7 +1745,7 @@ The remaining variables configure the bundled services or derive from your exist
 | `DIFY_AGENT_INNER_API_KEY` | (empty; derives from `PLUGIN_DIFY_INNER_API_KEY`) | Credential for the Dify API's plugin callbacks. Must match the API service's `INNER_API_KEY_FOR_PLUGIN`, not `INNER_API_KEY`.<br/><br/>With Docker Compose, set `PLUGIN_DIFY_INNER_API_KEY` in `docker/.env` instead. |
 | `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` | `http://local_sandbox:5004` | Address of the bundled sandbox service. Replaces the former `DIFY_AGENT_SHELLCTL_ENTRYPOINT`, which Compose still reads when this variable is unset or empty. |
 | `EXPOSE_LOCAL_SANDBOX_PORT` | `5004` | Host port at which the middleware stack for [source-code deployments](/en/self-host/deploy/advanced-deployments/local-source-code) publishes the agent sandbox, so an agent backend run from source reaches it at `http://localhost:5004`. Set it in that stack's `middleware.env`; if you change it, point `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` in the agent backend's `.env` at the new port.<br/><br/>Middleware stack only: the full Compose stack keeps the sandbox on an internal network. |
-| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | Callback address the sandboxed agent uses to reach the agent backend. Keep the default with the bundled `local` sandbox.<br/><br/>On the `openshell` backend, sandboxes can't resolve Compose service names. Set this to an address they can reach that routes to the agent backend's `/agent-stub` path.<br/><br/>Expose only that path, for example through a reverse proxy: port 5050 also serves the API that starts agent runs. |
+| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | Callback address the sandboxed agent uses to reach the agent backend in `direct` [channel mode](#dify_agent_stub_channel_mode), and under `auto` when the sandbox can't open a tunnel. `tunnel` mode doesn't call it. Keep the default with the bundled `local` sandbox.<br/><br/>Sandboxes on the `e2b` and `openshell` backends can't resolve Compose service names. For `direct` mode or the `auto` fallback, set this to an address they can reach that routes to the agent backend's `/agent-stub` path. Expose only that path, for example through a reverse proxy: port 5050 also serves the API that starts agent runs.<br/><br/>In every mode, keep the path at `/agent-stub` or leave it empty, which counts as `/agent-stub`. Any other path stops the agent backend from starting. |
 | `DIFY_AGENT_SANDBOX_FILES_BASE_URL` | `http://api:5001` | Dify API address the sandboxed agent uses for file transfers. Keep the default on Docker Compose. A remote sandbox backend needs your publicly reachable Dify address here. |
 | `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` | `240` | How long the API waits when fetching a file from an agent's sandbox before failing the transfer. Keep it above the agent-side `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS`. |
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | How long the API waits on agent backend calls that transfer a home snapshot: capturing or deleting one, and starting a run that restores one.<br/><br/>If applying a build or starting runs fails for agents with large home environments, increase this. |
@@ -1765,7 +1765,9 @@ Selects where agent sandboxes run:
 - `e2b`: an [E2B](https://e2b.dev) cloud VM for each agent's sandbox, for stronger isolation than the bundled container provides.
 - `openshell`: an NVIDIA OpenShell gateway you operate, so sandboxes run on your own infrastructure. Agents don't keep files or installed tools across conversations. **Apply** in a build chat still saves the agent's configuration, including files added in the configuration panel.
 
-Set this and the two callback addresses, `DIFY_AGENT_STUB_API_BASE_URL` and `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, in `envs/core-services/dify-agent.env`.
+Set this in `envs/core-services/dify-agent.env`, along with the two addresses remote sandboxes call back to.
+
+Remote sandboxes always need a route to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`. They need one to `DIFY_AGENT_STUB_API_BASE_URL` only when they call back directly: in `direct` mode, or as the `auto` fallback of [`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode).
 
 Each remote backend reads its own group of variables:
 
@@ -1796,9 +1798,9 @@ Before switching to `openshell`, have these in place:
   The container must reach these addresses directly: the agent backend ignores `HTTP_PROXY` and `HTTPS_PROXY` for this traffic.
 - Gateway credentials: a bearer token, an mTLS client certificate pair, or both. Compose ships no certificate mount, so mount the files into `agent_backend` yourself, read-only and readable by UID 1001.
 - A runtime image that the gateway can start sandboxes from.
-- A network path from the sandboxes back to Dify:
-  - Callback addresses the sandboxes can reach.
-  - A route to the agent backend's `/agent-stub` path, kept at that path: if `DIFY_AGENT_STUB_API_BASE_URL` has any other path, the agent backend won't start. The base Compose file doesn't publish the agent backend's port 5050, and that port also serves the API that starts agent runs, so expose only `/agent-stub`, for example through a reverse proxy.
+- A network path from the sandboxes back to Dify. With a runtime image from 1.21.0 or later, set [`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) to `tunnel`, and sandboxes need only a route to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`.
+
+  In `direct` or `auto` mode, sandboxes also need a route to the agent backend's `/agent-stub` path, which `auto` uses whenever a tunnel can't open. The base Compose file doesn't publish that path. Expose only `/agent-stub`, for example through a reverse proxy, because port 5050 also serves the API that starts agent runs.
 
 To switch to OpenShell:
 
@@ -1823,13 +1825,29 @@ The bundled sandbox's egress proxy doesn't cover OpenShell sandboxes. To restric
 | `DIFY_AGENT_OPENSHELL_SANDBOX_IMAGE` | `docker.io/library/dify-agent-runtime:latest` | Container image the gateway starts for each sandbox. The default is the tag that the build command in the OpenShell setup guide produces.<br/><br/>The image must be available to the gateway's compute driver, not only to the Docker daemon running Dify: load it into the gateway's Docker daemon, or push it to a registry the gateway pulls from and use that reference.<br/><br/>Set it explicitly. If no env file sets it, the agent backend falls back to `langgenius/dify-agent-local-sandbox:latest`, which may be an older image that can't start under OpenShell. |
 | `DIFY_AGENT_OPENSHELL_DRIVER_CONFIG` | (empty) | JSON object of driver-specific options, such as extra mounts, that the gateway's compute driver applies to every sandbox. Its shape depends on the driver.<br/><br/>Invalid JSON, or JSON that isn't an object, stops the agent backend from starting. |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_AUTH_TOKEN` | (empty) | Required for the `openshell` backend; the agent backend won't start without it. A secret the agent backend uses to secure its connection to each sandbox.<br/><br/>Set a long random value, the same on every `agent_backend` replica. After you change it, sandboxes that are already running reject commands until you stop and start them.<br/><br/>Separate from `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`, which secures the bundled sandbox. |
-| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | (empty) | Comma-separated `host:port` endpoints that sandboxes may connect to, with no scheme or path. Empty sends no network policy, so egress follows the gateway's default.<br/><br/>When set, sandboxes reach only the listed endpoints, so package installs and web access stop working unless their hosts are listed. Include the hosts of `DIFY_AGENT_STUB_API_BASE_URL` and `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, or agent runs can't call back into Dify.<br/><br/>A malformed entry stops the agent backend from starting.<br/><br/>Example: `agent.example.com:443,dify.example.com:443` |
+| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | (empty) | Comma-separated `host:port` endpoints that sandboxes may connect to, with no scheme or path. Empty sends no network policy, so egress follows the gateway's default.<br/><br/>When set, sandboxes reach only the listed endpoints, so package installs and web access stop working unless their hosts are listed.<br/><br/>Always list the host of `DIFY_AGENT_SANDBOX_FILES_BASE_URL`. List the host of `DIFY_AGENT_STUB_API_BASE_URL` too, unless `DIFY_AGENT_STUB_CHANNEL_MODE` is `tunnel`. Under `auto`, sandboxes call that address whenever a tunnel can't open, even with a runtime image from 1.21.0 or later. Without the hosts they need, sandboxes can't call back into Dify to upload files, fetch their configuration, or look up knowledge bases.<br/><br/>A malformed entry stops the agent backend from starting.<br/><br/>Example: `agent.example.com:443,dify.example.com:443` |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_PORT` | `5004` | Loopback port the command service listens on inside each sandbox. The agent backend reaches it through the gateway, so no port needs opening. Change it only if your runtime image already uses 5004. |
 | `DIFY_AGENT_OPENSHELL_READY_TIMEOUT_SECONDS` | `300` | How long in seconds to wait for a new or restarted sandbox to become ready. If agent runs fail while sandboxes are still starting on a busy gateway, raise it. |
 | `DIFY_AGENT_OPENSHELL_EXEC_TIMEOUT_SECONDS` | `120` | Time limit in seconds for each setup command the agent backend runs in a sandbox through the gateway, such as starting the command service. Doesn't limit the commands the agent itself runs.<br/><br/>If runs or **Apply** fail while sandboxes are being set up on a slow gateway, raise it. |
 
 </Accordion>
 </AccordionGroup>
+
+### DIFY_AGENT_STUB_CHANNEL_MODE
+
+Default: `auto`
+
+How the sandboxed agent calls back into the agent backend. For remote sandboxes (E2B or OpenShell) on images from 1.21.0 or later, choose `tunnel`: the agent backend then stops serving `/agent-stub` to the network, so you don't need to expose that path. Otherwise, keep `auto`.
+
+- `auto`: through a tunnel, or directly at `DIFY_AGENT_STUB_API_BASE_URL` whenever a tunnel can't open, such as on a sandbox that doesn't support one.
+- `tunnel`: through the tunnel only. If no tunnel can open, agent runs fail instead of falling back.
+- `direct`: directly at `DIFY_AGENT_STUB_API_BASE_URL` only, as agents did before 1.21.0. Sandboxes must be able to reach that address.
+
+The tunnel is a separate connection to the same address the agent backend already uses to send the sandbox its commands. With `tunnel`, a remote sandbox on E2B or OpenShell needs no route back to the agent backend, only to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, which file transfers use in every mode.
+
+The tunnel needs a sandbox image from 1.21.0 or later on every backend: the bundled sandbox image, the E2B template, or the OpenShell runtime image. Under `auto`, a sandbox on an older image keeps calling back directly.
+
+Set it in `envs/core-services/dify-agent.env`.
 
 ### Agent Trajectory Export
 

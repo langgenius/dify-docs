@@ -1629,9 +1629,9 @@ Go to Anything コマンドパレットの `/create` と `/refine` コマンド�
 
 デフォルト値：（同梱のデフォルト設定に開発用キーあり。本番環境では必ず置き換えてください）
 
-Agent バックエンドが内部トークンの鍵を導出するためのルートシークレットです。サンドボックス内の Agent からバックエンドへの呼び出しを認証する Bearer トークンの鍵も、このシークレットから導出します。
+本番環境で使用する前に、同梱のデフォルト値を置き換えてください。デフォルト値は公開された開発用キーのため、誰でも Agent のコールバックトークンを偽造できます。
 
-同梱のデフォルト値は、公開された開発用キーです。このキーを知っていれば誰でもトークンを偽造できるため、本番環境で使用する前に置き換えてください。
+サンドボックス内の Agent は、Agent バックエンドを直接呼び出す際にこのトークンを提示します。直接呼び出すのは、`direct` [チャネルモード](#dify_agent_stub_channel_mode) の場合と、`auto` でトンネルからフォールバックした場合です。`tunnel` モードでは、このキーは必要ありません。
 
 値はパディングなしの base64url テキストで、デコードするとちょうど 32 バイトになる必要があります。値が不正な場合、Agent バックエンドは起動しません。次のコマンドで生成できます：
 
@@ -1745,7 +1745,7 @@ API が Agent バックエンドにアクセスするためのアドレスです
 | `DIFY_AGENT_INNER_API_KEY` | （空。`PLUGIN_DIFY_INNER_API_KEY` から導出） | Dify API へのプラグインコールバックに使う認証情報。API サービスの `INNER_API_KEY_FOR_PLUGIN` と一致させる（`INNER_API_KEY` ではない）。<br/><br/>Docker Compose では、代わりに `docker/.env` で `PLUGIN_DIFY_INNER_API_KEY` を設定する。 |
 | `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` | `http://local_sandbox:5004` | 同梱のサンドボックスサービスのアドレス。旧変数 `DIFY_AGENT_SHELLCTL_ENTRYPOINT` に代わる設定。この変数が未設定または空の場合、Compose は引き続き旧変数を読み取る。 |
 | `EXPOSE_LOCAL_SANDBOX_PORT` | `5004` | [ソースコードからのデプロイ](/ja/self-host/deploy/advanced-deployments/local-source-code) で使うミドルウェアスタックが Agent サンドボックスを公開するホスト側のポート。ソースから起動した Agent バックエンドは `http://localhost:5004` でサンドボックスに到達できる。設定はそのスタックの `middleware.env` で行う。変更した場合は、Agent バックエンドの `.env` にある `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` を新しいポートに合わせる。<br/><br/>ミドルウェアスタック専用。フル構成の Compose スタックでは、サンドボックスは内部ネットワークに留まる。 |
-| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | サンドボックス内の Agent が Agent バックエンドを呼び出すためのアドレス。同梱の `local` サンドボックスではデフォルトのままにする。<br/><br/>`openshell` バックエンドでは、サンドボックスが Compose のサービス名を解決できない。サンドボックスから到達でき、Agent バックエンドの `/agent-stub` パスにルーティングされるアドレスを設定する。<br/><br/>ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って、公開するのはこのパスだけにする。 |
+| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | サンドボックス内の Agent が Agent バックエンドを呼び出すためのコールバックアドレス。`direct` [チャネルモード](#dify_agent_stub_channel_mode) の場合と、`auto` でサンドボックスがトンネルを開けない場合に使われる。`tunnel` モードでは呼び出されない。同梱の `local` サンドボックスではデフォルトのままにする。<br/><br/>`e2b` と `openshell` バックエンドのサンドボックスは、Compose のサービス名を解決できない。`direct` モード、または `auto` で直接接続にフォールバックする場合は、ここにアドレスを設定する。サンドボックスから到達でき、Agent バックエンドの `/agent-stub` パスにルーティングされるアドレスにすること。ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って、公開するのはこのパスだけにする。<br/><br/>どのモードでも、パスは `/agent-stub` のままにするか、空にする（空の場合は `/agent-stub` とみなされる）。それ以外のパスでは、Agent バックエンドが起動しない。 |
 | `DIFY_AGENT_SANDBOX_FILES_BASE_URL` | `http://api:5001` | サンドボックス内の Agent がファイル転送に使う Dify API アドレス。Docker Compose ではデフォルトのまま使う。リモートサンドボックスバックエンドでは、公開されている Dify アドレスを指定する。 |
 | `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` | `240` | API が Agent のサンドボックスからファイルを取得する際の待ち時間。超過すると転送は失敗する。Agent 側の `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` より高く保つこと。 |
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | API が Agent バックエンドの呼び出しを待つ時間。対象は、home snapshot の転送を伴う呼び出し（スナップショットの取得・削除、スナップショットを復元する実行の開始）。<br/><br/>home 環境が大きい Agent でビルドの適用や実行開始が失敗する場合は、値を大きくしてください。 |
@@ -1765,7 +1765,9 @@ Agent のサンドボックスをどこで実行するかを選択します：
 - `e2b`：Agent ごとのサンドボックスを [E2B](https://e2b.dev) のクラウド VM で実行します。同梱コンテナより強い分離が得られます。
 - `openshell`：自社で運用する NVIDIA OpenShell ゲートウェイを使い、サンドボックスを自社のインフラ上で実行します。Agent は、ファイルやインストールしたツールを会話をまたいで保持しません。ただし、ビルドチャットで **適用** をクリックすれば、設定パネルで追加したファイルも含めて Agent の設定は保存されます。
 
-この変数と 2 つのコールバックアドレス（`DIFY_AGENT_STUB_API_BASE_URL` と `DIFY_AGENT_SANDBOX_FILES_BASE_URL`）は、`envs/core-services/dify-agent.env` で設定します。
+この変数は、リモートサンドボックスのコールバック先となる 2 つのアドレスとともに、`envs/core-services/dify-agent.env` で設定します。
+
+リモートサンドボックスには、`DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートが常に必要です。`DIFY_AGENT_STUB_API_BASE_URL` へのルートが必要なのは、直接コールバックする場合だけです。つまり、[`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) が `direct` の場合と、`auto` でフォールバックする場合です。
 
 リモートバックエンドごとに、専用の変数グループがあります：
 
@@ -1796,9 +1798,9 @@ Agent のサンドボックスをどこで実行するかを選択します：
   コンテナからこれらのアドレスに直接到達できる必要があります。この通信では、Agent バックエンドは `HTTP_PROXY` と `HTTPS_PROXY` を無視します。
 - ゲートウェイの認証情報として、Bearer トークン、mTLS クライアント証明書のペア、またはその両方を用意します。Compose には証明書のマウント設定が含まれていないため、ファイルを読み取り専用で `agent_backend` に自分でマウントし、UID 1001 から読み取れるようにします。
 - ゲートウェイがサンドボックスの起動に使うランタイムイメージを用意します。
-- サンドボックスから Dify へ戻るネットワーク経路を確保します：
-  - サンドボックスから到達できるコールバックアドレスを用意します。
-  - Agent バックエンドの `/agent-stub` パスへのルートを用意します。パスは `/agent-stub` のまま変えないでください。`DIFY_AGENT_STUB_API_BASE_URL` のパスがそれ以外だと、Agent バックエンドは起動しません。ベースの Compose ファイルは、Agent バックエンドのポート 5050 を公開しません。このポートは Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って `/agent-stub` だけを公開します。
+- サンドボックスから Dify へ戻るネットワーク経路を確保します。ランタイムイメージが 1.21.0 以降であれば、[`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) を `tunnel` に設定します。この場合、サンドボックスに必要なのは `DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートだけです。
+
+  `direct` モードまたは `auto` モードでは、Agent バックエンドの `/agent-stub` パスへのルートも必要です。`auto` は、トンネルを開けない場合にこのパスを使います。ベースの Compose ファイルはこのパスを公開しません。ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って `/agent-stub` だけを公開します。
 
 OpenShell に切り替えるには、次の手順を実行します：
 
@@ -1823,13 +1825,29 @@ OpenShell に切り替えるには、次の手順を実行します：
 | `DIFY_AGENT_OPENSHELL_SANDBOX_IMAGE` | `docker.io/library/dify-agent-runtime:latest` | ゲートウェイが各サンドボックス用に起動するコンテナイメージ。デフォルトは、OpenShell セットアップガイドのビルドコマンドが生成するタグ。<br/><br/>Dify を動かす Docker デーモンだけでなく、ゲートウェイのコンピュートドライバーからも利用できる必要がある。ゲートウェイの Docker デーモンにイメージを読み込むか、ゲートウェイがプルできるレジストリにプッシュして、その参照を指定する。<br/><br/>明示的に設定すること。どの env ファイルでも設定しない場合、Agent バックエンドは `langgenius/dify-agent-local-sandbox:latest` にフォールバックする。このイメージは古い可能性があり、その場合は OpenShell で起動できない。 |
 | `DIFY_AGENT_OPENSHELL_DRIVER_CONFIG` | （空） | ドライバー固有のオプション（追加のマウントなど）を指定する JSON オブジェクト。ゲートウェイのコンピュートドライバーが、すべてのサンドボックスに適用する。形式はドライバーによって異なる。<br/><br/>JSON が不正な場合や、オブジェクト以外の JSON の場合、Agent バックエンドは起動しない。 |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_AUTH_TOKEN` | （空） | `openshell` バックエンドでは必須。未設定だと Agent バックエンドは起動しない。Agent バックエンドが各サンドボックスとの接続を保護するために使うシークレット。<br/><br/>長いランダムな値を設定し、すべての `agent_backend` レプリカで同じ値にする。変更すると、すでに実行中のサンドボックスはコマンドを拒否するため、停止して起動し直す必要がある。<br/><br/>同梱サンドボックスを保護する `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` とは別のもの。 |
-| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | サンドボックスが接続できる `host:port` エンドポイントのカンマ区切りリスト。スキームやパスは付けない。空の場合はネットワークポリシーを送らず、外向き通信はゲートウェイのデフォルトに従う。<br/><br/>設定すると、サンドボックスはリストにあるエンドポイントにしか接続できない。パッケージのインストールや Web アクセスも、そのホストをリストに入れない限り機能しなくなる。`DIFY_AGENT_STUB_API_BASE_URL` と `DIFY_AGENT_SANDBOX_FILES_BASE_URL` のホストも含めること。含めないと、Agent の実行が Dify にコールバックできない。<br/><br/>形式が不正なエントリがあると、Agent バックエンドは起動しない。<br/><br/>例：`agent.example.com:443,dify.example.com:443` |
+| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | サンドボックスが接続できる `host:port` エンドポイントのカンマ区切りリスト。スキームやパスは付けない。空の場合はネットワークポリシーを送らず、外向き通信はゲートウェイのデフォルトに従う。<br/><br/>設定すると、サンドボックスはリストにあるエンドポイントにしか接続できない。パッケージのインストールや Web アクセスも、そのホストをリストに入れない限り機能しなくなる。<br/><br/>`DIFY_AGENT_SANDBOX_FILES_BASE_URL` のホストは必ずリストに含めること。`DIFY_AGENT_STUB_CHANNEL_MODE` が `tunnel` でない限り、`DIFY_AGENT_STUB_API_BASE_URL` のホストも含める。`auto` では、ランタイムイメージが 1.21.0 以降でも、トンネルを開けない場合はサンドボックスがこのアドレスを呼び出す。必要なホストがリストにないと、サンドボックスは Dify にコールバックできない。その結果、ファイルのアップロード、設定の取得、ナレッジベースの検索ができなくなる。<br/><br/>形式が不正なエントリがあると、Agent バックエンドは起動しない。<br/><br/>例：`agent.example.com:443,dify.example.com:443` |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_PORT` | `5004` | 各サンドボックス内でコマンドサービスが待ち受けるループバックポート。Agent バックエンドはゲートウェイ経由で到達するため、ポートを開放する必要はない。ランタイムイメージがすでに 5004 を使っている場合にのみ変更する。 |
 | `DIFY_AGENT_OPENSHELL_READY_TIMEOUT_SECONDS` | `300` | 新規作成または再起動したサンドボックスが準備完了になるまで待つ時間（秒）。混雑したゲートウェイでサンドボックスの起動中に Agent の実行が失敗する場合は、値を引き上げる。 |
 | `DIFY_AGENT_OPENSHELL_EXEC_TIMEOUT_SECONDS` | `120` | セットアップコマンド 1 件あたりの制限時間（秒）。Agent バックエンドがゲートウェイ経由でサンドボックス内で実行する、コマンドサービスの起動などのコマンドが対象。Agent 自身が実行するコマンドは制限しない。<br/><br/>低速なゲートウェイでサンドボックスのセットアップ中に実行や **適用** が失敗する場合は、値を引き上げる。 |
 
 </Accordion>
 </AccordionGroup>
+
+### DIFY_AGENT_STUB_CHANNEL_MODE
+
+デフォルト値：`auto`
+
+サンドボックス内の Agent が Agent バックエンドにコールバックする方法を指定します。リモートサンドボックス（E2B または OpenShell）でイメージが 1.21.0 以降の場合は、`tunnel` を選択してください。Agent バックエンドは `/agent-stub` を外部から受け付けなくなるため、このパスをリバースプロキシなどで公開する必要はありません。それ以外の場合は `auto` のままにします。
+
+- `auto`：トンネルを経由します。サンドボックスがトンネルに対応していない場合など、トンネルを開けないときは `DIFY_AGENT_STUB_API_BASE_URL` に直接コールバックします。
+- `tunnel`：トンネルのみを経由します。トンネルを開けない場合は、フォールバックせずに Agent の実行が失敗します。
+- `direct`：`DIFY_AGENT_STUB_API_BASE_URL` にのみ直接コールバックします。1.21.0 より前の Agent と同じ動作です。サンドボックスからこのアドレスに到達できる必要があります。
+
+トンネルは、Agent バックエンドがサンドボックスへのコマンド送信にすでに使っているアドレスに張る、別の接続です。`tunnel` の場合、E2B や OpenShell のリモートサンドボックスには、Agent バックエンドへ戻るルートは不要です。必要なのは `DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートだけで、このアドレスはどのモードでもファイル転送に使われます。
+
+トンネルには、どのバックエンドでも 1.21.0 以降のサンドボックスイメージが必要です。対象は、同梱のサンドボックスイメージ、E2B テンプレート、OpenShell ランタイムイメージです。`auto` では、古いイメージのサンドボックスは引き続き直接コールバックします。
+
+`envs/core-services/dify-agent.env` で設定します。
 
 ### Agent トラジェクトリのエクスポート
 
