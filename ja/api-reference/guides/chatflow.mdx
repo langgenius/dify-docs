@@ -1,7 +1,7 @@
 ---
 title: Chatflow アプリ API
 sidebarTitle: Chatflow
-description: チャットメッセージ、ワークフローレベルのストリーミング、会話管理、人間の入力の一時停止を扱う Chatflow アプリ向けの API
+description: Chatflow アプリ向けの API です。チャットメッセージ、ワークフローレベルのストリーミング、会話管理、人間の入力と外部エージェントによる一時停止を扱います
 ---
 
 > このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/api-reference/guides/chatflow) を参照してください。
@@ -14,29 +14,9 @@ description: チャットメッセージ、ワークフローレベルのスト�
 
 ## メッセージの送信とストリーミング返信
 
-- **[チャットメッセージを送信](/ja/api-reference/chat-messages/send-chat-message)**：Chatflow アプリに質問を送信します。ストリーミングモードでは、回答テキストとあわせてワークフローイベントとノードイベントが届きます。ブロッキングモードでは、実行が完了してから結果を返します。
+- **[チャットメッセージを送信](/ja/api-reference/chat-messages/send-chat-message)**：Chatflow アプリに質問を送信します。ストリーミングモードでは、回答テキストとあわせてワークフローイベントとノードイベントが届きます。ブロッキングモードでは、実行が完了するか一時停止した時点で結果を返します。
 - **[チャットメッセージの生成を停止](/ja/api-reference/chat-messages/stop-chat-message-generation)**：ストリーミング中の返信を完了前に中断します。
 - **[次の推奨質問を取得](/ja/api-reference/chat-messages/get-next-suggested-questions)**：返信の完了後に、それまでの会話内容をもとに次の質問を提案します。
-
-## 会話の管理
-
-- **[会話一覧を取得](/ja/api-reference/conversations/list-conversations)**：現在のユーザーの会話を、最終アクティビティの新しい順に返します。
-- **[会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages)**：1 つの会話のメッセージ履歴を返します。スクロール表示のチャット UI に適しています。
-- **[会話の名前を変更](/ja/api-reference/conversations/rename-conversation)**：表示名を設定または自動生成します。
-- **[会話を削除](/ja/api-reference/conversations/delete-conversation)**：会話を削除します。
-- **[会話変数の取得](/ja/api-reference/conversations/list-conversation-variables)**：セッションが複数ターンにわたって保持する値を読み取ります。
-- **[会話変数を更新](/ja/api-reference/conversations/update-conversation-variable)**：指定した変数の値を直接変更します。
-
-## ファイルの操作
-
-- **[ファイルをアップロード](/ja/api-reference/files/upload-file)**：画像、ドキュメント、音声、動画ファイルをアップロードし、[チャットメッセージを送信](/ja/api-reference/chat-messages/send-chat-message) から参照できるようにします。ファイルはアップロードしたエンドユーザーのみが利用できます。
-- **[ファイルをダウンロード](/ja/api-reference/files/download-file)**：アップロード済みファイルをプレビューまたはダウンロードします。対象はアプリ内のメッセージに紐づくファイルに限られます。
-- **[エンドユーザー取得](/ja/api-reference/end-users/get-end-user-info)**：エンドユーザー ID（ファイルアップロードのレスポンスにある `created_by` など）から、そのユーザーの詳細を取得します。
-
-## 音声とテキストの相互変換
-
-- **[音声をテキストに変換](/ja/api-reference/audio/convert-audio-to-text)**：アップロードされた音声ファイル（MP3、M4A、WAV、AMR、MPGA のいずれか、最大 30 MB）を文字起こしします。エンドユーザーはタイピングの代わりに音声で入力できます。
-- **[テキストを音声に変換](/ja/api-reference/audio/convert-text-to-audio)**：返信を音声として合成します。
 
 ## 人間の入力による一時停止
 
@@ -53,11 +33,62 @@ description: チャットメッセージ、ワークフローレベルのスト�
     [人間の入力フォームを送信](/ja/api-reference/human-input/submit-human-input-form) で受信者の入力内容を送信します。送信すると実行が再開します。
   </Step>
   <Step title="ストリームの再開">
-    一時停止したストリームの `workflow_run_id` を使い、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で新しいストリームを開きます。最終回答までの残りのイベントを追跡します。
+    一時停止したストリームの `workflow_run_id` と、同じ `user` を指定して、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で新しいストリームを開きます。実行が終わるまで残りのイベントを追跡します。
+  </Step>
+  <Step title="回答全文の取得">
+    回答全文は [会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) で読み取ります。最初のレスポンスの `conversation_id` を使い、そのレスポンスの `message_id` と一致するメッセージを探します。新しいストリームに回答がすべて含まれるとは限りません。
   </Step>
 </Steps>
 
 ファイルを添付した送信と完全なイベントシーケンスについては、[人間の入力フロー](/ja/api-reference/guides/human-input-flow) ガイドを参照してください。
+
+## 外部エージェントの待機
+
+[外部エージェント](/ja/self-host/use-dify/nodes/agent#external-agents) を使う Agent ノードに実行が到達すると、Dify がエージェントを待つ間、実行は一時停止します。待機が終わると、実行は自動的に再開します。ただし、実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。
+
+送信するものはありませんが、クライアントは次の手順で一時停止の後も実行を追跡する必要があります。
+
+<Steps>
+  <Step title="一時停止の検知">
+    ストリームは `workflow_paused` で終了します。その `reasons` には、`TYPE` が `external_wait` のエントリが含まれます。
+
+    ブロッキングモードでは、呼び出しはすぐに返ります。レスポンスでは `event` が `workflow_paused` になり、それまでに生成された `answer` も含まれます。`data.reasons` には同じエントリが含まれます。
+  </Step>
+  <Step title="実行の追跡">
+    [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) でストリームを開きます。`workflow_run_id`、同じ `user`、`include_state_snapshot=true`、`continue_on_pause=true` を指定し、実行が終わるまでイベントを追跡します。
+
+    実行は、外部エージェントを使う Agent ノードに到達するたびに再び一時停止します。ストリームはどの一時停止の間も開いたままです。`ping` 以外のイベントが 5 分間届かないと、ストリームは終了イベントを送らずに閉じます。その時点で実行が終わっていなければ、再接続して追跡を続けるか、[ワークフロー実行詳細を取得](/ja/api-reference/workflow-runs/get-workflow-run-detail) で実行のステータスを確認してください。
+  </Step>
+  <Step title="回答全文の取得">
+    実行が終わったら、[会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) で回答全文を読み取ります。最初のレスポンスの `conversation_id` を使い、そのレスポンスの `message_id` と一致するメッセージを探します。再接続したストリームに回答がすべて含まれるとは限りません。
+  </Step>
+</Steps>
+
+同じ会話で次のメッセージを送る前に、各実行の完了を待ってください。以前のターンで始まったエージェントのタスクが終わっていないと、次のメッセージで Agent ノードが失敗し、`The previous external task has no confirmed terminal result.` というエラーになります。
+
+[チャットメッセージの生成を停止](/ja/api-reference/chat-messages/stop-chat-message-generation) で実行を停止すると、Dify はあわせてエージェントにタスクのキャンセルを求めます。Dify がそのタスクの終了を確認すると、会話を続けられます。次のメッセージが同じエラーで失敗し続ける場合は、新しい会話を始めてください。新しい会話では、エージェントはそれまでのターンで保持した内容を使えません。
+
+## 会話の管理
+
+- **[会話一覧を取得](/ja/api-reference/conversations/list-conversations)**：現在のユーザーの会話を、最終アクティビティの新しい順に返します。
+- **[会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages)**：1 つの会話のメッセージ履歴を返します。スクロール表示のチャット UI に適しています。
+- **[会話の名前を変更](/ja/api-reference/conversations/rename-conversation)**：表示名を設定または自動生成します。
+- **[会話を削除](/ja/api-reference/conversations/delete-conversation)**：会話を削除します。
+- **[会話変数の取得](/ja/api-reference/conversations/list-conversation-variables)**：セッションが複数ターンにわたって保持する値を読み取ります。
+- **[会話変数を更新](/ja/api-reference/conversations/update-conversation-variable)**：指定した変数の値を直接変更します。
+
+## ファイルの操作
+
+- **[ファイルをアップロード](/ja/api-reference/files/upload-file)**：画像、ドキュメント、音声、動画ファイルをアップロードし、[チャットメッセージを送信](/ja/api-reference/chat-messages/send-chat-message) から参照できるようにします。ファイルはアップロードしたエンドユーザーのみが利用できます。
+- **[ファイルをダウンロード](/ja/api-reference/files/download-file)**：アップロード済みファイルをプレビューまたはダウンロードします。対象はアプリ内のメッセージに紐づくファイルに限られます。
+- **[エンドユーザー取得](/ja/api-reference/end-users/get-end-user-info)**：エンドユーザー ID（ファイルアップロードのレスポンスにある `created_by` など）から、そのユーザーの詳細を取得します。
+
+[外部エージェント](/ja/self-host/use-dify/nodes/agent#external-agents) を使う Agent ノードにファイルを渡すには、先にファイルをアップロードし、その `upload_file_id` を渡します。URL（`remote_url`）だけで渡したファイルでは、そのノードは失敗します。
+
+## 音声とテキストの相互変換
+
+- **[音声をテキストに変換](/ja/api-reference/audio/convert-audio-to-text)**：アップロードされた音声ファイル（MP3、M4A、WAV、AMR、MPGA のいずれか、最大 30 MB）を文字起こしします。エンドユーザーはタイピングの代わりに音声で入力できます。
+- **[テキストを音声に変換](/ja/api-reference/audio/convert-text-to-audio)**：返信を音声として合成します。
 
 ## ワークフロー実行の確認
 
