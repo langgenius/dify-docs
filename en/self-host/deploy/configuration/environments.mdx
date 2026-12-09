@@ -1621,6 +1621,8 @@ If you turn it off after the new node is in use, published workflows keep runnin
 
 The new Agent runs as extra services in the Docker Compose deployment: an agent backend, a sandbox, and a dedicated egress proxy for the sandbox. All start with `docker compose up` once you set [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token).
 
+To run commands, the sandbox also needs a host running Linux 5.13 or later with Landlock enabled. For your options on other kernels, see [`SHELLCTL_ENABLE_PATH_ISOLATION`](#shellctl_enable_path_isolation).
+
 The feature is enabled by default, and most of its settings derive from your existing Compose values, so only the variables below usually need attention.
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
@@ -1751,9 +1753,30 @@ The remaining variables configure the bundled services or derive from your exist
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | How long the API waits on agent backend calls that transfer a home snapshot: capturing or deleting one, and starting a run that restores one.<br/><br/>If applying a build or starting runs fails for agents with large home environments, increase this. |
 | `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` | `210` | How long the sandbox command serving that file may run. The default stays below the API's timeout so the agent's own error surfaces first. |
 | `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` | `50` | Maximum size in MiB for one file the sandboxed agent uploads back to Dify, such as the files it generates for a reply.<br/><br/>The same limit applies to each file a plugin tool returns to the agent as raw file content. For a larger file, the agent receives a `Tool media unavailable` note instead. |
-| `SHELLCTL_ENABLE_PATH_ISOLATION` | `true` | Kernel-enforced (Landlock) limits on which paths the sandbox can read and write. Requires Linux 5.19 or later with Landlock enabled.<br/><br/>Since 1.18.0, if the sandbox can't apply Landlock, it refuses to run any command. On an older kernel, upgrade the kernel, or set this to `false` to run without these limits.<br/><br/>Set in `docker/envs/core-services/local-sandbox.env`; values in `docker/.env` don't reach the sandbox container. |
 | `DIFY_AGENT_SHELL_REDACT_PATTERNS` | (empty) | JSON array of regex patterns masked out of shell output before the agent reads it, for secrets like API keys. The agent's internal bearer token is always masked. |
 | `LOGFIRE_CONSOLE` | `false` | Set to `true` while debugging to have the agent backend print its own request, outbound HTTP, and Redis spans to its container log. Unrelated to [trajectory export](#agent-trajectory-export), which never prints there.<br/><br/>Since 1.18.0, agent-run spans no longer appear in this log. To follow agent runs, use trajectory export. |
+
+### SHELLCTL_ENABLE_PATH_ISOLATION
+
+Default: `true`
+
+Uses Linux Landlock to limit which paths the bundled sandbox can read and write. Check which case the host's kernel fits:
+
+- **Linux older than 5.13, or Landlock disabled**: the sandbox refuses every command, and each one exits with code 125. Upgrade the kernel or enable Landlock, and commands run with the limits in place.
+
+  Setting this to `false` also lets commands run, but without any path limits. Use `false` only on a host whose kernel you can't change.
+- **Linux 5.13–5.18**: the path limits apply, but renaming or hard-linking a file into another directory fails, even inside the agent's home and working directories.
+
+  Most tools copy the file instead, as `mv` does, but tools that need the rename itself, and copies that keep hard links across directories, can fail. If a tool the agent needs fails this way, upgrade to Linux 5.19 or later.
+- **Linux 5.19 or later**: Landlock is fully supported.
+
+Set this variable and the path lists below in `docker/envs/core-services/local-sandbox.env`; values in `docker/.env` don't reach the sandbox container.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SHELLCTL_LANDLOCK_RO_PATHS` | `/usr,/bin,/sbin,/lib,/lib64,/etc,/proc,/opt/dify-agent-tools,/opt/homebrew,/snap` | Comma-separated paths the sandbox gets read-only access to while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`. If a tool the agent runs fails to read a path outside this list, add that path.<br/><br/>Setting it, even to an empty value, replaces the whole default list, so include the defaults you still need. An empty list can stop every command from running. |
+| `SHELLCTL_LANDLOCK_RW_PATHS` | (empty) | Comma-separated paths the sandbox can read and write while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`, in addition to the agent's home and working directories. If a tool the agent runs fails to write to a path outside them, add that path.<br/><br/>Even on Linux 5.19 or later, files in these paths can't be renamed or hard-linked into another directory, so keep files a tool needs to move inside the agent's home or working directory. |
+| `SHELLCTL_LANDLOCK_RW_DEV_PATHS` | `/dev/null,/dev/zero,/dev/urandom,/dev/random,/dev/tty` | Comma-separated device files the sandbox can read and write while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`. If a tool the agent runs needs a device that isn't listed, add it.<br/><br/>Setting it, even to an empty value, replaces the whole default list, so include the defaults you still need. |
 
 ### DIFY_AGENT_RUNTIME_BACKEND
 

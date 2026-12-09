@@ -1623,6 +1623,8 @@ Dify 的所有出站 HTTP 请求（HTTP 节点、图片下载等）都通过代�
 
 在 Docker Compose 部署中，新 Agent 以额外的服务运行，包括 Agent 后端、沙箱，以及沙箱专用的出站代理。设置好 [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) 后，它们都会随 `docker compose up` 启动。
 
+沙箱要执行命令，宿主机还需运行 Linux 5.13 或更高版本，并已启用 Landlock。使用其他内核时有哪些选择，详见 [`SHELLCTL_ENABLE_PATH_ISOLATION`](#shellctl_enable_path_isolation)。
+
 该功能默认启用，且大部分设置会从现有的 Compose 配置中自动推导，因此通常只需关注下面这几个变量。
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
@@ -1753,9 +1755,30 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | API 等待 Agent 后端传输 home snapshot（捕获、删除快照，以及启动需要恢复快照的运行）的时长。<br/><br/>如果 home 环境较大的 Agent 在应用构建或启动运行时失败，可调大该值。 |
 | `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` | `210` | 沙箱中负责输出该文件的命令可运行的时长。默认值低于 API 侧超时，以便先呈现 Agent 自身的错误。 |
 | `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` | `50` | 沙箱中的 Agent 向 Dify 回传单个文件的大小上限（MiB），例如它为回复生成的文件。<br/><br/>插件工具以原始文件内容返回给 Agent 的每个文件，也受此上限约束。文件超出上限时，Agent 收到的是一条 `Tool media unavailable` 提示。 |
-| `SHELLCTL_ENABLE_PATH_ISOLATION` | `true` | 通过内核级 Landlock 机制限制沙箱可读写的路径。需要 Linux 5.19 及以上，并已启用 Landlock。<br/><br/>自 1.18.0 起，如果 Landlock 无法生效，沙箱会拒绝执行任何命令。内核版本较低时，可升级内核，或将此变量设为 `false`，不加这些限制运行。<br/><br/>在 `docker/envs/core-services/local-sandbox.env` 中设置；`docker/.env` 中的值不会传给沙箱容器。 |
 | `DIFY_AGENT_SHELL_REDACT_PATTERNS` | （空） | JSON 正则数组，命中的内容会在 Agent 读取命令行输出前被遮盖，用于保护 API 密钥等机密。Agent 的内部令牌始终会被遮盖。 |
 | `LOGFIRE_CONSOLE` | `false` | 调试时设为 `true`，Agent 后端会把自身的请求、对外 HTTP 调用和 Redis 的 span 输出到容器日志。与 [轨迹导出](#agent-轨迹导出) 无关，轨迹导出从不往这里输出。<br/><br/>自 1.18.0 起，Agent 运行的 span 不再出现在此日志中；要跟踪 Agent 运行，请使用轨迹导出。 |
+
+### SHELLCTL_ENABLE_PATH_ISOLATION
+
+默认值：`true`
+
+借助 Linux Landlock 限制内置沙箱可读写的路径。先确认宿主机内核属于以下哪种情况：
+
+- **Linux 版本低于 5.13，或未启用 Landlock**：沙箱拒绝执行所有命令，每条命令都以退出码 125 结束。升级内核或启用 Landlock 后，命令即可在路径限制下运行。
+
+  将此变量设为 `false` 也能让命令运行，但不再有任何路径限制。仅在无法更改内核的宿主机上使用 `false`。
+- **Linux 5.13～5.18**：路径限制生效，但将文件重命名或硬链接到另一个目录会失败，即使在 Agent 的 home 目录和工作目录内也是如此。
+
+  大多数工具会改为复制文件，`mv` 就是这样做的；但必须依赖重命名本身的工具，以及跨目录保留硬链接的复制操作，可能会失败。如果 Agent 需要的某个工具因此失败，升级到 Linux 5.19 或更高版本。
+- **Linux 5.19 或更高版本**：完全支持 Landlock。
+
+此变量和下方的路径列表都在 `docker/envs/core-services/local-sandbox.env` 中设置；`docker/.env` 中的值不会传给沙箱容器。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `SHELLCTL_LANDLOCK_RO_PATHS` | `/usr,/bin,/sbin,/lib,/lib64,/etc,/proc,/opt/dify-agent-tools,/opt/homebrew,/snap` | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，沙箱可只读访问的路径，以逗号分隔。如果 Agent 运行的工具读取此列表以外的路径失败，将该路径加入列表。<br/><br/>只要设置了此变量，即使设为空值，也会整体替换默认列表，因此需保留仍要用到的默认路径。列表为空可能导致所有命令都无法运行。 |
+| `SHELLCTL_LANDLOCK_RW_PATHS` | （空） | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，除 Agent 的 home 目录和工作目录外，沙箱还可读写的路径，以逗号分隔。如果 Agent 运行的工具向这些目录以外的路径写入失败，将该路径加入此变量。<br/><br/>即使在 Linux 5.19 或更高版本上，这些路径中的文件也无法重命名或硬链接到其他目录，因此工具需要移动的文件应放在 Agent 的 home 目录或工作目录中。 |
+| `SHELLCTL_LANDLOCK_RW_DEV_PATHS` | `/dev/null,/dev/zero,/dev/urandom,/dev/random,/dev/tty` | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，沙箱可读写的设备文件，以逗号分隔。如果 Agent 运行的工具需要未列出的设备，将其加入列表。<br/><br/>只要设置了此变量，即使设为空值，也会整体替换默认列表，因此需保留仍要用到的默认设备。 |
 
 ### DIFY_AGENT_RUNTIME_BACKEND
 
