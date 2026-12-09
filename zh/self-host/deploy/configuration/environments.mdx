@@ -1382,6 +1382,21 @@ Dify 通过邮件发送账户邀请、密码重置、登录验证码和人工介
 | `ALLOW_CREATE_WORKSPACE` | `false` | 为不属于任何工作空间的账户自动创建工作空间，作用于自助注册及邮箱验证码或 OAuth 登录。设为 `false` 时，这类账户需等待工作空间邀请。设置向导创建的管理员工作空间不受影响。 |
 | `ENABLE_CHANGE_EMAIL` | `true` | 允许用户在账户设置页修改账户邮箱。修改流程通过邮件验证码确认，因此需要配置邮件发送。设为 `false` 可锁定账户邮箱，例如需要与外部目录保持一致时。 |
 
+#### 应用用户授权
+
+调用第三方服务的工具节点通常以工作空间凭据运行，凭据只需配置一次，供应用的所有使用者共用。
+
+开发者也可让节点改用每位 Web 应用用户自己的账号访问该服务。Web 应用用户通过 OAuth 登录或输入 API 密钥，在 Web 应用中连接自己的账号。之后，工具访问的就是该用户自己的数据，例如他的日历。
+
+如需让开发者使用 Web 应用用户自己的账号，在 `docker/envs/core-services/api-worker.env` 中将 `CONSOLE_END_USER_AUTH_ENABLED` 设为 `true`。`END_USER_AUTH_ALLOW_ANONYMOUS` 保持默认值 `true`，Web 应用用户才能连接账号。
+
+连接会一直保留，直到 Web 应用用户自行移除。如需定期删除闲置连接，在 [定时任务配置](#定时任务配置) 中开启 `ENABLE_GUEST_CONNECTION_CLEANUP_TASK`。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `CONSOLE_END_USER_AUTH_ENABLED` | `false` | 设为 `true` 后，工具节点可用每位 Web 应用用户自己的第三方账号代替工作空间凭据运行。开发者在工作室中逐个节点选择 [**应用用户**](/zh/self-host/use-dify/nodes/tool-node-authorization#应用用户（app-user）) 来启用。<br/><br/>改回 `false` 后，工作室中不再显示该选项。已发布的应用如果要求 Web 应用用户连接账号，仍会照常要求。要禁止 Web 应用用户连接账号，将 `END_USER_AUTH_ALLOW_ANONYMOUS` 设为 `false`。 |
+| `END_USER_AUTH_ALLOW_ANONYMOUS` | `true` | 在要求连接账号的应用中，允许 Web 应用用户连接自己的第三方账号。在 Community Edition 中，Web 应用用户不登录，因此全部算作匿名用户。<br/><br/>设为 `false` 可禁止 Web 应用用户连接账号。 |
+
 #### LLMOps 追踪投递
 
 应用运行的追踪数据由后台任务投递给所配置的 LLMOps 供应商（Langfuse、LangSmith、Arize/Phoenix 等）。使用 Docker Compose 部署时，在 `docker/envs/core-services/api-worker.env` 中设置这些变量。
@@ -2065,6 +2080,10 @@ Dify 使用 Celery Beat 按可配置的计划运行后台维护任务。
 | `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | 对话删除的兜底清理。对话删除后立即不可见，其消息以及对话中由工具生成的文件由后台任务清除，终端用户上传的文件会保留。<br/><br/>该定时清理会为清理任务丢失的对话重新派发任务，避免数据残留。 |
 | `CONVERSATION_CLEANUP_TASK_INTERVAL` | `5` | 清理任务的运行频率（分钟）。 |
 | `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | 每次最多重新派发的对话数。 |
+| `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` | `false` | 设为 `true` 后，匿名 Web 应用用户的第三方连接超过 `GUEST_CONNECTION_INACTIVITY_DAYS` 天未使用，就会被删除。嵌入网站时通过 `sys.user_id` 标识的用户同样算作匿名用户。<br/><br/>连接被删除的 Web 应用用户下次访问时重新连接即可。如果是 OAuth 连接，Dify 还会尝试到服务提供方撤销授权。API 密钥只从 Dify 中删除，在所有者到服务提供方撤销之前仍然有效。<br/><br/>首次运行会删除所有已超出闲置期限的匿名连接，因此开启前先设好 `GUEST_CONNECTION_INACTIVITY_DAYS`。如果你分别升级 `api` 和 `worker` 容器，需等所有容器升级完毕、数据库迁移完成后再开启。<br/><br/>清理任务通过 `retention` 队列运行，自带的 Worker 会监听该队列。如果你自行设置了 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`，需将 `retention` 加入其中。 |
+| `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | 匿名 Web 应用用户的连接最多可闲置的天数，超过后由连接清理任务删除。取值范围为 1～36500。调低可更快清除闲置连接，调高则偶尔使用的用户不必频繁重新连接。<br/><br/>以下情况算作使用连接：创建连接、通过 **重新连接** 或 **替换 API Key** 更新连接，或运行时用该连接调用工具，即使调用失败也算。打开应用、点击 **开始使用应用** 和令牌自动刷新都不算。 |
+| `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | 连接清理任务的运行频率（分钟）。取值范围为 1～1440。 |
+| `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | 清理任务每批从数据库读取的连接数。取值范围为 1～1000。每次运行会持续读取，直到不再有超出闲置期限的连接，因此该值不限制删除的总数。 |
 
 #### 记录保留与清理
 
