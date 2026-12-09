@@ -457,7 +457,9 @@ def check_cjk_latin_spacing(lines: list[str]) -> list[Violation]:
     # (excluding punctuation-adjacent cases)
     pat_cjk_latin = re.compile(rf'{CJK}[A-Za-z0-9`]')
     pat_latin_cjk = re.compile(rf'[A-Za-z0-9`]{CJK}')
-    bold_pat = re.compile(r'\*\*[^*\n]+?\*\*')
+    # `*?`, not `+?`: a bold code span is `****` once code is stripped, and it
+    # must mask as one empty span rather than pair with the next bold.
+    bold_pat = re.compile(r'\*\*[^*\n]*?\*\*')
     for i, line in enumerate(lines, 1):
         if FENCE_RE.match(line):
             in_fence = not in_fence

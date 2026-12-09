@@ -62,6 +62,14 @@ class CjkLatinSpacingTests(unittest.TestCase):
     def test_masking_does_not_join_surrounding_prose(self):
         self.assertEqual(check_latin_spacing(['日本語**Skillを表示**API']), [])
 
+    def test_bold_code_span_does_not_shift_the_mask(self):
+        # Stripping code leaves ****. Paired with the next bold's opening **,
+        # it would hide the prose between and expose the bold label instead.
+        self.assertEqual([v.line for v in check_latin_spacing([
+            '- **`X.`**：在设置API后，再在 **编辑连接** 中填入。',
+            '- **`X.`**：在设置 API 后，再在 **编辑Agent** 中填入。',
+        ])], [1])
+
     def test_outer_bold_spacing_still_checked(self):
         line = '点击**管理MCP**按钮'
         self.assertEqual(check_latin_spacing([line]), [])
