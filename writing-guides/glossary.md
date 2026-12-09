@@ -312,6 +312,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 |:-------------|:-------------|:--------------|:---------|:------|
 | Documents | 文档 | ドキュメント | common.datasetMenus.documents | |
 | API Access | 访问 API | API アクセス | common.appMenus.apiAccess | Knowledge detail tab; since v1.16.2 the app side uses the Access Point tab instead |
+| MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Agent knowledge base: connects a coding agent to it over MCP; stays English in the zh and ja UI |
 | API Access | API 访问 | API アクセス | knowledge-space.apiAgentAccess | Agent knowledge base only: the button in its lower-left corner that shows the knowledge base's endpoint and opens API key management. The classic knowledge base tab is the row above |
 | API access | API 访问 | API アクセス | knowledge-settings.settings.apiAccessLabel | Agent knowledge base settings: the switch that allows Service API calls to this knowledge base |
 | Retrieval Testing | 召回测试 | 検索テスト | common.datasetMenus.hitTesting | |
@@ -331,6 +332,11 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Never | 永不 | 無期限 | account-settings.personalAccessToken.never | Expiration option in that form |
 | Resources | 资源 | リソース | account-settings.resourceAccessToken.resources | Scope in that form; the key sits under resourceAccessToken |
 | Manage workspaces | 管理工作空间 | ワークスペースの管理 | account-settings.personalAccessToken.manageWorkspaces | Scope in that form |
+| All | 全部 | すべて | account-settings.personalAccessToken.all | Scope option in that form |
+| Selected | 指定项 | 選択した項目 | account-settings.personalAccessToken.selected | Scope option in that form |
+| None | 无 | なし | account-settings.personalAccessToken.none | Scope option in that form |
+| Authorize difyctl | 授权 difyctl | difyctl を認証 | device-flow.codeEntry.title | Title of the page where a `difyctl` sign-in is approved |
+| Authorize | 授权 | 認証する | device-flow.authorize.approve | Button on that page that approves the sign-in |
 | Members | 成员 | メンバー | navigation.settings.members | |
 | Model Provider | 模型供应商 | モデルプロバイダー | navigation.settings.provider | Moved from Settings to Integrations hub in v1.15.0 |
 | Data Source | 数据来源 | データソース | navigation.settings.dataSource | Moved from Settings to Integrations hub in v1.15.0 |
