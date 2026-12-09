@@ -512,7 +512,11 @@ def check_cjk_bold_spacing(lines: list[str]) -> list[Violation]:
             continue
         if in_fence:
             continue
-        s = _strip_inline_code(line)
+        # Replace each code span with a placeholder instead of deleting it.
+        # Deleting turns **`code`** into ****, which bold_pat cannot match, so
+        # the closing `**` pairs with the next bold's opening `**`, and that
+        # bold's first character is read as an outside neighbor.
+        s = INLINE_CODE_RE.sub('x', line)
         flagged = False
         for m in bold_pat.finditer(s):
             start, end = m.span()

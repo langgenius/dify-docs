@@ -91,6 +91,28 @@ class CjkLatinSpacingTests(unittest.TestCase):
         self.assertEqual([v.line for v in violations], [1, 2, 3])
 
 
+class CjkBoldSpacingTests(unittest.TestCase):
+    def test_bold_code_span_does_not_pair_with_next_bold(self):
+        # The test-failure list in new-agent/external-agents.mdx.
+        # Deleting the code left ****, so the closing ** paired with the
+        # opening ** of **编辑连接** and 编 was read as an outside neighbor.
+        self.assertEqual(check_bold_spacing([
+            ('- **`The external service rejected access.`**：令牌缺失、无效，'
+             '或无权运行该任务。向维护该 Agent 的人要一个可用的令牌，'
+             '再由所有者或管理员在 **编辑连接** 中填入。'),
+            '- **`A.`**、**`B.`** 或 **`C.`**：Dify 没能拿到可用的回复。',
+            '使用`code`**粗体** 和 **粗体**`code`的写法。',
+            '*`code`* 和 **粗体** 中。',
+        ]), [])
+
+    def test_bold_code_span_touching_cjk_still_flagged(self):
+        self.assertEqual([v.line for v in check_bold_spacing([
+            '点击**`Save`** 按钮。',
+            '点击 **`Save`**按钮。',
+            '- **`A.`**：在**编辑连接** 中填入。',
+        ])], [1, 2, 3])
+
+
 class ZhRangeHyphenTests(unittest.TestCase):
     def test_numeric_ranges_still_flagged(self):
         lines = [
