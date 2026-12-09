@@ -260,7 +260,8 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Agents | Agents | Agents | — | Main nav item. Hard-coded in `web/app/components/main-nav/routes.ts`, so English in every locale. |
 | Dify agents | Dify Agent | Dify エージェント | agent-roster.roster.tabs.dify | Tab on the Agents page for agents built in Dify |
 | External agents | 外部 Agent | 外部エージェント | agent-roster.roster.tabs.external | Tab on the Agents page for connected external agents |
-| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0 |
+| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0. Removed in v1.21.0 in favor of Published apps; kept for the Cloud docs until Cloud runs v1.21.0, then delete |
+| Published apps | 已发布应用 | 公開済みアプリ | navigation.mainNav.publishedApps | Main nav item and the title of the page it opens, where members open the workspace's published apps. Replaced Web apps in v1.21.0 |
 | Integrations | 集成 | 連携 | navigation.mainNav.integrations | Main nav label; the hub for model providers, tools, triggers, and other extensions. Renamed from "Plugins" in v1.15.0. A click path that starts from the main nav uses this label (ja 連携, not the hub header's 統合). |
 | Tools | 工具 | ツール | navigation.menus.tools | Integrations hub sidebar group that holds Tool Plugin, MCP, Workflow as Tool, and Swagger API as Tool; not a main nav item |
 | Skills | Skills | Skills | navigation.mainNav.skills | Main navigation label for the workspace skill library; English in all locales. The page title (`skill.skillManagement.title`) is also "Skills" in every locale since dify #41242. |
@@ -338,6 +339,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Authorize difyctl | 授权 difyctl | difyctl を認証 | device-flow.codeEntry.title | Title of the page where a `difyctl` sign-in is approved |
 | Authorize | 授权 | 認証する | device-flow.authorize.approve | Button on that page that approves the sign-in |
 | Members | 成员 | メンバー | navigation.settings.members | |
+| Invited | 已邀请 | 招待済み | workspace-members.members.invited | Status of an invitee in the member list until they accept |
+| Resend invitation | 重新发送邀请 | 招待を再送信 | workspace-members.members.resendInvitation | Item in an invitee's **…** menu |
+| Revoke invitation | 撤回邀请 | 招待を取り消す | workspace-members.members.revokeInvitation | Item in an invitee's **…** menu, and the confirm button of the dialog it opens |
 | Model Provider | 模型供应商 | モデルプロバイダー | navigation.settings.provider | Moved from Settings to Integrations hub in v1.15.0 |
 | Data Source | 数据来源 | データソース | navigation.settings.dataSource | Moved from Settings to Integrations hub in v1.15.0 |
 | Custom Endpoint | 自定义端点 | カスタム API | navigation.settings.customEndpoint | Renamed from "API Extension" in v1.15.0; moved from Settings to Integrations hub |
@@ -358,7 +362,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | AI credits | AI 消息额度 | AI クレジット | model-provider.modelProvider.card.aiCreditsOption | Renamed from "Message Credits" in v1.13.1. Lowercase c, as the UI renders it; the section header is the all-caps `model-provider.modelProvider.quotaLabel`. |
 | Usage Priority | 使用优先级 | 使用優先順位 | model-provider.modelProvider.card.usagePriority | New in v1.13.1. Determines fallback order between API Key and AI credits. Cloud only, for providers that AI credits cover; it sits in the popover the provider card's button opens |
 | API Key | API Key | API キー | model-provider.modelProvider.card.apiKeyOption | New in v1.13.1. Model provider credential option alongside AI credits. |
-| Add API Key | 添加 API 密钥 | API キーを追加 | model-provider.modelProvider.auth.addApiKey | Model provider card button until the provider has a key, then **Configure**. The popover it opens holds a second **Add API Key** that opens the key form. Data sources and tool plugins use plugin.auth.addApi |
+| Add API Key | 添加 API 密钥 | API キーを追加 | model-provider.modelProvider.auth.addApiKey | Model provider card button until the provider has a key, then **Configure**. The popover it opens holds a second **Add API Key** that opens the key form. Data sources and tool plugins use plugin.auth.common.addApiKey |
 | Channels | 渠道 | チャネル | contacts.imPlatform.title | Settings tab where owners and admins connect the workspace's IM for Human Input requests |
 
 ### Integrations Hub
@@ -389,7 +393,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Exclude selected | 排除选定 | 選択したものを除外する | plugin.autoUpdate.scopeMode.exclude | Scope option |
 | Only selected | 仅选定 | 選択されたもののみ | plugin.autoUpdate.upgradeMode.partial | Scope option; the key sits under upgradeMode, not scopeMode |
 | Endpoints | API 端点 | エンドポイント | plugin.detailPanel.endpoints | Section of an integration's detail panel, shown when the integration declares endpoints. The en UI renders ENDPOINTS |
-| Add API Key | 添加 API Key | APIキーを追加してください | plugin.auth.addApi | Credential button for data sources (**Configure** menu) and for tool plugins that also offer OAuth. Model providers use model-provider.modelProvider.auth.addApiKey. REVIEW: ja is a request sentence; ja docs write API キーを追加 |
+| Add API key | 添加 API 密钥 | APIキーを追加 | plugin.auth.common.addApiKey | Credential button for data sources (**Configure** menu) and for tool plugins that also offer OAuth. Lowercase k, as stored. Model providers use model-provider.modelProvider.auth.addApiKey (Add API Key) |
 | File Security Scan | 文件安全扫描 | ファイルセキュリティスキャン | file-scan.settings.title | Integrations hub entry and page where a workspace connects malware scanners. Shown only when the deployment sets `FILE_SCAN_ENABLED` |
 | Add scanner | 添加扫描服务 | スキャナーを追加 | file-scan.scanner.add | Button on the File Security Scan page |
 | Custom Endpoint | 自定义端点 | カスタム API | file-scan.type.customEndpoint | Scanner type in the Add scanner dialog. Same label as the hub's Custom Endpoint section (navigation.settings.customEndpoint), which holds API-based extensions; the two are unrelated |

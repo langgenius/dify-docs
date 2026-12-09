@@ -249,6 +249,7 @@
 | Dify agents | Dify Agent | Dify エージェント |
 | External agents | 外部 Agent | 外部エージェント |
 | Web apps | WEB APPS | Webアプリ |
+| Published apps | 已发布应用 | 公開済みアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
 | Skills | Skills | Skills |
@@ -320,6 +321,9 @@
 | Resources | 资源 | リソース |
 | Manage workspaces | 管理工作空间 | ワークスペースの管理 |
 | Members | 成员 | メンバー |
+| Invited | 已邀请 | 招待済み |
+| Resend invitation | 重新发送邀请 | 招待を再送信 |
+| Revoke invitation | 撤回邀请 | 招待を取り消す |
 | Model Provider | 模型供应商 | モデルプロバイダー |
 | Data Source | 数据来源 | データソース |
 | Custom Endpoint | 自定义端点 | カスタム API |
@@ -371,7 +375,7 @@
 | Exclude selected | 排除选定 | 選択したものを除外する |
 | Only selected | 仅选定 | 選択されたもののみ |
 | Endpoints | API 端点 | エンドポイント |
-| Add API Key | 添加 API Key | APIキーを追加してください |
+| Add API key | 添加 API 密钥 | APIキーを追加 |
 | File Security Scan | 文件安全扫描 | ファイルセキュリティスキャン |
 | Add scanner | 添加扫描服务 | スキャナーを追加 |
 | Custom Endpoint | 自定义端点 | カスタム API |
