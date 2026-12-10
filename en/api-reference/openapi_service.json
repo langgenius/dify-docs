@@ -11994,6 +11994,22 @@
                       "status": 400
                     }
                   },
+                  "invalid_param_blacklist": {
+                    "summary": "invalid_param (blacklist)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "File extension '.exe' is not allowed for security reasons",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_filename": {
+                    "summary": "invalid_param (filename)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Filename contains invalid characters",
+                      "status": 400
+                    }
+                  },
                   "no_file_uploaded": {
                     "summary": "no_file_uploaded",
                     "value": {
@@ -12013,7 +12029,7 @@
                 }
               }
             },
-            "description": "- `no_file_uploaded` : No file was provided in the request.\n- `filename_not_exists_error` : The uploaded file has no filename.\n- `too_many_files` : Only one file is allowed per request."
+            "description": "- `no_file_uploaded` : No file was provided in the request.\n- `filename_not_exists_error` : The uploaded file has no filename.\n- `too_many_files` : Only one file is allowed per request.\n- `invalid_param` : The filename contains `/` or `\\`.\n- `invalid_param` : The file's extension is on the deployment's security blacklist."
           },
           "403": {
             "content": {
@@ -12040,14 +12056,14 @@
                     "summary": "file_too_large",
                     "value": {
                       "code": "file_too_large",
-                      "message": "File size exceeded.",
+                      "message": "",
                       "status": 413
                     }
                   }
                 }
               }
             },
-            "description": "`file_too_large` : The file exceeds the upload size limit."
+            "description": "`file_too_large` : The file exceeds the upload size limit. `message` is an empty string, so rely on `code` and the status."
           },
           "415": {
             "content": {
@@ -12064,7 +12080,7 @@
                 }
               }
             },
-            "description": "`unsupported_file_type` : The file type is not supported."
+            "description": "`unsupported_file_type` : The file part has no content type."
           }
         },
         "summary": "Upload Pipeline File",
@@ -19597,7 +19613,7 @@
     },
     "/datasets/{dataset_id}/pipeline/datasource-plugins": {
       "get": {
-        "description": "Returns the datasource nodes configured in the knowledge pipeline, each with the plugin it uses and the metadata needed to run it.",
+        "description": "Returns the datasource nodes configured in the knowledge pipeline, each with the plugin it uses and the metadata needed to run it.\n\nA knowledge base API key can use only datasource credentials shared with all team members. Credentials a member keeps to themselves or shares with selected members only don't appear here. To use one through the API, share it with all team members.",
         "operationId": "listDatasourcePlugins",
         "parameters": [
           {
@@ -19651,7 +19667,7 @@
                   "items": {
                     "properties": {
                       "credentials": {
-                        "description": "Credentials available for authenticating with this datasource.",
+                        "description": "Credentials this API key can use: those shared with all team members, and older credentials with no owner.",
                         "items": {
                           "properties": {
                             "id": {
@@ -19659,7 +19675,7 @@
                               "type": "string"
                             },
                             "is_default": {
-                              "description": "Whether this credential is the default for the provider.",
+                              "description": "Whether this credential is the workspace default for the provider. The default can be a credential this key can't see, in which case no item is `true`. Runs that omit `credential_id` use the node's saved credential before the default.",
                               "type": "boolean"
                             },
                             "name": {
@@ -19717,17 +19733,25 @@
               "application/json": {
                 "examples": {
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param (no pipeline)",
                     "value": {
                       "code": "invalid_param",
                       "message": "Pipeline not found",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_version": {
+                    "summary": "invalid_param (version)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Pipeline or workflow not found",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : The knowledge base has no processing pipeline configured."
+            "description": "- `invalid_param` : The knowledge base has no processing pipeline configured.\n- `invalid_param` : The requested pipeline version doesn't exist, for example the published version (`is_published` defaults to `true`) of a pipeline that has never been published.\n- `invalid_param` : `is_published` isn't a valid boolean."
           },
           "403": {
             "content": {
@@ -19787,7 +19811,7 @@
     },
     "/datasets/{dataset_id}/pipeline/datasource/nodes/{node_id}/run": {
       "post": {
-        "description": "Runs a single datasource node in the knowledge pipeline and streams its execution events.",
+        "description": "Runs a single datasource node in the knowledge pipeline and streams its execution events. Errors during the run, including a credential the API key can't use, arrive as a `datasource_error` event in an HTTP 200 stream.",
         "operationId": "runDatasourceNode",
         "parameters": [
           {
@@ -19816,12 +19840,12 @@
               "schema": {
                 "properties": {
                   "credential_id": {
-                    "description": "ID of the credential to authenticate with the datasource, from the `credentials` array of [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins).",
+                    "description": "ID of a credential from the `credentials` array of [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins), shared with all team members.\n\nOmit it, or send `null` or an empty string, to fall back to the credential saved on the node, then the workspace default if it's shared, then the oldest shared credential.\n\nA credential this key can't use, whether sent here or saved on the node, returns `Credential not found` instead of falling back: the stream carries a `datasource_error` event with that `error`.\n\nThe same event appears when the datasource needs a credential and none is shared.",
                     "nullable": true,
                     "type": "string"
                   },
                   "datasource_type": {
-                    "description": "Type of the datasource.",
+                    "description": "Type of the datasource. A `local_file` node can't run here; the stream returns a `datasource_error` event. Run local files through [Run Pipeline](/en/api-reference/knowledge-pipeline/run-pipeline) instead.",
                     "enum": [
                       "online_document",
                       "local_file",
@@ -19856,7 +19880,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "description": "Server-Sent Events stream of node execution progress and results. See [SSE Streaming](/en/api-reference/guides/streaming) for parsing.",
+                  "description": "Server-Sent Events stream. See [SSE Streaming](/en/api-reference/guides/streaming) for parsing.\n\nEvents:\n\n- `datasource_processing`: progress, with `total` and `completed`\n- `datasource_completed`: the result, with `data`, `total`, `completed`, and `time_consuming`\n- `datasource_error`: the run failed, and `error` says why, for example:\n  - `Workflow not initialized`: no version matches `is_published`\n  - `Datasource type does not match the workflow node`\n  - `Datasource node data not found`\n  - `Credential not found`",
                   "type": "string"
                 }
               }
@@ -19878,7 +19902,7 @@
                 }
               }
             },
-            "description": "`invalid_param` : The knowledge base has no processing pipeline configured, or the request body failed validation."
+            "description": "`invalid_param` : The knowledge base has no processing pipeline configured."
           },
           "403": {
             "content": {
@@ -19921,6 +19945,23 @@
               }
             },
             "description": "`not_found` : No knowledge base matches `dataset_id`."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"value_error\", \"loc\": [\"credential_id\"], \"msg\": \"Value error, must be a valid UUID\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : The request body failed validation, such as a missing `inputs`, a field of the wrong type, or a `credential_id` that isn't a UUID. `message` holds the validation errors as a JSON string."
           }
         },
         "summary": "Run Datasource Node",
@@ -19938,7 +19979,7 @@
     },
     "/datasets/{dataset_id}/pipeline/run": {
       "post": {
-        "description": "Runs the full knowledge pipeline over one or more datasources. `response_mode` selects a streaming or blocking response.",
+        "description": "Runs the knowledge pipeline over one or more datasource items.\n\n- **Published run** (`is_published` is `true`): creates a document for each item (a drive folder adds one per file), queues them for indexing, and returns the batch and its documents as JSON, whatever `response_mode` says.\n- **Draft run** (`is_published` is `false`): runs the current draft to test unpublished changes, and returns its result in the `response_mode` you choose.\n\nA knowledge base API key can use only datasource credentials shared with all team members. For `online_document` and `online_drive` items, pass a shared `credential_id` on each item.\n\nAn item without `credential_id` falls back to the credential saved on the pipeline's datasource node. If that credential isn't shared with all team members, the run fails with 404, even when shared credentials exist.",
         "operationId": "runPipeline",
         "parameters": [
           {
@@ -19977,7 +20018,7 @@
                   "value": {
                     "datasource_info_list": [
                       {
-                        "credential_id": "cred-789xyz",
+                        "credential_id": "c1d2e3f4-a5b6-7890-abcd-ef1234567890",
                         "page": {
                           "page_id": "pg-def456",
                           "page_name": "Product Roadmap",
@@ -19999,6 +20040,7 @@
                     "datasource_info_list": [
                       {
                         "bucket": "my-bucket",
+                        "credential_id": "d2e3f4a5-b6c7-8901-bcde-f12345678901",
                         "id": "file-abc123",
                         "name": "meeting-notes.docx",
                         "type": "file"
@@ -20054,7 +20096,8 @@
                         {
                           "properties": {
                             "credential_id": {
-                              "description": "Credential for authenticating with the external platform. Managed via the Dify console. If omitted, the provider's default credential is used.",
+                              "description": "ID of a credential from the `credentials` array of [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins); it must be shared with all team members.\n\nIf omitted, the run uses the credential saved on the pipeline's datasource node, then the workspace default if it's shared, then the oldest shared credential.\n\nA credential this key can't use, whether sent here or saved on the node, fails the request with 404 instead of falling back.",
+                              "format": "uuid",
                               "type": "string"
                             },
                             "page": {
@@ -20114,6 +20157,11 @@
                               "description": "Storage bucket name. Required by some drive providers (e.g., S3-compatible stores); omit if the provider does not use buckets.",
                               "type": "string"
                             },
+                            "credential_id": {
+                              "description": "ID of a credential from the `credentials` array of [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins); it must be shared with all team members.\n\nIf omitted, the run uses the credential saved on the pipeline's datasource node, then the workspace default if it's shared, then the oldest shared credential.\n\nA credential this key can't use, whether sent here or saved on the node, fails the request with 404 instead of falling back.",
+                              "format": "uuid",
+                              "type": "string"
+                            },
                             "id": {
                               "description": "File or folder ID.",
                               "type": "string"
@@ -20162,7 +20210,7 @@
                     "type": "boolean"
                   },
                   "response_mode": {
-                    "description": "Response mode for the pipeline execution. `streaming` returns a Server-Sent Events stream, `blocking` waits and returns the complete result.",
+                    "description": "Response mode for a draft run: `streaming` returns a Server-Sent Events stream, `blocking` waits and returns the complete result. A published run ignores it and always returns JSON.",
                     "enum": [
                       "streaming",
                       "blocking"
@@ -20170,7 +20218,7 @@
                     "type": "string"
                   },
                   "start_node_id": {
-                    "description": "ID of the node to start execution from, from [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins).",
+                    "description": "ID of the datasource node to start from, from [List Datasource Plugins](/en/api-reference/knowledge-pipeline/list-datasource-plugins). Its type must match `datasource_type`.",
                     "type": "string"
                   }
                 },
@@ -20193,15 +20241,52 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "published": {
+                    "summary": "Response Example - Published run",
+                    "value": {
+                      "batch": "20250306150245647595",
+                      "dataset": {
+                        "chunk_structure": "text_model",
+                        "description": "",
+                        "id": "c42e2a6e-40b3-4330-96f8-f1e4d768e8c9",
+                        "name": "Product Documentation"
+                      },
+                      "documents": [
+                        {
+                          "data_source_info": {
+                            "credential_id": "c1d2e3f4-a5b6-7890-abcd-ef1234567890",
+                            "page": {
+                              "page_id": "pg-def456",
+                              "page_name": "Product Roadmap",
+                              "type": "page"
+                            },
+                            "workspace_id": "ws-abc123"
+                          },
+                          "data_source_type": "online_document",
+                          "enabled": true,
+                          "error": null,
+                          "id": "a8e0e5b5-78c6-4130-a5ce-25feb0e0b4ac",
+                          "indexing_status": "waiting",
+                          "name": "Product Roadmap",
+                          "position": 1
+                        }
+                      ]
+                    }
+                  },
                   "success": {
-                    "summary": "Blocking Response Example",
+                    "summary": "Response Example - Draft run, blocking",
                     "value": {
                       "data": {
                         "created_at": 1741267200,
+                        "elapsed_time": 9.82,
+                        "error": null,
                         "finished_at": 1741267210,
                         "id": "f1e2d3c4-b5a6-7890-abcd-ef0987654321",
                         "outputs": {},
-                        "status": "succeeded"
+                        "status": "succeeded",
+                        "total_steps": 4,
+                        "total_tokens": 0,
+                        "workflow_id": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e"
                       },
                       "task_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
                       "workflow_run_id": "f1e2d3c4-b5a6-7890-abcd-ef0987654321"
@@ -20209,19 +20294,163 @@
                   }
                 },
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Complete pipeline execution result. Returned when `response_mode` is `blocking`.",
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "batch": {
+                          "description": "Batch ID shared by the documents this run created.",
+                          "type": "string"
+                        },
+                        "dataset": {
+                          "description": "The knowledge base the documents belong to.",
+                          "properties": {
+                            "chunk_structure": {
+                              "description": "Chunk structure of the knowledge base, such as `text_model`.",
+                              "type": "string"
+                            },
+                            "description": {
+                              "description": "Knowledge base description. An empty string if not set.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "Knowledge base ID.",
+                              "type": "string"
+                            },
+                            "name": {
+                              "description": "Knowledge base name.",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "documents": {
+                          "description": "Documents this run created and queued for indexing.",
+                          "items": {
+                            "properties": {
+                              "data_source_info": {
+                                "additionalProperties": true,
+                                "description": "Datasource details of the document. For `online_document` and `online_drive` items, includes the `credential_id` the run uses.",
+                                "nullable": true,
+                                "type": "object"
+                              },
+                              "data_source_type": {
+                                "description": "Datasource type of the document, matching `datasource_type`.",
+                                "type": "string"
+                              },
+                              "enabled": {
+                                "description": "Whether the document is enabled.",
+                                "type": "boolean"
+                              },
+                              "error": {
+                                "description": "Error message if processing failed. `null` when no error.",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "id": {
+                                "description": "Document ID.",
+                                "type": "string"
+                              },
+                              "indexing_status": {
+                                "description": "Indexing status. `waiting` while the document is queued.",
+                                "type": "string"
+                              },
+                              "name": {
+                                "description": "Document name.",
+                                "type": "string"
+                              },
+                              "position": {
+                                "description": "Position of the document in the knowledge base.",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "title": "Published run",
+                      "type": "object"
+                    },
+                    {
+                      "description": "Complete pipeline execution result. Returned for a draft run when `response_mode` is `blocking`.",
+                      "properties": {
+                        "data": {
+                          "description": "The run's result.",
+                          "properties": {
+                            "created_at": {
+                              "description": "Unix timestamp of when the run was created.",
+                              "type": "integer"
+                            },
+                            "elapsed_time": {
+                              "description": "Total time elapsed, in seconds.",
+                              "type": "number"
+                            },
+                            "error": {
+                              "description": "Error message if the run failed. `null` otherwise.",
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "finished_at": {
+                              "description": "Unix timestamp of when the run finished. `null` if it hasn't finished.",
+                              "nullable": true,
+                              "type": "integer"
+                            },
+                            "id": {
+                              "description": "Pipeline run ID, the same as `workflow_run_id`.",
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "outputs": {
+                              "additionalProperties": true,
+                              "description": "Output variables of the run. Can be `null`.",
+                              "nullable": true,
+                              "type": "object"
+                            },
+                            "status": {
+                              "description": "Run status, such as `succeeded`, `failed`, `stopped`, or `partial-succeeded`.",
+                              "type": "string"
+                            },
+                            "total_steps": {
+                              "description": "Total number of steps executed.",
+                              "type": "integer"
+                            },
+                            "total_tokens": {
+                              "description": "Total tokens consumed across all nodes.",
+                              "type": "integer"
+                            },
+                            "workflow_id": {
+                              "description": "ID of the pipeline workflow that ran.",
+                              "format": "uuid",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "task_id": {
+                          "description": "Task ID of the run.",
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "workflow_run_id": {
+                          "description": "ID of the pipeline run.",
+                          "format": "uuid",
+                          "type": "string"
+                        }
+                      },
+                      "title": "Draft run (blocking)",
+                      "type": "object"
+                    }
+                  ]
                 }
               },
               "text/event-stream": {
                 "schema": {
-                  "description": "Server-Sent Events stream. Returned when `response_mode` is `streaming`; see [SSE Streaming](/en/api-reference/guides/streaming) for the wire format.\n\nKey events:\n\n- `workflow_started`: execution began\n- `node_started` / `node_finished`: per-node progress with `node_id`, `node_type`, `status`, `inputs`, `outputs`\n- `workflow_finished`: final result with `status`, `outputs`, `total_tokens`, `elapsed_time`\n- `ping`: keepalive",
+                  "description": "Server-Sent Events stream. Returned for a draft run when `response_mode` is `streaming`; see [SSE Streaming](/en/api-reference/guides/streaming) for the wire format.\n\nKey events:\n\n- `workflow_started`: execution began\n- `node_started` / `node_finished`: per-node progress with `node_id`, `node_type`, `status`, `inputs`, `outputs`\n- `workflow_finished`: final result with `status`, `outputs`, `total_tokens`, `elapsed_time`\n- `ping`: keepalive",
                   "type": "string"
                 }
               }
             },
-            "description": "Pipeline execution result. Format depends on `response_mode`: streaming returns a `text/event-stream`, blocking returns a JSON object."
+            "description": "Run result. Its format depends on the run:\n\n- **Published run**: a JSON object with the batch and the documents it created, whatever `response_mode` says.\n- **Draft run, `blocking`**: a JSON object with the run result.\n- **Draft run, `streaming`**: a `text/event-stream`."
           },
           "400": {
             "content": {
@@ -20258,11 +20487,43 @@
                       "message": "\"quarterly-report.pdf\" could not be scanned for malware because it is encrypted or password-protected. Remove the password and upload it again.",
                       "status": 400
                     }
+                  },
+                  "invalid_param_credential_id": {
+                    "summary": "invalid_param (credential_id)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "must be a valid UUID",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_drive_folder": {
+                    "summary": "invalid_param (drive folder)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Missing drive folder ID",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_local_file": {
+                    "summary": "invalid_param (local file)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Upload files no longer exist: ['a1b2c3d4-e5f6-7890-abcd-ef1234567890']",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_start_node": {
+                    "summary": "invalid_param (start node)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Datasource node data not found",
+                      "status": 400
+                    }
                   }
                 }
               }
             },
-            "description": "- `invalid_param` : The knowledge base has no processing pipeline configured, or the request body failed validation.\n- `invalid_param` : A required pipeline input is missing from `inputs`, or a value fails its variable's validation, such as text over the maximum length or a non-numeric string for a number.\n- `invalid_param` : `is_published` is `true` and the pipeline has no published version, or `is_published` is `false` and the pipeline has no draft.\n- `invalid_param` : On Dify Cloud, a published run sends more than one item on a plan without batch upload, more items than the batch upload limit, or more items than the workspace's remaining document quota.\n- `invalid_param` : In a draft run (`is_published` is `false`), the knowledge base's file security scan blocked the file of a `local_file` item. `message` says why. A published run still returns 200, because it scans the file later. The blocked file's document then ends with `indexing_status` `error` and the same text in its `error`."
+            "description": "- `invalid_param` : The knowledge base has no processing pipeline configured, or the request body failed validation.\n- `invalid_param` : A required pipeline input is missing from `inputs`, or a value fails its variable's validation, such as text over the maximum length or a non-numeric string for a number.\n- `invalid_param` : `is_published` is `true` and the pipeline has no published version, or `is_published` is `false` and the pipeline has no draft.\n- `invalid_param` : On Dify Cloud, a published run sends more than one item on a plan without batch upload, more items than the batch upload limit, or more items than the workspace's remaining document quota.\n- `invalid_param` : In a draft run, the file security scan blocked a `local_file` item's file. `message` says why. A published run returns 200 and scans later, and a blocked file's document gets `indexing_status` `error`, with the reason in `error`.\n- `invalid_param` : `start_node_id` isn't a datasource node whose type matches `datasource_type`.\n- `invalid_param` : An item's `credential_id` isn't a string, or it (or the credential saved on the node) isn't a valid UUID.\n- `invalid_param` : An `online_drive` item has `type` `folder` but no `id`.\n- `invalid_param` : While Dify listed the folder, the drive plugin reported an error or returned a repeated or missing page cursor.\n- `invalid_param` : In a published run, a `local_file` item has no `reference`, or its `reference` isn't a file uploaded to this workspace."
           },
           "403": {
             "content": {
@@ -20294,17 +20555,25 @@
               "application/json": {
                 "examples": {
                   "not_found": {
-                    "summary": "not_found",
+                    "summary": "not_found (knowledge base)",
                     "value": {
                       "code": "not_found",
                       "message": "Dataset not found",
+                      "status": 404
+                    }
+                  },
+                  "not_found_credential": {
+                    "summary": "not_found (credential)",
+                    "value": {
+                      "code": "not_found",
+                      "message": "Datasource credential not available.",
                       "status": 404
                     }
                   }
                 }
               }
             },
-            "description": "`not_found` : No knowledge base matches `dataset_id`."
+            "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : For an `online_document` or `online_drive` item, the credential named by `credential_id`, or saved on the datasource node when the item has none, isn't a credential of this datasource shared with all team members.\n- `not_found` : The datasource needs a credential, and none is shared with all team members."
           },
           "500": {
             "content": {
@@ -20314,14 +20583,14 @@
                     "summary": "pipeline_run_error",
                     "value": {
                       "code": "pipeline_run_error",
-                      "message": "Pipeline execution failed: connection timeout",
+                      "message": "An error occurred while running the pipeline.",
                       "status": 500
                     }
                   }
                 }
               }
             },
-            "description": "`pipeline_run_error` : An unexpected error occurred while preparing or starting the run, such as a failed call to a datasource plugin."
+            "description": "`pipeline_run_error` : An unexpected error occurred while preparing or starting the run, such as the plugin service failing while Dify lists a drive folder's contents. `message` is always the same text; the cause goes to the server log."
           }
         },
         "summary": "Run Pipeline",

@@ -11994,6 +11994,22 @@
                       "status": 400
                     }
                   },
+                  "invalid_param_blacklist": {
+                    "summary": "invalid_param（黑名单）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "File extension '.exe' is not allowed for security reasons",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_filename": {
+                    "summary": "invalid_param（文件名）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Filename contains invalid characters",
+                      "status": 400
+                    }
+                  },
                   "no_file_uploaded": {
                     "summary": "no_file_uploaded",
                     "value": {
@@ -12013,7 +12029,7 @@
                 }
               }
             },
-            "description": "- `no_file_uploaded` : 请求中未提供文件。\n- `filename_not_exists_error` : 上传的文件没有文件名。\n- `too_many_files` : 每次请求仅允许一个文件。"
+            "description": "- `no_file_uploaded` : 请求中未提供文件。\n- `filename_not_exists_error` : 上传的文件没有文件名。\n- `too_many_files` : 每次请求仅允许一个文件。\n- `invalid_param` : 文件名包含 `/` 或 `\\`。\n- `invalid_param` : 文件扩展名已列入部署安全黑名单。"
           },
           "403": {
             "content": {
@@ -12040,14 +12056,14 @@
                     "summary": "file_too_large",
                     "value": {
                       "code": "file_too_large",
-                      "message": "File size exceeded.",
+                      "message": "",
                       "status": 413
                     }
                   }
                 }
               }
             },
-            "description": "`file_too_large` : 文件超出上传大小限制。"
+            "description": "`file_too_large` : 文件超出上传大小限制。`message` 为空字符串，请以 `code` 和状态码为准。"
           },
           "415": {
             "content": {
@@ -12064,7 +12080,7 @@
                 }
               }
             },
-            "description": "`unsupported_file_type` : 不支持的文件类型。"
+            "description": "`unsupported_file_type` : 上传文件时未指定内容类型（Content-Type）。"
           }
         },
         "summary": "上传流水线文件",
@@ -19597,7 +19613,7 @@
     },
     "/datasets/{dataset_id}/pipeline/datasource-plugins": {
       "get": {
-        "description": "返回知识流水线中已配置的数据源节点，每个节点包含其使用的插件，以及运行该节点所需的元数据。",
+        "description": "返回知识流水线中已配置的数据源节点，每个节点包含其使用的插件，以及运行该节点所需的元数据。\n\n知识库 API 密钥只能使用对全体团队成员共享的数据源凭据。成员将凭据设为仅自己可用或仅共享给部分成员时，该凭据不会出现在这里。如需通过 API 使用，将其共享给全体团队成员。",
         "operationId": "listDatasourcePluginsZh",
         "parameters": [
           {
@@ -19651,7 +19667,7 @@
                   "items": {
                     "properties": {
                       "credentials": {
-                        "description": "可用于对该数据源进行认证的凭证列表。",
+                        "description": "该 API 密钥可使用的凭据：对全体团队成员共享的凭据，以及没有所有者的早期凭据。",
                         "items": {
                           "properties": {
                             "id": {
@@ -19659,7 +19675,7 @@
                               "type": "string"
                             },
                             "is_default": {
-                              "description": "该凭证是否为提供商的默认凭证。",
+                              "description": "该凭据是否为工作空间中该供应商的默认凭据。默认凭据可能是此密钥看不到的凭据，此时所有条目都不为 `true`。运行时如果省略 `credential_id`，会先使用节点上保存的凭据，再考虑默认凭据。",
                               "type": "boolean"
                             },
                             "name": {
@@ -19717,17 +19733,25 @@
               "application/json": {
                 "examples": {
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param（无流水线）",
                     "value": {
                       "code": "invalid_param",
                       "message": "Pipeline not found",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_version": {
+                    "summary": "invalid_param（版本）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Pipeline or workflow not found",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : 该知识库未配置处理流水线。"
+            "description": "- `invalid_param` : 该知识库未配置处理流水线。\n- `invalid_param` : 请求的流水线版本不存在，例如流水线从未发布过，却请求已发布版本（`is_published` 默认为 `true`）。\n- `invalid_param` : `is_published` 不是有效的布尔值。"
           },
           "403": {
             "content": {
@@ -19787,7 +19811,7 @@
     },
     "/datasets/{dataset_id}/pipeline/datasource/nodes/{node_id}/run": {
       "post": {
-        "description": "运行知识流水线中的单个数据源节点，并流式返回其执行事件。",
+        "description": "运行知识流水线中的单个数据源节点，并流式返回其执行事件。运行中的错误（包括 API 密钥无法使用的凭据）会以 `datasource_error` 事件出现在 HTTP 200 的流中。",
         "operationId": "runDatasourceNodeZh",
         "parameters": [
           {
@@ -19816,12 +19840,12 @@
               "schema": {
                 "properties": {
                   "credential_id": {
-                    "description": "用于向数据源认证的凭证 ID，来自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins) 的 `credentials` 数组。",
+                    "description": "凭据 ID，取自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins) 的 `credentials` 数组，且必须是对全体团队成员共享的凭据。\n\n省略、传 `null` 或空字符串时，依次回退到节点上保存的凭据、已共享的工作空间默认凭据、最早创建的共享凭据。\n\n无论是此处传入的还是节点上保存的凭据，只要此密钥无法使用，就会返回 `Credential not found`，不会改用其他凭据。流中会出现 `error` 为该值的 `datasource_error` 事件。\n\n数据源需要凭据但没有任何共享凭据时，也会出现同样的事件。",
                     "nullable": true,
                     "type": "string"
                   },
                   "datasource_type": {
-                    "description": "数据源类型。",
+                    "description": "数据源类型。`local_file` 节点无法通过此接口运行，流中会返回 `datasource_error` 事件。本地文件请改用 [运行流水线](/zh/api-reference/knowledge-pipeline/run-pipeline) 运行。",
                     "enum": [
                       "online_document",
                       "local_file",
@@ -19856,7 +19880,7 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "description": "包含节点执行进度和结果的 Server-Sent Events 流。解析方式参见 [SSE 流式传输](/zh/api-reference/guides/streaming)。",
+                  "description": "Server-Sent Events 流。解析方式参见 [SSE 流式传输](/zh/api-reference/guides/streaming)。\n\n事件：\n\n- `datasource_processing`：进度，包含 `total` 和 `completed`\n- `datasource_completed`：结果，包含 `data`、`total`、`completed` 和 `time_consuming`\n- `datasource_error`：运行失败，`error` 说明原因，例如：\n  - `Workflow not initialized`：没有与 `is_published` 对应的版本\n  - `Datasource type does not match the workflow node`\n  - `Datasource node data not found`\n  - `Credential not found`",
                   "type": "string"
                 }
               }
@@ -19878,7 +19902,7 @@
                 }
               }
             },
-            "description": "`invalid_param` : 该知识库未配置处理流水线，或请求体校验失败。"
+            "description": "`invalid_param` : 该知识库未配置处理流水线。"
           },
           "403": {
             "content": {
@@ -19921,6 +19945,23 @@
               }
             },
             "description": "`not_found` : 未找到与 `dataset_id` 匹配的知识库。"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"value_error\", \"loc\": [\"credential_id\"], \"msg\": \"Value error, must be a valid UUID\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : 请求体校验失败，例如缺少 `inputs`、字段类型错误，或 `credential_id` 不是 UUID。`message` 以 JSON 字符串形式给出校验错误。"
           }
         },
         "summary": "执行数据源节点",
@@ -19938,7 +19979,7 @@
     },
     "/datasets/{dataset_id}/pipeline/run": {
       "post": {
-        "description": "对一个或多个数据源运行完整的知识流水线。`response_mode` 选择流式或阻塞响应。",
+        "description": "对一个或多个数据源条目运行知识流水线。\n\n- **已发布版本**（`is_published` 为 `true`）：为每个条目创建一个文档（在线存储的文件夹会按其中的文件逐一创建），将它们加入索引队列，并以 JSON 返回批次及其文档，不受 `response_mode` 影响。\n- **草稿版本**（`is_published` 为 `false`）：运行当前草稿以测试未发布的更改，并按所选 `response_mode` 返回结果。\n\n知识库 API 密钥只能使用对全体团队成员共享的数据源凭据。`online_document` 和 `online_drive` 条目需各自传入已共享的 `credential_id`。\n\n未传 `credential_id` 的条目会回退到流水线数据源节点上保存的凭据。如果该凭据未共享给全体团队成员，即使存在其他共享凭据，运行也会返回 404。",
         "operationId": "runPipelineZh",
         "parameters": [
           {
@@ -19977,7 +20018,7 @@
                   "value": {
                     "datasource_info_list": [
                       {
-                        "credential_id": "cred-789xyz",
+                        "credential_id": "c1d2e3f4-a5b6-7890-abcd-ef1234567890",
                         "page": {
                           "page_id": "pg-def456",
                           "page_name": "Product Roadmap",
@@ -19999,6 +20040,7 @@
                     "datasource_info_list": [
                       {
                         "bucket": "my-bucket",
+                        "credential_id": "d2e3f4a5-b6c7-8901-bcde-f12345678901",
                         "id": "file-abc123",
                         "name": "meeting-notes.docx",
                         "type": "file"
@@ -20054,7 +20096,8 @@
                         {
                           "properties": {
                             "credential_id": {
-                              "description": "用于与外部平台认证的凭证。通过 Dify 控制台管理。如省略，则使用该供应商的默认凭证。",
+                              "description": "凭据 ID，取自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins) 的 `credentials` 数组，且必须是对全体团队成员共享的凭据。\n\n省略时，依次使用流水线数据源节点上保存的凭据、已共享的工作空间默认凭据、最早创建的共享凭据。\n\n无论是此处传入的还是节点上保存的凭据，只要此密钥无法使用，请求就会返回 404，不会改用其他凭据。",
+                              "format": "uuid",
                               "type": "string"
                             },
                             "page": {
@@ -20114,6 +20157,11 @@
                               "description": "存储桶名称。部分存储供应商需要此字段（例如 S3 兼容存储）；如果供应商不使用存储桶，可省略。",
                               "type": "string"
                             },
+                            "credential_id": {
+                              "description": "凭据 ID，取自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins) 的 `credentials` 数组，且必须是对全体团队成员共享的凭据。\n\n省略时，依次使用流水线数据源节点上保存的凭据、已共享的工作空间默认凭据、最早创建的共享凭据。\n\n无论是此处传入的还是节点上保存的凭据，只要此密钥无法使用，请求就会返回 404，不会改用其他凭据。",
+                              "format": "uuid",
+                              "type": "string"
+                            },
                             "id": {
                               "description": "文件或文件夹 ID。",
                               "type": "string"
@@ -20162,7 +20210,7 @@
                     "type": "boolean"
                   },
                   "response_mode": {
-                    "description": "流水线执行的响应模式。`streaming` 返回服务器发送事件流，`blocking` 等待并返回完整结果。",
+                    "description": "草稿运行的响应模式。`streaming` 返回服务器发送事件流，`blocking` 等待并返回完整结果。已发布版本的运行会忽略此字段，始终返回 JSON。",
                     "enum": [
                       "streaming",
                       "blocking"
@@ -20170,7 +20218,7 @@
                     "type": "string"
                   },
                   "start_node_id": {
-                    "description": "开始执行的节点 ID，来自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins)。",
+                    "description": "开始执行的数据源节点 ID，来自 [获取数据源插件列表](/zh/api-reference/knowledge-pipeline/list-datasource-plugins)。该节点的类型必须与 `datasource_type` 一致。",
                     "type": "string"
                   }
                 },
@@ -20193,15 +20241,52 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "published": {
+                    "summary": "响应示例 - 已发布版本",
+                    "value": {
+                      "batch": "20250306150245647595",
+                      "dataset": {
+                        "chunk_structure": "text_model",
+                        "description": "",
+                        "id": "c42e2a6e-40b3-4330-96f8-f1e4d768e8c9",
+                        "name": "Product Documentation"
+                      },
+                      "documents": [
+                        {
+                          "data_source_info": {
+                            "credential_id": "c1d2e3f4-a5b6-7890-abcd-ef1234567890",
+                            "page": {
+                              "page_id": "pg-def456",
+                              "page_name": "Product Roadmap",
+                              "type": "page"
+                            },
+                            "workspace_id": "ws-abc123"
+                          },
+                          "data_source_type": "online_document",
+                          "enabled": true,
+                          "error": null,
+                          "id": "a8e0e5b5-78c6-4130-a5ce-25feb0e0b4ac",
+                          "indexing_status": "waiting",
+                          "name": "Product Roadmap",
+                          "position": 1
+                        }
+                      ]
+                    }
+                  },
                   "success": {
-                    "summary": "响应示例 - 阻塞式返回",
+                    "summary": "响应示例 - 草稿版本，阻塞式返回",
                     "value": {
                       "data": {
                         "created_at": 1741267200,
+                        "elapsed_time": 9.82,
+                        "error": null,
                         "finished_at": 1741267210,
                         "id": "f1e2d3c4-b5a6-7890-abcd-ef0987654321",
                         "outputs": {},
-                        "status": "succeeded"
+                        "status": "succeeded",
+                        "total_steps": 4,
+                        "total_tokens": 0,
+                        "workflow_id": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e"
                       },
                       "task_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
                       "workflow_run_id": "f1e2d3c4-b5a6-7890-abcd-ef0987654321"
@@ -20209,19 +20294,163 @@
                   }
                 },
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "完整的流水线执行结果。当 `response_mode` 为 `blocking` 时返回。",
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "batch": {
+                          "description": "本次运行所创建文档共用的批次 ID。",
+                          "type": "string"
+                        },
+                        "dataset": {
+                          "description": "文档所属的知识库。",
+                          "properties": {
+                            "chunk_structure": {
+                              "description": "知识库的分段结构，例如 `text_model`。",
+                              "type": "string"
+                            },
+                            "description": {
+                              "description": "知识库描述。未设置时为空字符串。",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "知识库 ID。",
+                              "type": "string"
+                            },
+                            "name": {
+                              "description": "知识库名称。",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "documents": {
+                          "description": "本次运行创建并加入索引队列的文档。",
+                          "items": {
+                            "properties": {
+                              "data_source_info": {
+                                "additionalProperties": true,
+                                "description": "文档的数据源详情。对于 `online_document` 和 `online_drive` 条目，包含本次运行所用的 `credential_id`。",
+                                "nullable": true,
+                                "type": "object"
+                              },
+                              "data_source_type": {
+                                "description": "文档的数据源类型，与 `datasource_type` 一致。",
+                                "type": "string"
+                              },
+                              "enabled": {
+                                "description": "文档是否已启用。",
+                                "type": "boolean"
+                              },
+                              "error": {
+                                "description": "处理失败时的错误信息。无错误时为 `null`。",
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "id": {
+                                "description": "文档 ID。",
+                                "type": "string"
+                              },
+                              "indexing_status": {
+                                "description": "索引状态。文档排队期间为 `waiting`。",
+                                "type": "string"
+                              },
+                              "name": {
+                                "description": "文档名称。",
+                                "type": "string"
+                              },
+                              "position": {
+                                "description": "文档在知识库中的位置。",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "title": "已发布版本运行",
+                      "type": "object"
+                    },
+                    {
+                      "description": "完整的流水线执行结果。草稿运行且 `response_mode` 为 `blocking` 时返回。",
+                      "properties": {
+                        "data": {
+                          "description": "运行结果。",
+                          "properties": {
+                            "created_at": {
+                              "description": "运行创建时的 Unix 时间戳。",
+                              "type": "integer"
+                            },
+                            "elapsed_time": {
+                              "description": "总耗时（秒）。",
+                              "type": "number"
+                            },
+                            "error": {
+                              "description": "运行失败时的错误消息。否则为 `null`。",
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "finished_at": {
+                              "description": "运行结束时的 Unix 时间戳。尚未结束时为 `null`。",
+                              "nullable": true,
+                              "type": "integer"
+                            },
+                            "id": {
+                              "description": "流水线运行 ID，与 `workflow_run_id` 相同。",
+                              "format": "uuid",
+                              "type": "string"
+                            },
+                            "outputs": {
+                              "additionalProperties": true,
+                              "description": "运行的输出变量。可能为 `null`。",
+                              "nullable": true,
+                              "type": "object"
+                            },
+                            "status": {
+                              "description": "运行状态，例如 `succeeded`、`failed`、`stopped` 或 `partial-succeeded`。",
+                              "type": "string"
+                            },
+                            "total_steps": {
+                              "description": "已执行的总步数。",
+                              "type": "integer"
+                            },
+                            "total_tokens": {
+                              "description": "所有节点消耗的 token 总数。",
+                              "type": "integer"
+                            },
+                            "workflow_id": {
+                              "description": "所运行的流水线工作流 ID。",
+                              "format": "uuid",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "task_id": {
+                          "description": "本次运行的任务 ID。",
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "workflow_run_id": {
+                          "description": "流水线运行 ID。",
+                          "format": "uuid",
+                          "type": "string"
+                        }
+                      },
+                      "title": "草稿运行（blocking）",
+                      "type": "object"
+                    }
+                  ]
                 }
               },
               "text/event-stream": {
                 "schema": {
-                  "description": "Server-Sent Events 流。当 `response_mode` 为 `streaming` 时返回；线路格式参见 [SSE 流式传输](/zh/api-reference/guides/streaming)。\n\n主要事件：\n\n- `workflow_started`：执行开始\n- `node_started` / `node_finished`：逐节点进度，包含 `node_id`、`node_type`、`status`、`inputs`、`outputs`\n- `workflow_finished`：最终结果，包含 `status`、`outputs`、`total_tokens`、`elapsed_time`\n- `ping`：心跳保活",
+                  "description": "Server-Sent Events 流。草稿运行且 `response_mode` 为 `streaming` 时返回；数据格式参见 [SSE 流式传输](/zh/api-reference/guides/streaming)。\n\n主要事件：\n\n- `workflow_started`：执行开始\n- `node_started` / `node_finished`：逐节点进度，包含 `node_id`、`node_type`、`status`、`inputs`、`outputs`\n- `workflow_finished`：最终结果，包含 `status`、`outputs`、`total_tokens`、`elapsed_time`\n- `ping`：心跳保活",
                   "type": "string"
                 }
               }
             },
-            "description": "流水线执行结果。格式取决于 `response_mode`：流式返回 `text/event-stream`，阻塞返回完整的 JSON 结果。"
+            "description": "运行结果，格式取决于运行方式：\n\n- **已发布版本**：包含批次及所创建文档的 JSON 对象，不受 `response_mode` 影响。\n- **草稿版本，`blocking`**：包含运行结果的 JSON 对象。\n- **草稿版本，`streaming`**：`text/event-stream`。"
           },
           "400": {
             "content": {
@@ -20258,11 +20487,43 @@
                       "message": "\"quarterly-report.pdf\" could not be scanned for malware because it is encrypted or password-protected. Remove the password and upload it again.",
                       "status": 400
                     }
+                  },
+                  "invalid_param_credential_id": {
+                    "summary": "invalid_param（credential_id）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "must be a valid UUID",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_drive_folder": {
+                    "summary": "invalid_param（存储文件夹）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Missing drive folder ID",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_local_file": {
+                    "summary": "invalid_param（本地文件）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Upload files no longer exist: ['a1b2c3d4-e5f6-7890-abcd-ef1234567890']",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_start_node": {
+                    "summary": "invalid_param（起始节点）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Datasource node data not found",
+                      "status": 400
+                    }
                   }
                 }
               }
             },
-            "description": "- `invalid_param` : 该知识库未配置处理流水线，或请求体校验失败。\n- `invalid_param` : `inputs` 中缺少必填的流水线输入变量，或某个值未通过该变量的校验，例如文本超出最大长度，或为数字变量传入了非数字字符串。\n- `invalid_param` : `is_published` 为 `true` 但流水线没有已发布版本，或 `is_published` 为 `false` 但流水线没有草稿。\n- `invalid_param` : 在 Dify Cloud 上，已发布版本的运行在不支持批量上传的订阅计划下传入了多个条目，或条目数超出批量上传上限，或超出工作空间剩余的文档配额。\n- `invalid_param` : 草稿运行（`is_published` 为 `false`）时，知识库的文件安全扫描拦截了某个 `local_file` 条目的文件，`message` 会说明原因。已发布版本的运行仍返回 200，因为文件要稍后才扫描；被拦截文件对应文档的 `indexing_status` 随后变为 `error`，`error` 字段给出同样的说明。"
+            "description": "- `invalid_param` : 该知识库未配置处理流水线，或请求体校验失败。\n- `invalid_param` : `inputs` 中缺少必填的流水线输入变量，或某个值未通过该变量的校验，例如文本超出最大长度，或为数字变量传入了非数字字符串。\n- `invalid_param` : `is_published` 为 `true` 但流水线没有已发布版本，或 `is_published` 为 `false` 但流水线没有草稿。\n- `invalid_param` : 在 Dify Cloud 上运行已发布版本时，订阅计划不支持批量上传却传入了多个条目，或条目数超过批量上传上限或工作空间剩余的文档配额。\n- `invalid_param` : 草稿运行时，文件安全扫描拦截了某个 `local_file` 条目的文件，`message` 会说明原因。运行已发布版本时会先返回 200，稍后再扫描；文件被拦截时，对应文档的 `indexing_status` 会变为 `error`，原因写在 `error` 中。\n- `invalid_param` : `start_node_id` 不是类型与 `datasource_type` 一致的数据源节点。\n- `invalid_param` : 条目的 `credential_id` 不是字符串，或者该值（或节点上保存的凭据）不是有效的 UUID。\n- `invalid_param` : `online_drive` 条目的 `type` 为 `folder` 但缺少 `id`。\n- `invalid_param` : Dify 列出文件夹内容时，存储插件报错，或返回了重复或缺失的分页游标。\n- `invalid_param` : 运行已发布版本时，`local_file` 条目缺少 `reference`，或其 `reference` 不是本工作空间中上传的文件。"
           },
           "403": {
             "content": {
@@ -20294,17 +20555,25 @@
               "application/json": {
                 "examples": {
                   "not_found": {
-                    "summary": "not_found",
+                    "summary": "not_found（知识库）",
                     "value": {
                       "code": "not_found",
                       "message": "Dataset not found",
+                      "status": 404
+                    }
+                  },
+                  "not_found_credential": {
+                    "summary": "not_found（凭据）",
+                    "value": {
+                      "code": "not_found",
+                      "message": "Datasource credential not available.",
                       "status": 404
                     }
                   }
                 }
               }
             },
-            "description": "`not_found` : 未找到与 `dataset_id` 匹配的知识库。"
+            "description": "- `not_found` : 未找到与 `dataset_id` 匹配的知识库。\n- `not_found` : `online_document` 或 `online_drive` 条目使用的凭据不属于该数据源，或未共享给全体团队成员。该凭据由 `credential_id` 指定，未指定时为数据源节点上保存的凭据。\n- `not_found` : 数据源需要凭据，但没有任何对全体团队成员共享的凭据。"
           },
           "500": {
             "content": {
@@ -20314,14 +20583,14 @@
                     "summary": "pipeline_run_error",
                     "value": {
                       "code": "pipeline_run_error",
-                      "message": "Pipeline execution failed: connection timeout",
+                      "message": "An error occurred while running the pipeline.",
                       "status": 500
                     }
                   }
                 }
               }
             },
-            "description": "`pipeline_run_error` : 准备或启动运行时发生意外错误，例如调用数据源插件失败。"
+            "description": "`pipeline_run_error` : 准备或启动运行时发生意外错误，例如 Dify 列出存储文件夹内容时插件服务出错。`message` 始终为固定文本，具体原因记录在服务器日志中。"
           }
         },
         "summary": "运行流水线",
