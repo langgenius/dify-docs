@@ -16103,7 +16103,7 @@
         }
       },
       "post": {
-        "description": "Create one or more chunks within a document.",
+        "description": "Create one or more chunks within a document.\n\nIf another write or a background indexing task keeps the document busy for more than 5 s, the call returns 400 `invalid_action`. Retry with backoff.",
         "operationId": "createSegments",
         "parameters": [
           {
@@ -16141,7 +16141,7 @@
                           "type": "string"
                         },
                         "attachment_ids": {
-                          "description": "Attachment file IDs.",
+                          "description": "IDs of uploaded files to attach to the chunk. Each must be a file uploaded to this workspace; one unknown ID fails the whole request with 404.\n\nThe attachments are indexed when the knowledge base's `is_multimodal` is `true` and its index method is `high_quality`; otherwise they're saved with the chunk but not indexed.\n\nUp to 10 per chunk by default; self-hosted deployments adjust the limit with the `SINGLE_CHUNK_ATTACHMENT_LIMIT` [environment variable](/en/self-host/deploy/configuration/environments).",
                           "items": {
                             "type": "string"
                           },
@@ -16249,6 +16249,14 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action": {
+                    "summary": "invalid_action",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param_limit": {
                     "summary": "invalid_param (segments limit)",
                     "value": {
@@ -16261,20 +16269,20 @@
                     "summary": "provider_not_initialize",
                     "value": {
                       "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   },
                   "validation_error": {
                     "summary": "schema validation (non-standard body)",
                     "value": {
-                      "error": "1 validation error for SegmentCreatePayload\nsegments.0.content\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]"
+                      "error": "1 validation error for SegmentCreatePayload\nsegments.0.content\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_too_short"
                     }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : A chunk field is invalid (for example, `answer` is required for Q&A-mode documents) or the number of chunks exceeds the per-request limit.\n- Request-body schema validation (such as empty `content`) returns a non-standard body `{\"error\": \"<validation details>\"}` with no `code` or `status` field."
+            "description": "- `invalid_action` : Another write or an indexing task kept the document busy for more than 5 s.\n- `provider_not_initialize` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : A chunk field is invalid (for example, `answer` is required for Q&A-mode documents) or the number of chunks exceeds the per-request limit.\n- Request-body schema validation (such as empty `content`) returns a non-standard body `{\"error\": \"<validation details>\"}` with no `code` or `status` field."
           },
           "403": {
             "content": {
@@ -16360,11 +16368,19 @@
                       "message": "Document is disabled.",
                       "status": 404
                     }
+                  },
+                  "not_found_attachment": {
+                    "summary": "not_found (attachment_ids)",
+                    "value": {
+                      "code": "not_found",
+                      "message": "UploadFile not found.",
+                      "status": 404
+                    }
                   }
                 }
               }
             },
-            "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Document is not completed.\n- `not_found` : Document is disabled."
+            "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Document is not completed.\n- `not_found` : Document is disabled.\n- `not_found` : An `attachment_ids` entry isn't a file uploaded to this workspace."
           },
           "503": {
             "content": {
@@ -16399,7 +16415,7 @@
     },
     "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}": {
       "delete": {
-        "description": "Permanently delete a chunk from the document.",
+        "description": "Permanently delete a chunk from the document.\n\nWhile the document is being indexed, for example right after [Update Document by Text](/en/api-reference/documents/update-document-by-text) or [Update Document](/en/api-reference/documents/update-document) re-queues it, the call returns 400 `invalid_action`. It does the same when another write keeps the document or chunk busy for more than 5 s.\n\nOn `invalid_action`, retry with backoff.\n\nA second delete of the same chunk returns 404 once the first one finishes; treat that 404 as already deleted.",
         "operationId": "deleteSegment",
         "parameters": [
           {
@@ -16441,11 +16457,19 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "invalid_param_deleting": {
-                    "summary": "invalid_param (deleting)",
+                  "invalid_action_document": {
+                    "summary": "invalid_action (document)",
                     "value": {
-                      "code": "invalid_param",
-                      "message": "Segment is deleting.",
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action (chunk)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
                       "status": 400
                     }
                   },
@@ -16453,14 +16477,14 @@
                     "summary": "invalid_param (model setting)",
                     "value": {
                       "code": "invalid_param",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "- `invalid_param` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : The chunk is already being deleted by a concurrent request."
+            "description": "- `invalid_action` : The document is being indexed, or another write kept the document or chunk busy for more than 5 s.\n- `invalid_param` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured."
           },
           "403": {
             "content": {
@@ -16726,7 +16750,7 @@
         }
       },
       "post": {
-        "description": "Update a chunk's fields. The update re-triggers indexing for that chunk.",
+        "description": "Update a chunk's fields. The update re-triggers indexing for that chunk.\n\nWhile the document is being indexed, for example right after [Update Document by Text](/en/api-reference/documents/update-document-by-text) or [Update Document](/en/api-reference/documents/update-document) re-queues it, the call returns 400 `invalid_action`. It does the same when another write keeps the document or chunk busy for more than 5 s.\n\nOn `invalid_action`, retry with backoff.",
         "operationId": "updateSegment",
         "parameters": [
           {
@@ -16769,22 +16793,22 @@
                     "description": "Chunk data to update.",
                     "properties": {
                       "answer": {
-                        "description": "Answer text for Q&A-mode (`qa_model`) documents. Omit it to keep the current answer.",
+                        "description": "Answer text for Q&A-mode (`qa_model`) documents. Omit it to keep the current answer; when sent, it can't be empty.",
                         "type": "string"
                       },
                       "attachment_ids": {
-                        "description": "Attachment file IDs.",
+                        "description": "IDs of uploaded files to attach to the chunk. On a `high_quality` knowledge base, they replace the chunk's current attachments. On other knowledge bases they're checked but ignored, and the chunk's attachments stay as they are.\n\nEach must be a file uploaded to this workspace; one unknown ID fails the request with 404.\n\nUp to 10 per chunk by default; self-hosted deployments adjust the limit with the `SINGLE_CHUNK_ATTACHMENT_LIMIT` [environment variable](/en/self-host/deploy/configuration/environments).",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
                       "content": {
-                        "description": "Chunk text content.",
+                        "description": "Chunk text content. When sent, it can't be empty or only whitespace.",
                         "type": "string"
                       },
                       "enabled": {
-                        "description": "Whether the chunk is enabled.",
+                        "description": "Whether the chunk is enabled. To disable a chunk, send `enabled: false` without other `segment` fields; combining them returns 422.",
                         "type": "boolean"
                       },
                       "keywords": {
@@ -16882,6 +16906,46 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action (document)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action (chunk)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_attachment_limit": {
+                    "summary": "invalid_param (attachment limit)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Exceeded maximum attachment limit of 10",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_empty": {
+                    "summary": "invalid_param (empty content)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Content is empty",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param (model setting)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
+                      "status": 400
+                    }
+                  },
                   "invalid_param_state": {
                     "summary": "invalid_param (state)",
                     "value": {
@@ -16889,19 +16953,11 @@
                       "message": "Segment is indexing, please try again later",
                       "status": 400
                     }
-                  },
-                  "provider_not_initialize": {
-                    "summary": "provider_not_initialize",
-                    "value": {
-                      "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
-                      "status": 400
-                    }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : The chunk is indexing or disabled and cannot be updated, or index configuration is invalid."
+            "description": "- `invalid_action` : The document is being indexed, or another write kept the document or chunk busy for more than 5 s.\n- `invalid_param` : The chunk is indexing or disabled and cannot be updated.\n- `invalid_param` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : `content` is sent empty, or `answer` is sent empty on a Q&A-mode document.\n- `invalid_param` : `attachment_ids` has more entries than the per-chunk limit."
           },
           "403": {
             "content": {
@@ -16971,11 +17027,36 @@
                       "message": "Segment not found.",
                       "status": 404
                     }
+                  },
+                  "not_found_attachment": {
+                    "summary": "not_found (attachment_ids)",
+                    "value": {
+                      "code": "not_found",
+                      "message": "UploadFile not found.",
+                      "status": 404
+                    }
                   }
                 }
               }
             },
-            "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Segment not found."
+            "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Segment not found.\n- `not_found` : An `attachment_ids` entry isn't a file uploaded to this workspace."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"segment\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : The request body failed validation, such as a missing `segment`, a field of the wrong type, or `enabled: false` sent with other `segment` fields. `message` holds the validation errors as a JSON string."
           },
           "503": {
             "content": {
@@ -17220,7 +17301,7 @@
         }
       },
       "post": {
-        "description": "Create a child chunk under a parent chunk. Intended for documents that use the parent-child (`hierarchical_model`) chunking mode.",
+        "description": "Create a child chunk under a parent chunk. Intended for documents that use the parent-child (`hierarchical_model`) chunking mode.\n\nWhile the document is being indexed, for example right after [Update Document by Text](/en/api-reference/documents/update-document-by-text) or [Update Document](/en/api-reference/documents/update-document) re-queues it, the call returns 400 `invalid_action`. It does the same when another write keeps the document or chunk busy for more than 5 s.\n\nOn `invalid_action`, retry with backoff.",
         "operationId": "createChildChunk",
         "parameters": [
           {
@@ -17310,11 +17391,27 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action (document)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action (chunk)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
                     "summary": "invalid_param",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
                       "status": 400
                     }
                   },
@@ -17322,14 +17419,14 @@
                     "summary": "provider_not_initialize",
                     "value": {
                       "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : Indexing the child chunk in the vector store failed; the message carries the underlying vector-store error."
+            "description": "- `invalid_action` : The document is being indexed, or another write kept the document or chunk busy for more than 5 s.\n- `provider_not_initialize` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : Indexing the child chunk in the vector store failed; the message carries the underlying vector-store error."
           },
           "403": {
             "content": {
@@ -17413,6 +17510,23 @@
             },
             "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Segment not found."
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"content\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : The request body failed validation, such as a missing or non-string `content`. `message` holds the validation errors as a JSON string."
+          },
           "503": {
             "content": {
               "application/json": {
@@ -17446,7 +17560,7 @@
     },
     "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks/{child_chunk_id}": {
       "delete": {
-        "description": "Permanently delete a child chunk from its parent chunk.",
+        "description": "Permanently delete a child chunk from its parent chunk.\n\nWhile the document is being indexed, for example right after [Update Document by Text](/en/api-reference/documents/update-document-by-text) or [Update Document](/en/api-reference/documents/update-document) re-queues it, the call returns 400 `invalid_action`. It does the same when another write keeps the document or chunk busy for more than 5 s.\n\nOn `invalid_action`, retry with backoff.",
         "operationId": "deleteChildChunk",
         "parameters": [
           {
@@ -17498,18 +17612,42 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action (document)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action (chunk)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param (vector store)",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param (model setting)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : Removing the child chunk index from the vector store failed; the message carries the underlying vector-store error."
+            "description": "- `invalid_action` : The document is being indexed, or another write kept the document or chunk busy for more than 5 s.\n- `invalid_param` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : Removing the child chunk index from the vector store failed; the message carries the underlying vector-store error."
           },
           "403": {
             "content": {
@@ -17607,7 +17745,7 @@
         }
       },
       "patch": {
-        "description": "Update the content of an existing child chunk.",
+        "description": "Update the content of an existing child chunk.\n\nWhile the document is being indexed, for example right after [Update Document by Text](/en/api-reference/documents/update-document-by-text) or [Update Document](/en/api-reference/documents/update-document) re-queues it, the call returns 400 `invalid_action`. It does the same when another write keeps the document or chunk busy for more than 5 s.\n\nOn `invalid_action`, retry with backoff.",
         "operationId": "updateChildChunk",
         "parameters": [
           {
@@ -17707,18 +17845,42 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action (document)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action (chunk)",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param (vector store)",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param (model setting)",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : Re-indexing the child chunk in the vector store failed; the message carries the underlying vector-store error."
+            "description": "- `invalid_action` : The document is being indexed, or another write kept the document or chunk busy for more than 5 s.\n- `invalid_param` : The knowledge base uses high-quality indexing but its embedding model is missing or misconfigured.\n- `invalid_param` : Re-indexing the child chunk in the vector store failed; the message carries the underlying vector-store error."
           },
           "403": {
             "content": {
@@ -17809,6 +17971,23 @@
               }
             },
             "description": "- `not_found` : No knowledge base matches `dataset_id`.\n- `not_found` : Document not found.\n- `not_found` : Segment not found.\n- `not_found` : Child chunk not found."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"content\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : The request body failed validation, such as a missing or non-string `content`. `message` holds the validation errors as a JSON string."
           },
           "503": {
             "content": {

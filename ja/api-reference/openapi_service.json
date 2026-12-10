@@ -16103,7 +16103,7 @@
         }
       },
       "post": {
-        "description": "ドキュメント内に 1 つ以上のチャンクを作成します。",
+        "description": "ドキュメント内に 1 つ以上のチャンクを作成します。\n\n別の書き込みやバックグラウンドのインデックス処理がドキュメントを 5 秒を超えて占有している場合、400 `invalid_action` が返ります。バックオフを入れて再試行してください。",
         "operationId": "createSegments",
         "parameters": [
           {
@@ -16141,7 +16141,7 @@
                           "type": "string"
                         },
                         "attachment_ids": {
-                          "description": "添付ファイル ID です。",
+                          "description": "チャンクに添付するアップロード済みファイルの ID です。指定できるのは、このワークスペースにアップロードしたファイルの ID だけです。不明な ID が 1 つでもあると、リクエスト全体が 404 になります。\n\nナレッジベースの `is_multimodal` が `true` で、インデックス方法が `high_quality` の場合、添付ファイルもインデックスされます。それ以外の場合、添付ファイルはチャンクとともに保存されますが、インデックスされません。\n\nチャンクあたりのデフォルトの上限は 10 個です。セルフホスト環境では `SINGLE_CHUNK_ATTACHMENT_LIMIT` [環境変数](/ja/self-host/deploy/configuration/environments) で調整できます。",
                           "items": {
                             "type": "string"
                           },
@@ -16249,6 +16249,14 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action": {
+                    "summary": "invalid_action",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param_limit": {
                     "summary": "invalid_param（チャンク数の上限）",
                     "value": {
@@ -16261,20 +16269,20 @@
                     "summary": "provider_not_initialize",
                     "value": {
                       "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   },
                   "validation_error": {
                     "summary": "スキーマ検証（非標準のボディ）",
                     "value": {
-                      "error": "1 validation error for SegmentCreatePayload\nsegments.0.content\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]"
+                      "error": "1 validation error for SegmentCreatePayload\nsegments.0.content\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.12/v/string_too_short"
                     }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : チャンクのフィールドが無効です（例：Q&A モードのドキュメントでは `answer` が必須）。またはチャンク数がリクエストごとの上限を超えています。\n- リクエストボディのスキーマ検証（`content` が空など）では、`code` や `status` を持たない非標準のボディ `{\"error\": \"<検証の詳細>\"}` が返されます。"
+            "description": "- `invalid_action` : 別の書き込みまたはインデックス処理がドキュメントを 5 秒を超えて占有しています。\n- `provider_not_initialize` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : チャンクのフィールド（Q&A モードのドキュメントで必須の `answer` など）が無効か、チャンク数がリクエストごとの上限を超えています。\n- リクエストボディのスキーマ検証（`content` が空など）では、`code` や `status` を持たない非標準のボディ `{\"error\": \"<検証の詳細>\"}` が返されます。"
           },
           "403": {
             "content": {
@@ -16360,11 +16368,19 @@
                       "message": "Document is disabled.",
                       "status": 404
                     }
+                  },
+                  "not_found_attachment": {
+                    "summary": "not_found（attachment_ids）",
+                    "value": {
+                      "code": "not_found",
+                      "message": "UploadFile not found.",
+                      "status": 404
+                    }
                   }
                 }
               }
             },
-            "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : ドキュメントの処理が完了していません。\n- `not_found` : ドキュメントが無効化されています。"
+            "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : ドキュメントの処理が完了していません。\n- `not_found` : ドキュメントが無効化されています。\n- `not_found` : `attachment_ids` に、このワークスペースのアップロード済みファイルに該当しない ID があります。"
           },
           "503": {
             "content": {
@@ -16399,7 +16415,7 @@
     },
     "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}": {
       "delete": {
-        "description": "ドキュメントからチャンクを完全に削除します。",
+        "description": "ドキュメントからチャンクを完全に削除します。\n\nドキュメントのインデックス処理中（[テキストでドキュメントを更新](/ja/api-reference/documents/update-document-by-text) や [ドキュメントを更新](/ja/api-reference/documents/update-document) で再びキューに入った直後など）は、400 `invalid_action` が返ります。別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有している場合も同様です。\n\n`invalid_action` が返った場合は、バックオフを入れて再試行してください。\n\n同じチャンクを重ねて削除すると、最初の削除が完了した後は 404 が返ります。この 404 は削除済みとして扱ってください。",
         "operationId": "deleteSegment",
         "parameters": [
           {
@@ -16441,11 +16457,19 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "invalid_param_deleting": {
-                    "summary": "invalid_param（削除中）",
+                  "invalid_action_document": {
+                    "summary": "invalid_action（ドキュメント）",
                     "value": {
-                      "code": "invalid_param",
-                      "message": "Segment is deleting.",
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action（チャンク）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
                       "status": 400
                     }
                   },
@@ -16453,14 +16477,14 @@
                     "summary": "invalid_param（モデル設定）",
                     "value": {
                       "code": "invalid_param",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "- `invalid_param` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : チャンクは別の同時リクエストによってすでに削除中です。"
+            "description": "- `invalid_action` : ドキュメントがインデックス処理中か、別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有しています。\n- `invalid_param` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。"
           },
           "403": {
             "content": {
@@ -16726,7 +16750,7 @@
         }
       },
       "post": {
-        "description": "チャンクのフィールドを更新します。この更新により、そのチャンクのインデックス作成が再トリガーされます。",
+        "description": "チャンクのフィールドを更新し、そのチャンクのインデックスを再実行します。\n\nドキュメントのインデックス処理中（[テキストでドキュメントを更新](/ja/api-reference/documents/update-document-by-text) や [ドキュメントを更新](/ja/api-reference/documents/update-document) で再びキューに入った直後など）は、400 `invalid_action` が返ります。別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有している場合も同様です。\n\n`invalid_action` が返った場合は、バックオフを入れて再試行してください。",
         "operationId": "updateSegment",
         "parameters": [
           {
@@ -16769,22 +16793,22 @@
                     "description": "更新するチャンクデータです。",
                     "properties": {
                       "answer": {
-                        "description": "Q&A モード（`qa_model`）のドキュメントの回答テキストです。省略すると現在の回答が保持されます。",
+                        "description": "Q&A モード（`qa_model`）のドキュメントの回答テキストです。省略すると現在の回答が保持されます。送信する場合は空にできません。",
                         "type": "string"
                       },
                       "attachment_ids": {
-                        "description": "添付ファイル ID です。",
+                        "description": "チャンクに添付するアップロード済みファイルの ID です。`high_quality` のナレッジベースでは、指定したファイルでチャンクの既存の添付ファイルを置き換えます。その他のナレッジベースでは ID の検証だけが行われ、チャンクの添付ファイルは変わりません。\n\n指定できるのは、このワークスペースにアップロードしたファイルの ID だけです。不明な ID が 1 つでもあると、リクエストは 404 になります。\n\nチャンクあたりのデフォルトの上限は 10 個です。セルフホスト環境では `SINGLE_CHUNK_ATTACHMENT_LIMIT` [環境変数](/ja/self-host/deploy/configuration/environments) で調整できます。",
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
                       },
                       "content": {
-                        "description": "チャンクのテキスト内容です。",
+                        "description": "チャンクのテキスト内容です。送信する場合、空や空白のみにはできません。",
                         "type": "string"
                       },
                       "enabled": {
-                        "description": "チャンクが有効かどうかです。",
+                        "description": "チャンクが有効かどうかです。チャンクを無効化するには、他の `segment` フィールドを含めずに `enabled: false` を送信してください。他のフィールドと一緒に送信すると 422 が返ります。",
                         "type": "boolean"
                       },
                       "keywords": {
@@ -16882,6 +16906,46 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action（ドキュメント）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action（チャンク）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_attachment_limit": {
+                    "summary": "invalid_param（添付ファイル数の上限）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Exceeded maximum attachment limit of 10",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_empty": {
+                    "summary": "invalid_param（空のコンテンツ）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "Content is empty",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param（モデル設定）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
+                      "status": 400
+                    }
+                  },
                   "invalid_param_state": {
                     "summary": "invalid_param（状態）",
                     "value": {
@@ -16889,19 +16953,11 @@
                       "message": "Segment is indexing, please try again later",
                       "status": 400
                     }
-                  },
-                  "provider_not_initialize": {
-                    "summary": "provider_not_initialize",
-                    "value": {
-                      "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
-                      "status": 400
-                    }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : チャンクがインデックス中または無効化されているため更新できません。またはインデックス設定が無効です。"
+            "description": "- `invalid_action` : ドキュメントがインデックス処理中か、別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有しています。\n- `invalid_param` : チャンクがインデックス中または無効化されているため更新できません。\n- `invalid_param` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : 送信した `content` が空か、Q&A モードのドキュメントで送信した `answer` が空です。\n- `invalid_param` : `attachment_ids` の数が、チャンクあたりの上限を超えています。"
           },
           "403": {
             "content": {
@@ -16971,11 +17027,36 @@
                       "message": "Segment not found.",
                       "status": 404
                     }
+                  },
+                  "not_found_attachment": {
+                    "summary": "not_found（attachment_ids）",
+                    "value": {
+                      "code": "not_found",
+                      "message": "UploadFile not found.",
+                      "status": 404
+                    }
                   }
                 }
               }
             },
-            "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : チャンクが見つかりません。"
+            "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : チャンクが見つかりません。\n- `not_found` : `attachment_ids` に、このワークスペースのアップロード済みファイルに該当しない ID があります。"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"segment\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : リクエストボディの検証に失敗しました（`segment` がない、フィールドの型が誤っている、`enabled: false` を他の `segment` フィールドと一緒に送信したなど）。`message` には検証エラーが JSON 文字列で入ります。"
           },
           "503": {
             "content": {
@@ -17220,7 +17301,7 @@
         }
       },
       "post": {
-        "description": "親チャンクの下に子チャンクを作成します。親子（`hierarchical_model`）チャンキングモードを使用するドキュメント向けです。",
+        "description": "親チャンクの下に子チャンクを作成します。親子（`hierarchical_model`）チャンキングモードを使用するドキュメント向けです。\n\nドキュメントのインデックス処理中（[テキストでドキュメントを更新](/ja/api-reference/documents/update-document-by-text) や [ドキュメントを更新](/ja/api-reference/documents/update-document) で再びキューに入った直後など）は、400 `invalid_action` が返ります。別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有している場合も同様です。\n\n`invalid_action` が返った場合は、バックオフを入れて再試行してください。",
         "operationId": "createChildChunk",
         "parameters": [
           {
@@ -17310,11 +17391,27 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action（ドキュメント）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action（チャンク）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
                     "summary": "invalid_param",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
                       "status": 400
                     }
                   },
@@ -17322,14 +17419,14 @@
                     "summary": "provider_not_initialize",
                     "value": {
                       "code": "provider_not_initialize",
-                      "message": "No Embedding Model available. Please configure a valid provider in the Settings -> Model Provider.",
+                      "message": "Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "- `provider_not_initialize` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : ベクトルストアでの子チャンクのインデックス作成に失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
+            "description": "- `invalid_action` : ドキュメントがインデックス処理中か、別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有しています。\n- `provider_not_initialize` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : ベクトルストアでの子チャンクのインデックス作成に失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
           },
           "403": {
             "content": {
@@ -17413,6 +17510,23 @@
             },
             "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : チャンクが見つかりません。"
           },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"content\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : リクエストボディの検証に失敗しました（`content` がない、または文字列ではないなど）。`message` には検証エラーが JSON 文字列で入ります。"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -17446,7 +17560,7 @@
     },
     "/datasets/{dataset_id}/documents/{document_id}/segments/{segment_id}/child_chunks/{child_chunk_id}": {
       "delete": {
-        "description": "親チャンクから子チャンクを完全に削除します。",
+        "description": "親チャンクから子チャンクを完全に削除します。\n\nドキュメントのインデックス処理中（[テキストでドキュメントを更新](/ja/api-reference/documents/update-document-by-text) や [ドキュメントを更新](/ja/api-reference/documents/update-document) で再びキューに入った直後など）は、400 `invalid_action` が返ります。別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有している場合も同様です。\n\n`invalid_action` が返った場合は、バックオフを入れて再試行してください。",
         "operationId": "deleteChildChunk",
         "parameters": [
           {
@@ -17498,18 +17612,42 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action（ドキュメント）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action（チャンク）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param（ベクトルストア）",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param（モデル設定）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : ベクトルストアからの子チャンクインデックスの削除に失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
+            "description": "- `invalid_action` : ドキュメントがインデックス処理中か、別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有しています。\n- `invalid_param` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : ベクトルストアからの子チャンクインデックスの削除に失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
           },
           "403": {
             "content": {
@@ -17607,7 +17745,7 @@
         }
       },
       "patch": {
-        "description": "既存の子チャンクのコンテンツを更新します。",
+        "description": "既存の子チャンクのコンテンツを更新します。\n\nドキュメントのインデックス処理中（[テキストでドキュメントを更新](/ja/api-reference/documents/update-document-by-text) や [ドキュメントを更新](/ja/api-reference/documents/update-document) で再びキューに入った直後など）は、400 `invalid_action` が返ります。別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有している場合も同様です。\n\n`invalid_action` が返った場合は、バックオフを入れて再試行してください。",
         "operationId": "updateChildChunk",
         "parameters": [
           {
@@ -17707,18 +17845,42 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "invalid_action_document": {
+                    "summary": "invalid_action（ドキュメント）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Document is being indexed, please try again later",
+                      "status": 400
+                    }
+                  },
+                  "invalid_action_segment": {
+                    "summary": "invalid_action（チャンク）",
+                    "value": {
+                      "code": "invalid_action",
+                      "message": "Segment is being modified, please try again later",
+                      "status": 400
+                    }
+                  },
                   "invalid_param": {
-                    "summary": "invalid_param",
+                    "summary": "invalid_param（ベクトルストア）",
                     "value": {
                       "code": "invalid_param",
-                      "message": "Vector store operation failed: [Errno 111] Connection refused",
+                      "message": "[Errno 111] Connection refused",
+                      "status": 400
+                    }
+                  },
+                  "invalid_param_model_setting": {
+                    "summary": "invalid_param（モデル設定）",
+                    "value": {
+                      "code": "invalid_param",
+                      "message": "The dataset is unavailable, due to: Model text-embedding-3-large credentials is not initialized.",
                       "status": 400
                     }
                   }
                 }
               }
             },
-            "description": "`invalid_param` : ベクトルストアでの子チャンクの再インデックスに失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
+            "description": "- `invalid_action` : ドキュメントがインデックス処理中か、別の書き込みがドキュメントまたはチャンクを 5 秒を超えて占有しています。\n- `invalid_param` : ナレッジベースは高品質インデックスを使用していますが、埋め込みモデルが未設定または誤って設定されています。\n- `invalid_param` : ベクトルストアでの子チャンクの再インデックスに失敗しました。メッセージにはベクトルストアの元のエラーが含まれます。"
           },
           "403": {
             "content": {
@@ -17809,6 +17971,23 @@
               }
             },
             "description": "- `not_found` : `dataset_id` に一致するナレッジベースがありません。\n- `not_found` : ドキュメントが見つかりません。\n- `not_found` : チャンクが見つかりません。\n- `not_found` : 子チャンクが見つかりません。"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"missing\", \"loc\": [\"content\"], \"msg\": \"Field required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : リクエストボディの検証に失敗しました（`content` がない、または文字列ではないなど）。`message` には検証エラーが JSON 文字列で入ります。"
           },
           "503": {
             "content": {
