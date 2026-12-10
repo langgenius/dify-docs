@@ -28,9 +28,10 @@ When using subagents for tracing, assign 3–5 related variables per agent. Trac
 
 Full trace:
 
-1. Find the definition in `api/configs/` — Pydantic field type, default, description, and any `validation_alias` (fallback) settings.
+1. Find the definition in `api/configs/` — Pydantic field type, default, description, and any `validation_alias` (fallback) settings. Read the comment block above the variable's line in its `.defaults` file too. Both often name the limits and costs that decide when to change the variable; each is a lead to trace in step 2, not a fact for the row.
 2. Find every usage — grep both the env var name and the Python attribute (`dify_config.VARIABLE_NAME`); read the surrounding code.
-3. Determine behavior when empty vs set — trace fallback chains; identify what breaks.
+3. Determine behavior when the variable is unset, blank, and set. Unset means the line is absent or commented out. Blank is a line such as `VAR=`, which Compose passes into the container as an empty string, and a field that isn't a string can reject it so that the services don't start: check how the field parses an empty string. Trace the fallback chains and identify what breaks in each case. A row says empty only where a blank value behaves the same as unset; otherwise it calls the unset case unset: `CELERY_BROKER_SOCKET_TIMEOUT` was once documented as "Empty means no timeout" while a blank value stopped the API, workers, and Beat from starting.
+4. For a lifetime, limit, or timeout, also find every other code path that sets, extends, or overrides the same value. Such paths are often wired next to the variable: a run job's state lives for `RUN_JOB_TTL_SECONDS`, but `HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS`, wired beside it, extends that for paused runs, which a trace of the first variable alone misses.
 
 ### Step 2 (S2): Write a plain-language explanation
 
