@@ -171,7 +171,7 @@ Express ideas clearly and concisely. Every sentence should add value. Cut unnece
 
 Choose precision when it prevents confusion. A specific, descriptive term is better than a shorthand that assumes shared context with the reader.
 
-A paragraph carries one idea. Mintlify's content column is narrow, so a paragraph that runs past a few lines renders as a block readers skip; break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
+A paragraph carries one idea. Mintlify's content column is narrow, about 75 characters a line, so a paragraph that runs past three lines renders as a block readers skip; four lines is the most a paragraph should take. Break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
 
 ## Images
 
