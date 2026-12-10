@@ -1,7 +1,7 @@
 ---
 title: Chatflow 应用 API
 sidebarTitle: Chatflow
-description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事件、会话管理、人工介入暂停
+description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事件、会话管理、人工介入或外部 Agent 导致的暂停
 ---
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/api-reference/guides/chatflow)。
@@ -14,29 +14,9 @@ description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事
 
 ## 发送消息并接收流式回复
 
-- **[发送对话消息](/zh/api-reference/chat-messages/send-chat-message)**：向 Chatflow 应用发送用户提问。流式返回时，回复文本之外还会携带工作流和节点事件；阻塞式返回时，运行结束后才返回结果。
+- **[发送对话消息](/zh/api-reference/chat-messages/send-chat-message)**：向 Chatflow 应用发送用户提问。流式返回时，回复文本之外还会携带工作流和节点事件；阻塞式返回时，运行结束或暂停后返回结果。
 - **[停止对话消息生成](/zh/api-reference/chat-messages/stop-chat-message-generation)**：在回复完成前中断流式输出。
 - **[获取下一轮建议问题列表](/zh/api-reference/chat-messages/get-next-suggested-questions)**：回复完成后，基于当前对话内容推荐后续问题。
-
-## 管理会话
-
-- **[获取会话列表](/zh/api-reference/conversations/list-conversations)**：按最近活跃时间排序，返回当前用户的会话。
-- **[获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages)**：返回某个会话的历史消息，适合滚动加载的聊天界面。
-- **[重命名会话](/zh/api-reference/conversations/rename-conversation)**：设置或自动生成会话名称。
-- **[删除会话](/zh/api-reference/conversations/delete-conversation)**：删除指定会话。
-- **[获取会话变量](/zh/api-reference/conversations/list-conversation-variables)**：读取会话在多轮对话间保留的变量值。
-- **[更新会话变量](/zh/api-reference/conversations/update-conversation-variable)**：直接修改其中某个变量的值。
-
-## 处理文件
-
-- **[上传文件](/zh/api-reference/files/upload-file)**：上传图片、文档、音频或视频文件，供 [发送对话消息](/zh/api-reference/chat-messages/send-chat-message) 引用。文件仅限上传的终端用户使用。
-- **[下载文件](/zh/api-reference/files/download-file)**：预览或下载已上传的文件，前提是该文件属于当前应用内的某条消息。
-- **[获取终端用户信息](/zh/api-reference/end-users/get-end-user-info)**：根据终端用户 ID（例如上传文件响应中的 `created_by`）查询该用户的详细信息。
-
-## 语音转写与合成
-
-- **[语音转文字](/zh/api-reference/audio/convert-audio-to-text)**：将上传的音频文件（MP3、M4A、WAV、AMR 或 MPGA，最大 30 MB）转写为文字，让终端用户用语音代替打字输入。
-- **[文字转语音](/zh/api-reference/audio/convert-text-to-audio)**：将回复合成为语音。
 
 ## 人工介入暂停
 
@@ -53,11 +33,62 @@ description: Chatflow 应用 API，涵盖对话消息、工作流级别流式事
     通过 [提交人工介入表单](/zh/api-reference/human-input/submit-human-input-form) 发送接收者的填写内容。提交后运行恢复执行。
   </Step>
   <Step title="继续跟踪事件流">
-    使用暂停时事件流中的 `workflow_run_id`，调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 打开新的事件流，跟踪剩余事件，直到最终回复。
+    使用暂停时事件流中的 `workflow_run_id` 和同一个 `user`，调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 打开新的事件流，跟踪剩余事件，直到运行结束。
+  </Step>
+  <Step title="读取完整回答">
+    通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 获取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。新的事件流未必包含完整回答。
   </Step>
 </Steps>
 
 带文件的表单提交与完整事件序列，详见 [人工介入流程](/zh/api-reference/guides/human-input-flow) 指南。
+
+## 等待外部 Agent
+
+运行到达使用 [外部 Agent](/zh/self-host/use-dify/nodes/agent#external-agents) 的 Agent 节点时会暂停等待该 Agent，等待结束后自动恢复。如果运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 先耗尽，整个运行会直接失败。
+
+这种暂停无需提交任何内容，但客户端仍需跟进暂停之后的运行：
+
+<Steps>
+  <Step title="识别暂停">
+    事件流以 `workflow_paused` 事件结束，其 `reasons` 中有一项的 `TYPE` 为 `external_wait`。
+
+    阻塞式返回时，调用会立即返回：响应的 `event` 为 `workflow_paused`，`answer` 是目前已生成的内容，`data.reasons` 中也包含同一项。
+  </Step>
+  <Step title="跟进运行">
+    调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events)，传入 `workflow_run_id`、同一个 `user`、`include_state_snapshot=true` 和 `continue_on_pause=true`，跟踪后续事件，直到运行结束。
+
+    运行每到达一个使用外部 Agent 的 Agent 节点都会再次暂停，事件流在每次暂停期间都保持打开。连续 5 分钟除 `ping` 外没有其他事件时，事件流会关闭，且不发送结束事件。如果此时运行尚未结束，可重新连接继续跟进，或调用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 查看运行状态。
+  </Step>
+  <Step title="读取完整回答">
+    运行结束后，通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 获取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。重连后的事件流未必包含完整回答。
+  </Step>
+</Steps>
+
+在同一会话中，等每次运行结束后再发送下一条消息。前面某轮交给 Agent 的任务尚未完成时，Agent 节点处理下一条消息会失败，错误信息为 `The previous external task has no confirmed terminal result.`。
+
+用 [停止对话消息生成](/zh/api-reference/chat-messages/stop-chat-message-generation) 停止运行时，Dify 也会请求 Agent 取消其任务。Dify 获知该任务已结束后，会话即可继续。如果下一条消息一直因同样的错误失败，则需开启新会话；在新会话中，Agent 无法使用它在之前各轮中保留的内容。
+
+## 管理会话
+
+- **[获取会话列表](/zh/api-reference/conversations/list-conversations)**：按最近活跃时间排序，返回当前用户的会话。
+- **[获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages)**：返回某个会话的历史消息，适合滚动加载的聊天界面。
+- **[重命名会话](/zh/api-reference/conversations/rename-conversation)**：设置或自动生成会话名称。
+- **[删除会话](/zh/api-reference/conversations/delete-conversation)**：删除指定会话。
+- **[获取会话变量](/zh/api-reference/conversations/list-conversation-variables)**：读取会话在多轮对话间保留的变量值。
+- **[更新会话变量](/zh/api-reference/conversations/update-conversation-variable)**：直接修改其中某个变量的值。
+
+## 处理文件
+
+- **[上传文件](/zh/api-reference/files/upload-file)**：上传图片、文档、音频或视频文件，供 [发送对话消息](/zh/api-reference/chat-messages/send-chat-message) 引用。文件仅限上传的终端用户使用。
+- **[下载文件](/zh/api-reference/files/download-file)**：预览或下载已上传的文件，前提是该文件属于当前应用内的某条消息。
+- **[获取终端用户信息](/zh/api-reference/end-users/get-end-user-info)**：根据终端用户 ID（例如上传文件响应中的 `created_by`）查询该用户的详细信息。
+
+若要把文件交给使用 [外部 Agent](/zh/self-host/use-dify/nodes/agent#external-agents) 的 Agent 节点，需先上传该文件，再传入它的 `upload_file_id`。只以 URL（`remote_url`）传入的文件会导致该节点失败。
+
+## 语音转写与合成
+
+- **[语音转文字](/zh/api-reference/audio/convert-audio-to-text)**：将上传的音频文件（MP3、M4A、WAV、AMR 或 MPGA，最大 30 MB）转写为文字，让终端用户用语音代替打字输入。
+- **[文字转语音](/zh/api-reference/audio/convert-text-to-audio)**：将回复合成为语音。
 
 ## 查看工作流运行
 

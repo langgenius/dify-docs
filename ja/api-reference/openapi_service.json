@@ -73,6 +73,14 @@
             "description": "呼び出されたツール（`;` で区切り）です。",
             "type": "string"
           },
+          "tool_activity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentToolActivity"
+              }
+            ],
+            "description": "Agent アプリのツール呼び出しのステップでのみ含まれ、呼び出しの最終状態を示します。"
+          },
           "tool_input": {
             "description": "ツールの入力（JSON 形式）です。",
             "type": "string"
@@ -82,6 +90,64 @@
             "description": "使用されたツールのラベルです。",
             "nullable": true,
             "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "AgentToolActivity": {
+        "properties": {
+          "call_limit": {
+            "description": "1 回の実行あたりの呼び出し上限が設定されたツールの上限と使用状況です。呼び出しが `started` または `running` の間、無効な引数で拒否された呼び出し、上限のないツールでは `null` です。",
+            "properties": {
+              "execution_status": {
+                "description": "呼び出しが実行された場合は `executed`、ブロックされた場合は `not_executed`、結果が返る前に実行が終了した場合は `unconfirmed` です。",
+                "type": "string"
+              },
+              "limit": {
+                "description": "1 回の実行でこのツールを呼び出せる最大回数です。",
+                "type": "integer"
+              },
+              "reason": {
+                "description": "`not_executed` の呼び出しがブロックされた理由です。`call_limit_reached`、またはモデルが呼び出し ID を重複させた場合の `duplicate_tool_call` です。それ以外の呼び出しでは `null` です。",
+                "type": "string",
+                "nullable": true
+              },
+              "tool_identity": {
+                "description": "上限が設定されたツールです。プロバイダータイプ、プロバイダー ID、ツール名を順に並べた配列を JSON 文字列にしたものです。",
+                "type": "string"
+              },
+              "used": {
+                "description": "この実行でここまでに数えられた、このツールの呼び出し回数です。`executed` と `unconfirmed` の呼び出しは自身を含み、`not_executed` の呼び出しは含まないため、`call_limit_reached` のときは `limit` と同じ値になります。",
+                "type": "integer"
+              }
+            },
+            "type": "object",
+            "nullable": true
+          },
+          "error": {
+            "description": "`failed`、`cancelled`、`not_executed` の呼び出しの表示テキストです（例：`Call limit reached (3 per run). This request was not executed.`）。それ以外の呼び出しでは `null` です。",
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "description": "ツール呼び出しの識別子で、形式は `<run_id>:<tool_call_id>` です。同じ呼び出しの更新では、すべて同じ値になります。",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "呼び出しが属する Agent の実行です。",
+            "type": "string"
+          },
+          "status": {
+            "description": "呼び出しの段階です。引数のストリーミング中は `started`、モデルが呼び出しを書き終えると `running` になり、最終的に `succeeded`、`failed`、`cancelled`、`not_executed` のいずれかになります。\n\n`not_executed` は、呼び出しがブロックされ、ツールに届かなかったことを示します。ツールの 1 回の実行あたりの呼び出し上限に達した場合などです。",
+            "type": "string"
+          },
+          "tool_call_id": {
+            "description": "モデルがこのツール呼び出しに付けた ID です。",
+            "type": "string"
+          },
+          "tool_name": {
+            "description": "ツールの技術名です。",
+            "type": "string"
           }
         },
         "type": "object"
@@ -512,8 +578,79 @@
             "format": "int64",
             "type": "integer"
           },
+          "data": {
+            "description": "Chatflow アプリで実行が一時停止した場合のみ含まれます。一時停止中の実行の状態です。",
+            "properties": {
+              "answer": {
+                "description": "トップレベルの `answer` と同じです。",
+                "type": "string"
+              },
+              "conversation_id": {
+                "description": "トップレベルの `conversation_id` と同じです。",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "トップレベルの `created_at` と同じです。",
+                "type": "integer"
+              },
+              "elapsed_time": {
+                "description": "合計経過時間（秒）で、一時停止していた時間は含みません。",
+                "format": "float",
+                "type": "number"
+              },
+              "id": {
+                "description": "トップレベルの `id` と同じです。",
+                "type": "string"
+              },
+              "message_id": {
+                "description": "トップレベルの `message_id` と同じです。",
+                "type": "string"
+              },
+              "metadata": {
+                "additionalProperties": true,
+                "description": "トップレベルの `metadata` と同じです。",
+                "type": "object"
+              },
+              "mode": {
+                "description": "トップレベルの `mode` と同じです。",
+                "type": "string"
+              },
+              "paused_nodes": {
+                "description": "実行が一時停止した人間の入力ノードの ID です。外部エージェントを待っている Agent ノードは `reasons` にのみ含まれます。",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reasons": {
+                "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。フィールドはストリーミングイベント `workflow_paused` の `reasons` と同じです。",
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "status": {
+                "description": "ここでは常に `paused` です。",
+                "type": "string"
+              },
+              "total_steps": {
+                "description": "実行された合計ステップ数です。",
+                "type": "integer"
+              },
+              "total_tokens": {
+                "description": "消費された合計トークン数です。",
+                "type": "integer"
+              },
+              "workflow_run_id": {
+                "description": "トップレベルの `workflow_run_id` と同じです。",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "event": {
-            "description": "イベントタイプ。`message` に固定されています。",
+            "description": "イベントタイプです。`message`、または Chatflow の実行が一時停止した場合は `workflow_paused` です。人間の入力ノードや、外部エージェントを待つ Agent ノードで一時停止した場合などです。一時停止時のレスポンスには、それまでに生成された `answer` と、`workflow_run_id`、`data` が含まれます。",
             "type": "string"
           },
           "id": {
@@ -549,6 +686,10 @@
           "task_id": {
             "description": "タスク ID です。リクエストの追跡と、レスポンス停止 API の呼び出しに使います。",
             "format": "uuid",
+            "type": "string"
+          },
+          "workflow_run_id": {
+            "description": "Chatflow アプリで実行が一時停止した場合のみ含まれます。[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で追う実行です。",
             "type": "string"
           }
         },
@@ -616,7 +757,7 @@
             "type": "string"
           },
           "response_mode": {
-            "description": "レスポンスモードです。省略時は `blocking` になります。\n\n- `streaming`（推奨）：応答は Server-Sent Events として届きます。\n- `blocking`：生成の完了後に返します。長時間の生成は中断されるおそれがあります。Dify Cloud では、応答がタイムアウト内に届かないと、エッジプロキシが接続を終了する場合があります。\n- レガシー Agent と Agent アプリは `streaming` のみに対応します。`blocking` を指定すると 400 エラーになります。",
+            "description": "レスポンスモードです。省略時は `blocking` になります。\n\n- `streaming`（推奨）：応答は Server-Sent Events として届きます。\n- `blocking`：生成の完了後に返します。Chatflow の実行が一時停止した場合は、その時点ですぐに返します。長時間の生成は中断されるおそれがあります。Dify Cloud では、応答がタイムアウト内に届かないと、エッジプロキシが接続を終了する場合があります。\n- レガシー Agent と Agent アプリは `streaming` のみに対応します。`blocking` を指定すると 400 エラーになります。",
             "enum": [
               "streaming",
               "blocking"
@@ -1191,7 +1332,7 @@
             "type": "array"
           },
           "status": {
-            "description": "メッセージステータスです。成功したメッセージの場合は `normal`、生成に失敗した場合は `error` です。",
+            "description": "メッセージステータスです。成功したメッセージの場合は `normal`、生成に失敗した場合は `error` です。Chatflow アプリでは、メッセージの実行が一時停止している間は `paused` です。人間の入力や外部エージェントを待っている場合などです。",
             "type": "string"
           },
           "total_price": {
@@ -4942,7 +5083,7 @@
                   },
                   "metadata": {
                     "additionalProperties": true,
-                    "description": "追加メタデータです。\n\n新しい Agent ノードがテキスト出力をストリーミングする場合、ツール呼び出しごとに `metadata.kind` が `tool` のエントリも送られます。`label` はツール名、`data.tool_input` と `data.tool_output` は呼び出しの入力と出力です。同じ呼び出しの後続エントリは同じ `id` を使い、`status` は最終的に `succeeded`、`failed`、`cancelled` のいずれかになります。",
+                    "description": "追加メタデータです。\n\n新しい Agent ノードがテキスト出力をストリーミングする場合、ツール呼び出しごとにエントリも送られます。\n\n- `metadata.kind` は `tool` です。\n- `label` はツールの英語の表示名、`data.tool_name` はその技術名です。\n- `data.tool_input` と `data.tool_output` は呼び出しの入力と出力です。\n- 同じ呼び出しのエントリは同じ `id` を使います。前のエントリに追加せず置き換えてください。\n- `status` は最終的に `succeeded`、`failed`、`cancelled`、`not_executed` のいずれかになります。`not_executed` は、ツールの 1 回の実行あたりの呼び出し上限に達した場合などに、呼び出しがブロックされたことを示します。\n- 呼び出し上限が設定されたツールでは、エントリに上限と使用状況を示す `data.call_limit` が含まれることがあります。フィールドは Agent アプリの `tool_activity` にある `call_limit` と同じです。",
                     "type": "object"
                   },
                   "node_execution_id": {
@@ -5054,6 +5195,14 @@
               "tool": {
                 "description": "呼び出されたツールのリスト（`;` で区切り）です。",
                 "type": "string"
+              },
+              "tool_activity": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AgentToolActivity"
+                  }
+                ],
+                "description": "Agent アプリのツール呼び出しのステップでのみ含まれ、呼び出しの進み具合を示します。呼び出しの引数がストリーミングされる間と、ステータスが変わるたびに、同じ `id` でイベントが再送されるため、前のイベントに追加せず置き換えてください。"
               },
               "tool_input": {
                 "description": "ツールの入力（JSON 形式）です。",
@@ -6688,7 +6837,7 @@
                     "type": "object"
                   },
                   "status": {
-                    "description": "実行ステータスです。`running` は進行中、`succeeded` は成功、`failed` は失敗、`stopped` は手動停止、`partial-succeeded` は部分完了、`paused` は人間の入力待ちを示します。",
+                    "description": "実行ステータスです。`running` は進行中、`succeeded` は成功、`failed` は失敗、`stopped` は手動停止、`partial-succeeded` は部分完了、`paused` は人間の入力または外部エージェントの待機中を示します。",
                     "type": "string"
                   },
                   "total_steps": {
@@ -6743,14 +6892,14 @@
                     "type": "object"
                   },
                   "paused_nodes": {
-                    "description": "一時停止中のノード ID のリストです。",
+                    "description": "実行が一時停止した人間の入力ノードの ID です。外部エージェントを待っている Agent ノードは `reasons` にのみ含まれます。",
                     "items": {
                       "type": "string"
                     },
                     "type": "array"
                   },
                   "reasons": {
-                    "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。人間の入力のエントリでは `TYPE` が `human_input_required` です。ほかに、そのフォームの `human_input_required` イベントの `data` と同じフィールドを持ちます。フォームが旧バージョンの人間の入力ノードのものである場合、そのエントリには `display_in_ui` と `node_execution_id` が含まれません。",
+                    "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。人間の入力のエントリでは `TYPE` が `human_input_required` です。ほかに、そのフォームの `human_input_required` イベントの `data` と同じフィールドを持ちます。フォームが旧バージョンの人間の入力ノードのものである場合、そのエントリには `display_in_ui` と `node_execution_id` が含まれません。\n\nAgent ノードが外部エージェントを待っている場合のエントリには、次のフィールドがあります。\n\n- `TYPE`：`external_wait`。\n- `wait_type`：`dify.external_agent`。\n- `node_id`、`node_title`、`node_execution_id`：待機中の Agent ノード。\n- `wait_id`：この待機。**キャンセルして再試行** でタスクが再送されても変わりません。\n- `frame_id`：ノードが実行されている場所。トップレベルのノードでは `root` です。\n- `execution_id`：`node_execution_id` と同じ値です。どちらを読んでもかまいません。\n\nこの一時停止では何も送信する必要はありません。外部エージェントの待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。",
                     "items": {
                       "additionalProperties": true,
                       "type": "object"
@@ -7103,7 +7252,32 @@
       "WorkflowBlockingResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/WorkflowFinishedData"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowFinishedData"
+              },
+              {
+                "properties": {
+                  "paused_nodes": {
+                    "description": "実行が一時停止した人間の入力ノードの ID です。外部エージェントを待っている Agent ノードは `reasons` にのみ含まれます。",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "reasons": {
+                    "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。フィールドはストリーミングイベント `workflow_paused` の `reasons` と同じです。",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            ],
+            "description": "実行結果です。人間の入力ノードや、外部エージェントを待つ Agent ノードなどで実行が一時停止すると、呼び出しはすぐに戻り、`status` が `paused`、`outputs` が `{}` になり、`paused_nodes` と `reasons` が加わります。\n\n一時停止した実行は [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で追ってください。"
           },
           "task_id": {
             "description": "進行中の実行のタスク ID です。[ワークフロータスクを停止](/ja/api-reference/workflow-runs/stop-workflow-task) と組み合わせて、実行中のワークフローをキャンセルします。実行中のみ有効です。",
@@ -7156,7 +7330,7 @@
             "type": "object"
           },
           "response_mode": {
-            "description": "レスポンスモードです。省略した場合はブロッキングになります。\n\n- `streaming`：実行のイベントは Server-Sent Events として届きます。\n- `blocking`：実行の完了後に返します。長時間の実行は中断されるおそれがあります。Dify Cloud では、応答がタイムアウト内に届かないと、エッジプロキシが接続を終了する場合があります。",
+            "description": "レスポンスモードです。省略した場合はブロッキングになります。\n\n- `streaming`：実行のイベントは Server-Sent Events として届きます。\n- `blocking`：実行の完了後、または一時停止時に返します。長時間の実行は中断されるおそれがあります。Dify Cloud では、応答がタイムアウト内に届かないと、エッジプロキシが接続を終了する場合があります。",
             "enum": [
               "streaming",
               "blocking"
@@ -7228,7 +7402,7 @@
             "type": "object"
           },
           "status": {
-            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力待ちを示します。",
+            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力または外部エージェントの待機中を示します。",
             "type": "string"
           },
           "total_steps": {
@@ -7370,7 +7544,7 @@
             "type": "object"
           },
           "status": {
-            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力待ちを示します。",
+            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力または外部エージェントの待機中を示します。",
             "type": "string"
           },
           "total_steps": {
@@ -7422,7 +7596,7 @@
             "type": "string"
           },
           "status": {
-            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力待ちを示します。",
+            "description": "ワークフローの実行ステータスです。`running` は実行中、`succeeded` は正常完了、`failed` は実行エラー、`stopped` は手動停止、`partial-succeeded` は一部のノードが成功し他が失敗、`paused` は人間の入力または外部エージェントの待機中を示します。",
             "type": "string"
           },
           "total_steps": {
@@ -7476,7 +7650,7 @@
                   },
                   "metadata": {
                     "additionalProperties": true,
-                    "description": "エージェントステップのメタデータです。\n\n新しい Agent ノードがテキスト出力をストリーミングする場合、ツール呼び出しごとに `metadata.kind` が `tool` のエントリも送られます。`label` はツール名、`data.tool_input` と `data.tool_output` は呼び出しの入力と出力です。同じ呼び出しの後続エントリは同じ `id` を使い、`status` は最終的に `succeeded`、`failed`、`cancelled` のいずれかになります。",
+                    "description": "エージェントステップのメタデータです。\n\n新しい Agent ノードがテキスト出力をストリーミングする場合、ツール呼び出しごとにエントリも送られます。\n\n- `metadata.kind` は `tool` です。\n- `label` はツールの英語の表示名、`data.tool_name` はその技術名です。\n- `data.tool_input` と `data.tool_output` は呼び出しの入力と出力です。\n- 同じ呼び出しのエントリは同じ `id` を使います。前のエントリに追加せず置き換えてください。\n- `status` は最終的に `succeeded`、`failed`、`cancelled`、`not_executed` のいずれかになります。`not_executed` は、ツールの 1 回の実行あたりの呼び出し上限に達した場合などに、呼び出しがブロックされたことを示します。\n- 呼び出し上限が設定されたツールでは、エントリに上限と使用状況を示す `data.call_limit` が含まれることがあります。フィールドは Agent アプリの `tool_activity` にある `call_limit` と同じです。",
                     "type": "object"
                   },
                   "node_execution_id": {
@@ -8561,14 +8735,14 @@
                     "type": "object"
                   },
                   "paused_nodes": {
-                    "description": "一時停止中のノード ID のリストです。",
+                    "description": "実行が一時停止した人間の入力ノードの ID です。外部エージェントを待っている Agent ノードは `reasons` にのみ含まれます。",
                     "items": {
                       "type": "string"
                     },
                     "type": "array"
                   },
                   "reasons": {
-                    "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。人間の入力のエントリでは `TYPE` が `human_input_required` です。ほかに、そのフォームの `human_input_required` イベントの `data` と同じフィールドを持ちます。フォームが旧バージョンの人間の入力ノードのものである場合、そのエントリには `display_in_ui` と `node_execution_id` が含まれません。",
+                    "description": "実行が一時停止した理由ごとに 1 件のエントリが入ります。人間の入力のエントリでは `TYPE` が `human_input_required` です。ほかに、そのフォームの `human_input_required` イベントの `data` と同じフィールドを持ちます。フォームが旧バージョンの人間の入力ノードのものである場合、そのエントリには `display_in_ui` と `node_execution_id` が含まれません。\n\nAgent ノードが外部エージェントを待っている場合のエントリには、次のフィールドがあります。\n\n- `TYPE`：`external_wait`。\n- `wait_type`：`dify.external_agent`。\n- `node_id`、`node_title`、`node_execution_id`：待機中の Agent ノード。\n- `wait_id`：この待機。**キャンセルして再試行** でタスクが再送されても変わりません。\n- `frame_id`：ノードが実行されている場所。トップレベルのノードでは `root` です。\n- `execution_id`：`node_execution_id` と同じ値です。どちらを読んでもかまいません。\n\nこの一時停止では何も送信する必要はありません。外部エージェントの待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。",
                     "items": {
                       "additionalProperties": true,
                       "type": "object"
@@ -9725,6 +9899,54 @@
                       "mode": "chat",
                       "task_id": "c3800678-a077-43df-a102-53f23ed20b88"
                     }
+                  },
+                  "chatflowExternalAgentPause": {
+                    "summary": "レスポンス例 - ブロッキングモード、Chatflow が外部エージェントで一時停止",
+                    "value": {
+                      "event": "workflow_paused",
+                      "task_id": "e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39",
+                      "id": "c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b",
+                      "message_id": "c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b",
+                      "conversation_id": "a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b",
+                      "mode": "advanced-chat",
+                      "answer": "Let me check with our research agent.",
+                      "metadata": {
+                        "retriever_resources": [],
+                        "usage": null
+                      },
+                      "created_at": 1733212400,
+                      "workflow_run_id": "5e7a9c1b-3d5f-4b7a-9c1e-8f0a2b4c6d8e",
+                      "data": {
+                        "id": "c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b",
+                        "mode": "advanced-chat",
+                        "conversation_id": "a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b",
+                        "message_id": "c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b",
+                        "workflow_run_id": "5e7a9c1b-3d5f-4b7a-9c1e-8f0a2b4c6d8e",
+                        "answer": "Let me check with our research agent.",
+                        "metadata": {
+                          "retriever_resources": [],
+                          "usage": null
+                        },
+                        "created_at": 1733212400,
+                        "paused_nodes": [],
+                        "reasons": [
+                          {
+                            "TYPE": "external_wait",
+                            "wait_type": "dify.external_agent",
+                            "wait_id": "3f8a1c5e-7b2d-4e9f-a6c0-d1e2f3a4b5c6",
+                            "node_id": "1733212345678",
+                            "node_title": "Research agent",
+                            "node_execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a",
+                            "frame_id": "root",
+                            "execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a"
+                          }
+                        ],
+                        "status": "paused",
+                        "elapsed_time": 1.12,
+                        "total_tokens": 96,
+                        "total_steps": 3
+                      }
+                    }
                   }
                 },
                 "schema": {
@@ -9741,6 +9963,10 @@
                     "summary": "レスポンス例 - ストリーミングモード（レガシー Agent）",
                     "value": "data: {\"event\": \"agent_thought\", \"id\": \"agent_thought_id_1\", \"task_id\": \"task123\", \"message_id\": \"msg123\", \"conversation_id\": \"conv123\", \"position\": 1, \"thought\": \"Thinking about calling a tool...\", \"tool\": \"dalle3\", \"tool_input\": \"{\\\"dalle3\\\": {\\\"prompt\\\": \\\"a cute cat\\\"}}\", \"created_at\": 1705395332}\n\ndata: {\"event\": \"message_file\", \"task_id\": \"task123\", \"message_id\": \"msg123\", \"conversation_id\": \"conv123\", \"id\": \"file_id_1\", \"type\": \"image\", \"belongs_to\": \"assistant\", \"url\": \"https://example.com/cat.png\", \"created_at\": 1705395332}\n\ndata: {\"event\": \"agent_message\", \"task_id\": \"task123\", \"message_id\": \"msg123\", \"conversation_id\": \"conv123\", \"answer\": \"Here is the image: \", \"created_at\": 1705395333}\n\ndata: {\"event\": \"message_end\", \"task_id\":\"task123\", \"message_id\": \"msg123\", \"conversation_id\": \"conv123\", \"metadata\": {\"usage\": {\"total_tokens\": 50, \"latency\": 2.5}}}"
                   },
+                  "streamingResponseAgentBlockedTool": {
+                    "summary": "レスポンス例 - ストリーミングモード（Agent、ツール呼び出しのブロック）",
+                    "value": "data: {\"event\": \"agent_thought\", \"id\": \"1e3c5a7b-9d1f-4b3a-8c5e-7f9a1b3c5d7e\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"message_id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"conversation_id\": \"a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b\", \"position\": 4, \"thought\": \"\", \"tool\": \"google_search\", \"tool_input\": \"{\\\"query\\\": \\\"vendor pricing 2026\\\"}\", \"observation\": \"{\\\"execution_status\\\": \\\"not_executed\\\", \\\"tool_identity\\\": \\\"[\\\\\\\"plugin\\\\\\\",\\\\\\\"langgenius/google/google\\\\\\\",\\\\\\\"google_search\\\\\\\"]\\\", \\\"limit\\\": 3, \\\"used\\\": 3, \\\"reason\\\": \\\"call_limit_reached\\\", \\\"message\\\": \\\"This tool’s call limit for the current run has been reached (3/3). The request was not executed. Continue using available results or other tools.\\\"}\", \"message_files\": [], \"created_at\": 1733212410, \"tool_activity\": {\"id\": \"8f2a6c4e-1b3d-4f5a-9c7e-2d4b6f8a0c1e:call_4\", \"run_id\": \"8f2a6c4e-1b3d-4f5a-9c7e-2d4b6f8a0c1e\", \"tool_call_id\": \"call_4\", \"tool_name\": \"google_search\", \"status\": \"not_executed\", \"error\": \"Call limit reached (3 per run). This request was not executed.\", \"call_limit\": {\"tool_identity\": \"[\\\"plugin\\\",\\\"langgenius/google/google\\\",\\\"google_search\\\"]\", \"limit\": 3, \"used\": 3, \"execution_status\": \"not_executed\", \"reason\": \"call_limit_reached\"}}, \"tool_labels\": {}}\n\ndata: {\"event\": \"agent_message\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"message_id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"conversation_id\": \"a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b\", \"answer\": \"Based on the searches so far, \", \"created_at\": 1733212411}\n\ndata: {\"event\": \"message\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"message_id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"conversation_id\": \"a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b\", \"answer\": \"Based on the searches so far, Acme offers the best price.\", \"created_at\": 1733212412}\n\ndata: {\"event\": \"message_end\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"message_id\": \"c2e4a6b8-0d1f-4c3e-8a5b-7d9f1e3a5c7b\", \"conversation_id\": \"a7c9e1b3-5d7f-4a2c-9e8b-6d4f2a0c8e1b\", \"metadata\": {\"usage\": {\"prompt_tokens\": 812, \"completion_tokens\": 64, \"total_tokens\": 876}}}\n\n"
+                  },
                   "streamingResponseBasic": {
                     "summary": "レスポンス例 - ストリーミングモード（基本）",
                     "value": "data: {\"event\": \"message\", \"task_id\": \"mock_task_id\", \"message_id\": \"5ad4cb98-f0c7-4085-b384-88c403be6290\", \"conversation_id\": \"45701982-8118-4bc5-8e9b-64562b4555f2\", \"answer\": \" I\", \"created_at\": 1679586595}\n\ndata: {\"event\": \"message_end\", \"task_id\": \"mock_task_id\", \"message_id\": \"5ad4cb98-f0c7-4085-b384-88c403be6290\", \"conversation_id\": \"45701982-8118-4bc5-8e9b-64562b4555f2\", \"created_at\": 1679586595, \"metadata\": {\"usage\": {\"total_tokens\": 10, \"latency\": 1.0}}}"
@@ -9751,7 +9977,7 @@
                   }
                 },
                 "schema": {
-                  "description": "サーバー送信イベント (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。Chatflow アプリのストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**アプリタイプ別のイベント**（応答イベントと、ストリームの終了方法）：\n\n- **チャットボット**：`message` チャンク（順番に連結）→ `message_end`。\n- **レガシー Agent**：`agent_thought`（推論とツール呼び出しのステップ）と `agent_message` チャンクが並行 → `message_end`。\n- **Agent**：`agent_message` チャンクと `agent_thought` ステップが並行 → 完全な回答を含む終了 `message` が 1 つ（追加するテキストではなく最終回答として扱う）→ `message_end`。その `message_end` の metadata には `usage`（アノテーション一致時は `annotation_reply` も）が含まれ、`retriever_resources` は含まれません。\n- **Chatflow**：`workflow_started` → ノードイベント（`node_started`、`node_finished`、およびイテレーションとループの各バリアント）と `message` チャンクが並行 → その後、結果に応じて：\n  - **成功**：`message_end`、続いて `workflow_finished`\n  - **失敗**：ステータスが `failed` の `workflow_finished`、続いて `error`。`message_end` はありません\n  - **一時停止**：`human_input_required`、続いて `workflow_paused`（ストリームはここで終了し、実行は別途再開されます）\n- **直接回答**（アノテーション一致、またはプリセット応答を返す入力モデレーション）：チャットボットとレガシー Agent アプリは `message` チャンク → `message_end`。Chatflow アプリはワークフローを実行せず、回答全体を含む `message` が 1 つ → `message_end`。ワークフローイベント、ノードイベント、`workflow_run_id` はありません。\n\n**アドオン**：\n\n- テキスト読み上げの自動再生：`tts_message` の音声チャンクが間に挟まり、`tts_message_end` が終了イベントの後に続きます。\n- `reasoning_format: separated` を使う Chatflow の LLM ノードは、モデルの推論を伝える `reasoning_chunk` デルタも発行します。\n\n**共通フィールド**：`ping` を除き、すべてのイベントには `conversation_id`、`message_id`、`created_at`（Unix エポック秒）が含まれます。`error` を除くイベントには `task_id` も含まれます。ワークフロー、ノード、人間の入力イベント（Chatflow アプリ）は、ペイロードを `data` の下にネストし、`agent_log` を除いてトップレベルの `workflow_run_id` を持ちます。\n\n**応答イベント**\n\n| イベント | アプリ | 発生タイミング | 主なフィールド |\n|:---|:---|:---|:---|\n| `message` | チャットボット、Chatflow、Agent、レガシー Agent の直接回答 | 回答の各チャンク（順番に連結）。Agent では、完全な回答を含む最後の 1 チャンク | `answer` |\n| `agent_message` | レガシー Agent、Agent | 回答の各チャンク（順番に連結） | `answer` |\n| `agent_thought` | レガシー Agent、Agent | 推論またはツール呼び出しの各ステップ | `position`、`thought`、`tool`、`tool_input`（JSON）、`observation`、`message_files` |\n| `message_replace` | すべて | 出力モデレーションがそれまでの回答を置き換える | `answer`。Chatflow では `reason` も含む |\n| `reasoning_chunk` | Chatflow | 推論内容の各デルタ（LLM ノードが `reasoning_format: separated` を使用する場合）。順番に連結してください。`is_final: true` の最終イベントは推論の完了を示し、空の `reasoning` を伴う場合があります | `data.message_id`、`data.reasoning`、`data.node_id`、`data.is_final` |\n| `message_file` | チャットボット、レガシー Agent | アシスタントがファイルを返す | `type`、`belongs_to`、`url` |\n| `message_end` | すべて | 回答が完了 | `metadata`（`usage`、`retriever_resources`） |\n| `tts_message`、`tts_message_end` | チャットボット、レガシー Agent、Chatflow | 音声チャンク/終了（TTS 自動再生が有効な場合） | `audio` |\n\n**ワークフロー・ノードイベント**（Chatflow アプリのみ）\n\n各イベントはペイロードを `data` オブジェクトの下にネストします。\n\n| イベント | 発生タイミング | 主な `data` フィールド |\n|:---|:---|:---|\n| `workflow_started` | 実行開始 | `inputs` |\n| `node_started` | ノード開始 | `node_id`、`node_type`、`title` |\n| `node_finished` | ノード終了 | `status`、`outputs`、`execution_metadata` |\n| `node_retry` | 失敗後にノードを再試行 | `retry_index` |\n| `iteration_started`、`iteration_next`、`iteration_completed` | イテレーションノードの進行（情報提供のみ、処理は任意） | `data` |\n| `loop_started`、`loop_next`、`loop_completed` | ループノードの進行（情報提供のみ、処理は任意） | `data` |\n| `agent_log` | Agent ノードのステップログ（情報提供のみ、処理は任意、`workflow_run_id` なし） | `data` |\n| `workflow_finished` | 実行終了 | `status`（`succeeded`、`failed`、`partial-succeeded`、`stopped`）、`outputs`、`total_tokens` |\n| `workflow_paused` | 実行が一時停止 | `paused_nodes`、`reasons` |\n| `human_input_required` | 実行が人間の入力ノードに到達 | `form_token`、`form_content`、`expiration_time` |\n\n一時停止後、このストリームは `workflow_paused` で終了します。[人間の入力フォームを送信](/ja/api-reference/human-input/submit-human-input-form) でフォームを送信するか、タイムアウトさせてください。再開後の実行（`human_input_form_filled`/`human_input_form_timeout` から `workflow_finished` までを含む）は、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) からストリーミングされます。\n\n**トランスポートイベント**\n\n| イベント | 発生タイミング | 主なフィールド |\n|:---|:---|:---|\n| `error` | 失敗によりストリームが終了。HTTP は `200` のまま | `status`（例：`400`）、`code`（例：`invalid_param`）、`message` |\n| `ping` | キープアライブ。Chatflow ストリームの最初のイベントで、その後およそ 10 秒ごと | なし |",
+                  "description": "サーバー送信イベント (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。Chatflow アプリのストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**アプリタイプ別のイベント**（応答イベントと、ストリームの終了方法）：\n\n- **チャットボット**：`message` チャンク（順番に連結）→ `message_end`。\n- **レガシー Agent**：`agent_thought`（推論とツール呼び出しのステップ）と `agent_message` チャンクが並行 → `message_end`。\n- **Agent**：`agent_message` チャンクと `agent_thought` ステップが並行 → 完全な回答を含む終了 `message` が 1 つ（追加するテキストではなく最終回答として扱う）→ `message_end`。その `message_end` の metadata には `usage`（アノテーション一致時は `annotation_reply` も）が含まれ、`retriever_resources` は含まれません。\n- **Chatflow**：`workflow_started` → ノードイベント（`node_started`、`node_finished`、およびイテレーションとループの各バリアント）と `message` チャンクが並行 → その後、結果に応じて：\n  - **成功**：`message_end`、続いて `workflow_finished`\n  - **失敗**：ステータスが `failed` の `workflow_finished`、続いて `error`。`message_end` はありません\n  - **一時停止**：`workflow_paused`。人間の入力ノードによる一時停止では、その前に `human_input_required` が届きます（ストリームはここで終了し、実行は別途再開されます）\n- **直接回答**（アノテーション一致、またはプリセット応答を返す入力モデレーション）：チャットボットとレガシー Agent アプリは `message` チャンク → `message_end`。Chatflow アプリはワークフローを実行せず、回答全体を含む `message` が 1 つ → `message_end`。ワークフローイベント、ノードイベント、`workflow_run_id` はありません。\n\n**アドオン**：\n\n- テキスト読み上げの自動再生：`tts_message` の音声チャンクが間に挟まり、`tts_message_end` が終了イベントの後に続きます。\n- `reasoning_format: separated` を使う Chatflow の LLM ノードは、モデルの推論を伝える `reasoning_chunk` デルタも発行します。\n\n**共通フィールド**：`ping` を除き、すべてのイベントには `conversation_id`、`message_id`、`created_at`（Unix エポック秒）が含まれます。`error` を除くイベントには `task_id` も含まれます。ワークフロー、ノード、人間の入力イベント（Chatflow アプリ）は、ペイロードを `data` の下にネストし、`agent_log` を除いてトップレベルの `workflow_run_id` を持ちます。\n\n**応答イベント**\n\n| イベント | アプリ | 発生タイミング | 主なフィールド |\n|:---|:---|:---|:---|\n| `message` | チャットボット、Chatflow、Agent、レガシー Agent の直接回答 | 回答の各チャンク（順番に連結）。Agent では、完全な回答を含む最後の 1 チャンク | `answer` |\n| `agent_message` | レガシー Agent、Agent | 回答の各チャンク（順番に連結） | `answer` |\n| `agent_thought` | レガシー Agent、Agent | 推論またはツール呼び出しの各ステップ | `position`、`thought`、`tool`、`tool_input`（JSON）、`observation`、`message_files`。Agent のツール呼び出しでは `tool_activity` も含まれます |\n| `message_replace` | すべて | 出力モデレーションがそれまでの回答を置き換える | `answer`。Chatflow では `reason` も含む |\n| `reasoning_chunk` | Chatflow | 推論内容の各デルタ（LLM ノードが `reasoning_format: separated` を使用する場合）。順番に連結してください。`is_final: true` の最終イベントは推論の完了を示し、空の `reasoning` を伴う場合があります | `data.message_id`、`data.reasoning`、`data.node_id`、`data.is_final` |\n| `message_file` | チャットボット、レガシー Agent | アシスタントがファイルを返す | `type`、`belongs_to`、`url` |\n| `message_end` | すべて | 回答が完了 | `metadata`（`usage`、`retriever_resources`） |\n| `tts_message`、`tts_message_end` | チャットボット、レガシー Agent、Chatflow | 音声チャンク/終了（TTS 自動再生が有効な場合） | `audio` |\n\n**ワークフロー・ノードイベント**（Chatflow アプリのみ）\n\n各イベントはペイロードを `data` オブジェクトの下にネストします。\n\n| イベント | 発生タイミング | 主な `data` フィールド |\n|:---|:---|:---|\n| `workflow_started` | 実行開始 | `inputs` |\n| `node_started` | ノード開始 | `node_id`、`node_type`、`title` |\n| `node_finished` | ノード終了 | `status`、`outputs`、`execution_metadata` |\n| `node_retry` | 失敗後にノードを再試行 | `retry_index` |\n| `iteration_started`、`iteration_next`、`iteration_completed` | イテレーションノードの進行（情報提供のみ、処理は任意） | `data` |\n| `loop_started`、`loop_next`、`loop_completed` | ループノードの進行（情報提供のみ、処理は任意） | `data` |\n| `agent_log` | Agent ノードのステップログ（情報提供のみ、処理は任意、`workflow_run_id` なし） | `data` |\n| `workflow_finished` | 実行終了 | `status`（`succeeded`、`failed`、`partial-succeeded`、`stopped`）、`outputs`、`total_tokens` |\n| `workflow_paused` | 実行が一時停止 | `paused_nodes`、`reasons` |\n| `human_input_required` | 実行が人間の入力ノードに到達 | `form_token`、`form_content`、`expiration_time` |\n\n一時停止後、このストリームは `workflow_paused` で終了します。再開後の実行を `workflow_finished` まで追うには、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) を呼び出してください。実行の再開方法は一時停止の種類によって異なります。\n\n- **人間の入力**：[人間の入力フォームを送信](/ja/api-reference/human-input/submit-human-input-form) でフォームを送信するか、タイムアウトさせてください。再開後のストリームは `human_input_form_filled` または `human_input_form_timeout` から始まります。\n- **外部エージェント**：何も送信する必要はありません。外部エージェントの待機が終わると、実行は自動的に再開されます。実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。\n\n**トランスポートイベント**\n\n| イベント | 発生タイミング | 主なフィールド |\n|:---|:---|:---|\n| `error` | 失敗によりストリームが終了。HTTP は `200` のまま | `status`（例：`400`）、`code`（例：`invalid_param`）、`message` |\n| `ping` | キープアライブ。Chatflow ストリームの最初のイベントで、その後およそ 10 秒ごと | なし |",
                   "type": "string"
                 }
               }
@@ -43678,7 +43904,7 @@
             }
           },
           {
-            "description": "見逃した `human_input_required` イベントのフォームを再取得するには、`true` を指定します。指定しない場合、ストリームには接続後に発行されたイベントだけが流れます。\n\n指定すると、ストリームは新しいイベントより先に、ここまでの実行を再送します。\n\n- 実行済みの各ノードのステータス\n- 一時停止中の実行の場合は、回答待ちの各フォームの `human_input_required` と、その後の `workflow_paused`\n\n再送される `human_input_required` イベントのフィールドはリアルタイムで届くものと同じで、`form_token` も同じです。",
+            "description": "見逃した `human_input_required` イベントのフォームを再取得するには、`true` を指定します。指定しない場合、ストリームには接続後に発行されたイベントだけが流れます。\n\n指定すると、ストリームは新しいイベントより先に、ここまでの実行を再送します。\n\n- 実行済みの各ノードのステータス\n- 一時停止中の実行の場合は、回答待ちの各フォームの `human_input_required` と、その後の `workflow_paused`\n\n再送される `human_input_required` イベントのフィールドはリアルタイムで届くものと同じで、`form_token` も同じです。\n\n進行中の実行に再接続するときは、外部エージェントによる一時停止の後も含め、常に指定してください。`continue_on_pause` が `true` でない限り、再送が `workflow_paused` に達した時点でストリームは閉じます。",
             "in": "query",
             "name": "include_state_snapshot",
             "required": false,
@@ -43688,7 +43914,7 @@
             }
           },
           {
-            "description": "`true` に設定すると、複数の `workflow_paused` イベントを跨いでストリームを開いたままにします（ワークフローに複数の人間の入力ノードが連続する場合に有用）。デフォルトでは最初の一時停止で閉じます。",
+            "description": "`true` に設定すると、複数の `workflow_paused` イベントを跨いでストリームを開いたままにします（ワークフローが複数回一時停止する場合に有用。複数の人間の入力ノードや、外部エージェントを使う Agent ノードが複数ある場合など）。デフォルトでは最初の一時停止で閉じます。",
             "in": "query",
             "name": "continue_on_pause",
             "required": false,
@@ -43718,7 +43944,7 @@
                 }
               }
             },
-            "description": "Server-Sent Events ストリーム。ストリームはキープアライブの `event: ping` フレーム（`data:` なし）で始まり、その後もおよそ 10 秒ごとに届きます。それ以外のイベントは `data: {JSON}\\n\\n` として配信されます。イベントペイロードは元のストリーミングレスポンスと同じスキーマに従います。"
+            "description": "Server-Sent Events ストリーム。ストリームはキープアライブの `event: ping` フレーム（`data:` なし）で始まり、その後もおよそ 10 秒ごとに届きます。それ以外のイベントは `data: {JSON}\\n\\n` として配信されます。イベントペイロードは元のストリーミングレスポンスと同じスキーマに従います。\n\n`ping` 以外のイベントが 5 分間届かない場合もストリームは閉じ、終了イベントは送られません。実行が終わっていなければ再接続してください。"
           },
           "400": {
             "content": {
@@ -44014,6 +44240,38 @@
                       "task_id": "c3800678-a077-43df-a102-53f23ed20b88",
                       "workflow_run_id": "fb47b2e6-5e43-4f90-be01-d5c5a088d156"
                     }
+                  },
+                  "externalAgentPause": {
+                    "summary": "レスポンス例 - ブロッキングモード、外部エージェントで一時停止",
+                    "value": {
+                      "task_id": "e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39",
+                      "workflow_run_id": "4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14",
+                      "data": {
+                        "id": "4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14",
+                        "workflow_id": "7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345",
+                        "status": "paused",
+                        "outputs": {},
+                        "error": null,
+                        "elapsed_time": 0.84,
+                        "total_tokens": 0,
+                        "total_steps": 2,
+                        "created_at": 1733212400,
+                        "finished_at": null,
+                        "paused_nodes": [],
+                        "reasons": [
+                          {
+                            "TYPE": "external_wait",
+                            "wait_type": "dify.external_agent",
+                            "wait_id": "3f8a1c5e-7b2d-4e9f-a6c0-d1e2f3a4b5c6",
+                            "node_id": "1733212345678",
+                            "node_title": "Research agent",
+                            "node_execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a",
+                            "frame_id": "root",
+                            "execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a"
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "schema": {
@@ -44022,6 +44280,10 @@
               },
               "text/event-stream": {
                 "examples": {
+                  "externalAgentPause": {
+                    "summary": "レスポンス例 - ストリーミングモード、外部エージェントで一時停止",
+                    "value": "event: ping\n\ndata: {\"event\": \"workflow_started\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"workflow_id\": \"7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345\", \"inputs\": {\"question\": \"Compare the three vendor quotes\"}, \"created_at\": 1733212400, \"reason\": \"initial\"}}\n\ndata: {\"event\": \"node_started\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\", \"node_id\": \"1733212345678\", \"node_type\": \"agent\", \"title\": \"Research agent\", \"index\": 2, \"created_at\": 1733212401}}\n\ndata: {\"event\": \"workflow_paused\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"paused_nodes\": [], \"outputs\": {}, \"reasons\": [{\"TYPE\": \"external_wait\", \"wait_type\": \"dify.external_agent\", \"wait_id\": \"3f8a1c5e-7b2d-4e9f-a6c0-d1e2f3a4b5c6\", \"node_id\": \"1733212345678\", \"node_title\": \"Research agent\", \"node_execution_id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\", \"frame_id\": \"root\", \"execution_id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\"}], \"status\": \"paused\", \"created_at\": 1733212400, \"elapsed_time\": 0.84, \"total_tokens\": 0, \"total_steps\": 2}}\n\n"
+                  },
                   "humanInputPause": {
                     "summary": "レスポンス例 - 人間の入力での一時停止",
                     "value": "event: ping\n\ndata: {\"event\": \"workflow_started\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"data\": {\"id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"workflow_id\": \"7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345\", \"inputs\": {\"draft\": \"Hello\"}, \"created_at\": 1705407629, \"reason\": \"initial\"}}\n\ndata: {\"event\": \"human_input_required\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"data\": {\"form_version\": \"2\", \"form_id\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\", \"node_execution_id\": \"5d7c2f1e-8a43-4b6e-9f02-3c1d7e9a6b40\", \"node_id\": \"approval_node\", \"node_title\": \"Approval\", \"form_content\": \"ドラフトを確認してください。\\n\\n{{#$output.comment#}}\", \"inputs\": [{\"output_variable_name\": \"comment\", \"type\": \"paragraph\", \"default\": {\"type\": \"constant\", \"selector\": [], \"value\": \"\"}}], \"actions\": [{\"id\": \"approve\", \"title\": \"承認\", \"button_style\": \"primary\"}], \"display_in_ui\": true, \"form_token\": \"pX3v9QeL2mZr8TnB4yWc6Hk1sD5fJ7gA0uRtYbNq2Ve\", \"approval_channels\": [], \"resolved_default_values\": {}, \"expiration_time\": 1705494029}}\n\ndata: {\"event\": \"workflow_paused\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"data\": {\"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"paused_nodes\": [\"approval_node\"], \"outputs\": {}, \"reasons\": [{\"form_version\": \"2\", \"TYPE\": \"human_input_required\", \"form_id\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\", \"form_content\": \"ドラフトを確認してください。\\n\\n{{#$output.comment#}}\", \"inputs\": [{\"output_variable_name\": \"comment\", \"type\": \"paragraph\", \"default\": {\"type\": \"constant\", \"selector\": [], \"value\": \"\"}}], \"actions\": [{\"id\": \"approve\", \"title\": \"承認\", \"button_style\": \"primary\"}], \"node_id\": \"approval_node\", \"node_title\": \"Approval\", \"resolved_default_values\": {}, \"node_execution_id\": \"5d7c2f1e-8a43-4b6e-9f02-3c1d7e9a6b40\", \"display_in_ui\": true, \"form_token\": \"pX3v9QeL2mZr8TnB4yWc6Hk1sD5fJ7gA0uRtYbNq2Ve\", \"approval_channels\": [], \"expiration_time\": 1705494029}], \"status\": \"paused\", \"created_at\": 1705407629, \"elapsed_time\": 0.5, \"total_tokens\": 0, \"total_steps\": 2}}"
@@ -44032,7 +44294,7 @@
                   }
                 },
                 "schema": {
-                  "description": "Server-Sent Events (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。ストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**ストリームライフサイクル**：`workflow_finished`、`workflow_paused`、または `error` イベントを受信するとストリームが閉じます。エラーはストリーム内の `error` イベントとして HTTP ステータス `200` で配信されます。ステータスコードではなくイベントペイロードを確認して詳細を取得してください。\n\n**推論イベント**：\n- `reasoning_chunk`：`reasoning_format` が `separated` の LLM ノードが発行する思考過程のデルタです。連続する `reasoning_chunk` イベントを連結すると、完全な推論を復元できます。`is_final: true` のイベントはノードの思考完了を示し、空の `reasoning` を伴う場合があります。ペイロードは `data` の下にあり、チャットアプリとは異なり `message_id` は `null` となり、`conversation_id` は含まれません。並行する `text_chunk` ストリームには `<think>` タグが含まれません。\n\n**人間の入力イベント**：\n- `human_input_required`：ワークフローが人間の入力ノードに到達した際に `workflow_paused` と同時に発行されます。ペイロードの `form_token` を使用して、[人間の入力 API](/ja/api-reference/human-input/get-human-input-form) でフォーム処理を進めます。\n- `human_input_form_filled`：受信者がフォームを送信し、ワークフロー実行が再開されます。\n- `human_input_form_timeout`：応答がないままフォームが期限切れ。タイムアウトのフォールバックエッジが定義されている場合、ワークフローはそのエッジを通って実行されます。",
+                  "description": "Server-Sent Events (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。ストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**ストリームライフサイクル**：`workflow_finished`、`workflow_paused`、または `error` イベントを受信するとストリームが閉じます。エラーはストリーム内の `error` イベントとして HTTP ステータス `200` で配信されます。ステータスコードではなくイベントペイロードを確認して詳細を取得してください。\n\n**推論イベント**：\n- `reasoning_chunk`：`reasoning_format` が `separated` の LLM ノードが発行する思考過程のデルタです。連続する `reasoning_chunk` イベントを連結すると、完全な推論を復元できます。`is_final: true` のイベントはノードの思考完了を示し、空の `reasoning` を伴う場合があります。ペイロードは `data` の下にあり、チャットアプリとは異なり `message_id` は `null` となり、`conversation_id` は含まれません。並行する `text_chunk` ストリームには `<think>` タグが含まれません。\n\n**人間の入力イベント**：\n- `human_input_required`：ワークフローが人間の入力ノードに到達した際に `workflow_paused` と同時に発行されます。ペイロードの `form_token` を使用して、[人間の入力 API](/ja/api-reference/human-input/get-human-input-form) でフォーム処理を進めます。\n- `human_input_form_filled`：受信者がフォームを送信し、ワークフロー実行が再開されます。\n- `human_input_form_timeout`：応答がないままフォームが期限切れ。タイムアウトのフォールバックエッジが定義されている場合、ワークフローはそのエッジを通って実行されます。\n\n**外部エージェントの待機**：ワークフローが外部エージェントを使う Agent ノードに到達すると、`TYPE` が `external_wait` のエントリを `reasons` に含む `workflow_paused` が発生し、ストリームは閉じます。何も送信する必要はなく、外部エージェントの待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。その後の実行は [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で追ってください。",
                   "type": "string"
                 }
               }
@@ -44410,6 +44672,38 @@
                       "task_id": "c3800678-a077-43df-a102-53f23ed20b88",
                       "workflow_run_id": "fb47b2e6-5e43-4f90-be01-d5c5a088d156"
                     }
+                  },
+                  "externalAgentPause": {
+                    "summary": "レスポンス例 - ブロッキングモード、外部エージェントで一時停止",
+                    "value": {
+                      "task_id": "e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39",
+                      "workflow_run_id": "4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14",
+                      "data": {
+                        "id": "4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14",
+                        "workflow_id": "7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345",
+                        "status": "paused",
+                        "outputs": {},
+                        "error": null,
+                        "elapsed_time": 0.84,
+                        "total_tokens": 0,
+                        "total_steps": 2,
+                        "created_at": 1733212400,
+                        "finished_at": null,
+                        "paused_nodes": [],
+                        "reasons": [
+                          {
+                            "TYPE": "external_wait",
+                            "wait_type": "dify.external_agent",
+                            "wait_id": "3f8a1c5e-7b2d-4e9f-a6c0-d1e2f3a4b5c6",
+                            "node_id": "1733212345678",
+                            "node_title": "Research agent",
+                            "node_execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a",
+                            "frame_id": "root",
+                            "execution_id": "9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a"
+                          }
+                        ]
+                      }
+                    }
                   }
                 },
                 "schema": {
@@ -44418,6 +44712,10 @@
               },
               "text/event-stream": {
                 "examples": {
+                  "externalAgentPause": {
+                    "summary": "レスポンス例 - ストリーミングモード、外部エージェントで一時停止",
+                    "value": "event: ping\n\ndata: {\"event\": \"workflow_started\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"workflow_id\": \"7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345\", \"inputs\": {\"question\": \"Compare the three vendor quotes\"}, \"created_at\": 1733212400, \"reason\": \"initial\"}}\n\ndata: {\"event\": \"node_started\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\", \"node_id\": \"1733212345678\", \"node_type\": \"agent\", \"title\": \"Research agent\", \"index\": 2, \"created_at\": 1733212401}}\n\ndata: {\"event\": \"workflow_paused\", \"task_id\": \"e8a2d6f1-3c7b-4a95-b0e4-2f6d8c1a5b39\", \"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"data\": {\"workflow_run_id\": \"4b1f7c2e-9d3a-4e6b-8f21-7a5c0d9e3b14\", \"paused_nodes\": [], \"outputs\": {}, \"reasons\": [{\"TYPE\": \"external_wait\", \"wait_type\": \"dify.external_agent\", \"wait_id\": \"3f8a1c5e-7b2d-4e9f-a6c0-d1e2f3a4b5c6\", \"node_id\": \"1733212345678\", \"node_title\": \"Research agent\", \"node_execution_id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\", \"frame_id\": \"root\", \"execution_id\": \"9d2e4f6a-1b3c-4d5e-8f7a-0b1c2d3e4f5a\"}], \"status\": \"paused\", \"created_at\": 1733212400, \"elapsed_time\": 0.84, \"total_tokens\": 0, \"total_steps\": 2}}\n\n"
+                  },
                   "humanInputPause": {
                     "summary": "レスポンス例 - 人間の入力での一時停止",
                     "value": "event: ping\n\ndata: {\"event\": \"workflow_started\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"data\": {\"id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"workflow_id\": \"7c3e33d4-2a8b-4e5f-9b1a-d3c6e8f12345\", \"inputs\": {\"draft\": \"Hello\"}, \"created_at\": 1705407629, \"reason\": \"initial\"}}\n\ndata: {\"event\": \"human_input_required\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"data\": {\"form_version\": \"2\", \"form_id\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\", \"node_execution_id\": \"5d7c2f1e-8a43-4b6e-9f02-3c1d7e9a6b40\", \"node_id\": \"approval_node\", \"node_title\": \"Approval\", \"form_content\": \"ドラフトを確認してください。\\n\\n{{#$output.comment#}}\", \"inputs\": [{\"output_variable_name\": \"comment\", \"type\": \"paragraph\", \"default\": {\"type\": \"constant\", \"selector\": [], \"value\": \"\"}}], \"actions\": [{\"id\": \"approve\", \"title\": \"承認\", \"button_style\": \"primary\"}], \"display_in_ui\": true, \"form_token\": \"pX3v9QeL2mZr8TnB4yWc6Hk1sD5fJ7gA0uRtYbNq2Ve\", \"approval_channels\": [], \"resolved_default_values\": {}, \"expiration_time\": 1705494029}}\n\ndata: {\"event\": \"workflow_paused\", \"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"task_id\": \"c3800678-a077-43df-a102-53f23ed20b88\", \"data\": {\"workflow_run_id\": \"fb47b2e6-5e43-4f90-be01-d5c5a088d156\", \"paused_nodes\": [\"approval_node\"], \"outputs\": {}, \"reasons\": [{\"form_version\": \"2\", \"TYPE\": \"human_input_required\", \"form_id\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\", \"form_content\": \"ドラフトを確認してください。\\n\\n{{#$output.comment#}}\", \"inputs\": [{\"output_variable_name\": \"comment\", \"type\": \"paragraph\", \"default\": {\"type\": \"constant\", \"selector\": [], \"value\": \"\"}}], \"actions\": [{\"id\": \"approve\", \"title\": \"承認\", \"button_style\": \"primary\"}], \"node_id\": \"approval_node\", \"node_title\": \"Approval\", \"resolved_default_values\": {}, \"node_execution_id\": \"5d7c2f1e-8a43-4b6e-9f02-3c1d7e9a6b40\", \"display_in_ui\": true, \"form_token\": \"pX3v9QeL2mZr8TnB4yWc6Hk1sD5fJ7gA0uRtYbNq2Ve\", \"approval_channels\": [], \"expiration_time\": 1705494029}], \"status\": \"paused\", \"created_at\": 1705407629, \"elapsed_time\": 0.5, \"total_tokens\": 0, \"total_steps\": 2}}"
@@ -44428,7 +44726,7 @@
                   }
                 },
                 "schema": {
-                  "description": "Server-Sent Events (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。ストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**ストリームライフサイクル**：`workflow_finished`、`workflow_paused`、または `error` イベントを受信するとストリームが閉じます。エラーはストリーム内の `error` イベントとして HTTP ステータス `200` で配信されます。ステータスコードではなくイベントペイロードを確認して詳細を取得してください。\n\n**推論イベント**：\n- `reasoning_chunk`：`reasoning_format` が `separated` の LLM ノードが発行する思考過程のデルタです。連続する `reasoning_chunk` イベントを連結すると、完全な推論を復元できます。`is_final: true` のイベントはノードの思考完了を示し、空の `reasoning` を伴う場合があります。ペイロードは `data` の下にあり、チャットアプリとは異なり `message_id` は `null` となり、`conversation_id` は含まれません。並行する `text_chunk` ストリームには `<think>` タグが含まれません。\n\n**人間の入力イベント**：\n- `human_input_required`：ワークフローが人間の入力ノードに到達した際に `workflow_paused` と同時に発行されます。ペイロードの `form_token` を使用して、[人間の入力 API](/ja/api-reference/human-input/get-human-input-form) でフォーム処理を進めます。\n- `human_input_form_filled`：受信者がフォームを送信し、ワークフロー実行が再開されます。\n- `human_input_form_timeout`：応答がないままフォームが期限切れ。タイムアウトのフォールバックエッジが定義されている場合、ワークフローはそのエッジを通って実行されます。",
+                  "description": "Server-Sent Events (SSE) のストリームです。解析は [ストリーミングレスポンスの処理](/ja/api-reference/guides/streaming) に従ってください：`data:` 行を読み取り、`event` フィールドで振り分け、`ping`（キープアライブ。ストリームは `ping` で始まり、その後およそ 10 秒ごとに届きます）は無視します。\n\n**ストリームライフサイクル**：`workflow_finished`、`workflow_paused`、または `error` イベントを受信するとストリームが閉じます。エラーはストリーム内の `error` イベントとして HTTP ステータス `200` で配信されます。ステータスコードではなくイベントペイロードを確認して詳細を取得してください。\n\n**推論イベント**：\n- `reasoning_chunk`：`reasoning_format` が `separated` の LLM ノードが発行する思考過程のデルタです。連続する `reasoning_chunk` イベントを連結すると、完全な推論を復元できます。`is_final: true` のイベントはノードの思考完了を示し、空の `reasoning` を伴う場合があります。ペイロードは `data` の下にあり、チャットアプリとは異なり `message_id` は `null` となり、`conversation_id` は含まれません。並行する `text_chunk` ストリームには `<think>` タグが含まれません。\n\n**人間の入力イベント**：\n- `human_input_required`：ワークフローが人間の入力ノードに到達した際に `workflow_paused` と同時に発行されます。ペイロードの `form_token` を使用して、[人間の入力 API](/ja/api-reference/human-input/get-human-input-form) でフォーム処理を進めます。\n- `human_input_form_filled`：受信者がフォームを送信し、ワークフロー実行が再開されます。\n- `human_input_form_timeout`：応答がないままフォームが期限切れ。タイムアウトのフォールバックエッジが定義されている場合、ワークフローはそのエッジを通って実行されます。\n\n**外部エージェントの待機**：ワークフローが外部エージェントを使う Agent ノードに到達すると、`TYPE` が `external_wait` のエントリを `reasons` に含む `workflow_paused` が発生し、ストリームは閉じます。何も送信する必要はなく、外部エージェントの待機が終わると実行は自動的に再開され、Agent ノードはエージェントの結果を受け取るか失敗します。実行の [時間予算](/ja/self-host/use-dify/nodes/agent#run-time-budget) が先に尽きた場合は、実行全体が失敗します。その後の実行は [ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で追ってください。",
                   "type": "string"
                 }
               }

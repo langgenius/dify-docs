@@ -1,7 +1,7 @@
 ---
 title: Use `difyctl` in CI and Automation
 sidebarTitle: CI and Scripts
-description: Install difyctl in a CI job, give it a sign-in, and stop it on the right failures, with an example that updates an app on merge
+description: Install difyctl in a CI job, choose and set up the token it signs in with, and stop it on the right failures
 ---
 
 <Tip>
@@ -10,17 +10,54 @@ To hand the work over to your coding agent, [set it up with the `difyctl` skill]
 
 ## Install `difyctl` in the Job
 
-Use the [installer](/en/cli/get-started#install), and always set `DIFY_VERSION` to your server's version, so a new Dify release doesn't change the build the job gets. If the installer stops at GitHub's rate limit, set `GITHUB_TOKEN` or `GH_TOKEN` in the job's environment.
+Use the [installer](/en/cli/get-started#install), and always set `DIFY_VERSION` to the release you tested the job with, so a new Dify release doesn't change the build the job gets. If the installer stops at GitHub's rate limit, set `GITHUB_TOKEN` or `GH_TOKEN` in the job's environment.
 
 ## Sign In
 
+A job signs in with a token you put in `DIFY_TOKEN`: a personal access token, or a *sign-in token* from your own `difyctl login`.
+
 <Tip>
-A job that only runs apps or sets up integrations can use a [personal access token](/en/cli/personal-access-tokens) instead, with no sign-in for anyone to renew.
+  For an unattended job, a personal access token is easier to keep running: it lasts as long as you choose, and your own sign-ins don't end it.
 </Tip>
 
-For a job that runs unattended, sign in yourself and pass it the token. When someone can approve a code each time, a script can sign in itself.
+| | Personal access token | Sign-in token |
+|:--|:--|:--|
+| Lasts | The period you choose when you create it | 14 days, or on a self-hosted server, the number of days [`OAUTH_TTL_DAYS`](/en/self-host/deploy/configuration/environments#dify-cli-and-programmatic-api) sets |
+| Renewal | [Replace it](/en/self-host/use-dify/workspace/personal-account-management#change-replace-or-delete-a-token) before it expires | A person approves a new sign-in in a browser |
+| Ends early | When you delete it | When the same account signs in again on that machine, even in another config folder |
+| Can run | Every command your role allows and its scopes cover, except listing or ending sign-in sessions and listing or managing workspace members | Every command your role allows |
 
-### Pass a Token to the Job
+A script can also [sign itself in](#sign-in-from-a-script) when someone can approve a code each time.
+
+### Pass a Personal Access Token to the Job
+
+Create the token on your [account page](/en/self-host/use-dify/workspace/personal-account-management#personal-access-tokens). For a job that checks, imports, tests, and publishes an app, create the token from an account with the Editor role or above, and include the app in **Resources** and its workspace in **Manage workspaces**.
+
+For which account to create the token from, and the scopes other jobs need, see [Use a Personal Access Token](/en/cli/personal-access-tokens).
+
+Store the token as a CI secret, and set these [environment variables](/en/cli/reference/configuration#environment-variables) in the job:
+
+- `DIFY_SERVER`: the address you open Dify at, such as `https://dify.example.com`.
+- `DIFY_TOKEN`: the token, from the secret.
+- `DIFY_WORKSPACE_ID`: the workspace's `id`, from `difyctl get workspace`. Set it if the token has **Manage workspaces**.
+
+  If the job works in more than one workspace, give each command `--workspace-id` instead.
+
+Before the job relies on the token, try it in a shell with these variables set. While `DIFY_TOKEN` is set, `difyctl` uses them instead of your saved sign-in. Check each scope the token has:
+
+- **Resources**: describe one of the job's apps by its ID.
+
+  ```bash
+  difyctl describe console_app --app-id 9b4d2e7c-1a6f-4c8e-b3d5-7e2a9f1c4b6d
+  ```
+
+  To find the ID, run `difyctl get console_app`, or copy it from the app's address in Studio (`/app/<app-id>/…`).
+
+- **Manage workspaces**: run `difyctl describe account`, and look for the job's workspace among the workspaces the token can manage.
+
+If a check fails, look up its error message in the [Troubleshooting table on the token page](/en/cli/personal-access-tokens#troubleshooting).
+
+### Pass a Sign-In Token to the Job {#pass-a-token-to-the-job}
 
 Get the token with an account used only for CI, or on a machine you don't otherwise run `difyctl` on. The account needs the Editor role or above to import, test, and publish. If the same account signs in again on that machine, the job's sign-in ends.
 
@@ -109,7 +146,7 @@ This GitHub Actions workflow checks the app's DSL file, `apps/order-status.yml`,
 Each import replaces the app's draft, including changes someone made in Studio, so change the app only through the repository. The import also applies the file's name, description, icon, and web app settings right away. If a later step fails, the live workflow stays as it was.
 </Warning>
 
-To use it, in the repository's **Settings** > **Secrets and variables** > **Actions**, add the secret `DIFY_TOKEN` and the variable `DIFY_WORKSPACE_ID`. Use a [sign-in token](#pass-a-token-to-the-job) for the secret: a personal access token can't import, check, or publish the app. Then replace the example values with your own: the server address, the app's ID and name (`difyctl get console_app` lists both), the file path, the Dify version, and the test inputs.
+To use it, in the repository's **Settings** > **Secrets and variables** > **Actions**, add the secret `DIFY_TOKEN` and the variable `DIFY_WORKSPACE_ID`. For the secret, use a [personal access token](#pass-a-personal-access-token-to-the-job) that covers the app and its workspace, or a [sign-in token](#pass-a-token-to-the-job). Then replace the example values with your own: the server address, the app's ID and name (`difyctl get console_app` lists both), the file path, the Dify version, and the test inputs.
 
 ```yaml .github/workflows/update-order-status.yml
 name: Update Order Status
@@ -140,7 +177,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install difyctl
         run: |
-          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.18.0 sh
+          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.21.0 sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check the file against the app
         run: difyctl check console_app dsl --app-id "$APP_ID" --yaml-content "$(cat "$FILE")" | jq -e '.valid'
@@ -152,7 +189,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install difyctl
         run: |
-          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.18.0 sh
+          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.21.0 sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Import the file
         run: |

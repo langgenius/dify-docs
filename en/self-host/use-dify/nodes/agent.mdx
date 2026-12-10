@@ -1,9 +1,279 @@
 ---
 title: Agent
-description: Run an agent as a step in your workflow, reasoning and using tools to complete a task
+description: "Run an agent as a step in your workflow: give it a task, and it works through it on its own and hands back the results"
 ---
 
+<Info>
+By default, the node picker offers the new Agent node in place of the classic one. To use the classic Agent node instead, turn off the new Agent by setting [`NEXT_PUBLIC_ENABLE_AGENT_V2`](/en/self-host/deploy/configuration/environments#next_public_enable_agent_v2) to `false`.
+</Info>
+
 <Tabs>
+  <Tab title="New Agent" id="new-agent">
+
+  The new Agent node runs an [agent](/en/self-host/use-dify/build/new-agent/overview) as one step of a workflow. Unlike the classic node's model-with-tools setup, the agent arrives as a complete worker with its own capabilities.
+
+  You pick the agent and tell it what to do. It works through the task on its own and hands the results back to the rest of the flow.
+
+  The agent can be:
+
+  - **An agent from Agents**, when a published agent already does the job.
+  - **A one-time agent**, built on this node for a job only this step needs.
+  - **An [external agent](/en/self-host/use-dify/build/new-agent/external-agents)** that runs outside Dify, once it's connected in **Agents**.
+
+  <Frame>
+    ![Three Kinds of Agents](/images/use-dify/workflow/agent-node-agent-kinds.svg)
+  </Frame>
+
+  <Tabs>
+  <Tab title="Dify Agent" id="dify-agent">
+
+  <Warning>
+  **Data Security Notice**
+
+  Community Edition uses file-access controls to limit access to agent and session files when the same agent is exposed to multiple end users. These controls reduce the risk of cross-conversation data access through the filesystem, but the Agent runtime is not intended to provide a hardened security boundary between mutually untrusted users or workloads.
+
+  If your deployment requires strong isolation or strict security or compliance controls, use separately hardened infrastructure or contact Dify to assess an appropriate Cloud or Enterprise option. For Dify Enterprise, [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+  </Warning>
+
+  <a id="choose-an-agent"></a>
+
+  <Tabs>
+    <Tab title="Invite an Agent">
+      You can invite any published agent: it arrives with its saved capabilities, and you set only its task here.
+
+      An invited agent is like a full-time employee: its capabilities are managed centrally in **Agents**. When you publish an update there, every workflow that uses the agent gets it.
+
+      - To edit its capabilities, click **Edit in Agents**.
+
+      - If you want changes for this step only, click **Make a copy**: the node switches to a one-time copy that no longer follows the original.
+
+      <Info>
+      Two nodes that invite the same agent still work separately: each starts from the agent's saved setup in its own sandbox, and nothing from one node's run (files it wrote, tools it installed) carries into another. 
+      
+      To pass results between nodes, declare them as outputs and reference them downstream.
+      </Info>
+
+      When you import a workflow, each invited agent in it becomes a one-time copy.
+
+    </Tab>
+    <Tab title="Start from Scratch">
+      Create a one-time agent that lives on this node alone, and configure it right here, the same way you [build](/en/self-host/use-dify/build/new-agent/build) in **Agents**.
+
+      It's like a temp you bring in for one job. If it proves its worth, choose **Save to Agents** to reuse it elsewhere.
+
+      <Frame>
+        ![Save a One-Time Agent](/images/use-dify/workflow/save-onetime-agent-to-roster.png)
+      </Frame>
+    </Tab>
+  </Tabs>
+
+  <a id="give-it-a-task"></a>
+
+  ## Give It a Task
+
+  In **Agent task**, describe what you need at this step, the way you'd brief a colleague on one job. This is separate from the agent's own prompt and capabilities. Type `/` to pull in outputs from earlier nodes.
+
+  Say you've invited a support agent that already knows your product docs and writes in your support tone, and the workflow hands it inbound customer emails. The task covers only this step:
+
+  ```text wrap
+  Read the customer email in {{customer_email}} and draft a reply that answers every question in it. Keep it under 150 words.
+  ```
+
+  <Note>
+  Variables you pull in reach the agent as text and are truncated at 2,000 characters. 
+  
+  To hand over longer content in full, pass it as a file: the agent receives the whole file and reads it in its sandbox.
+
+  If the agent needs to see what's in an image, use a vision-capable model.
+  </Note>
+
+  ## Declare Its Outputs
+
+  By default, an Agent node returns a single output, `text`: the agent's reply to its task, as one block of text. When a later step needs something more specific, like a single value or a particular file, declare it as its own output.
+
+  Type `/` in the **Agent task**, choose **New output**, then name it and pick a type in place. Each declared output can be referenced by downstream nodes on its own.
+
+  A declared output sits right in the task text, so you can tell the agent exactly what to put in it. For example, in this task `{{vendor_name}}` and `{{quote_file}}` are declared outputs:
+
+  ```text wrap
+  Compare the three vendor quotes in {{vendor_quotes}} and write a recommendation. Put the winning vendor's name in {{vendor_name}} and its quote PDF in {{quote_file}}.
+  ```
+
+  Each file the agent returns is capped at 50 MB by default, adjustable with `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT`. See [Environment Variables](/en/self-host/deploy/configuration/environments#agent-new) for details.
+
+  <a id="let-it-choose-a-route"></a>
+
+  ## Let It Choose a Route
+
+  When the next step depends on what the agent concludes, such as sending its reply or escalating to a person, turn on **Output Routes**. The agent decides which route to take, and the workflow continues only along that one.
+
+  <Tip>
+    The agent picks the route in the same run as its task, so there's no separate Question Classifier or IF/ELSE to add after the node.
+
+    For a branch that depends on a value you can check exactly, such as a score above a threshold, IF/ELSE is still the better fit: leave routes off, [declare the value as an output](#declare-its-outputs), and branch on it.
+  </Tip>
+
+  Give each route a clear title and a description that guide the agent on when to choose it. The agent gets the route list along with its task, so you don't need to mention the routes in the **Agent task**.
+
+  For example, for the support agent above there could be two routes:
+
+  - **Send reply**: The draft answers every question in the email.
+  - **Escalate**: The draft leaves at least one question unanswered.
+
+  Descriptions can also reference string and number variables from earlier nodes, so a route's condition can change from run to run. You can't select this node's own outputs, and you don't need to: the agent already has its `text` and declared outputs in view when it picks the route.
+  
+  The agent always picks exactly one route, even when none fits well. Write the descriptions so that one always applies, for example with a route for everything else.
+
+  The node fails if the model's answer has no route or names one that doesn't exist. To keep the workflow running instead of stopping there, set **Error Handling** to **Fail Branch** and connect that branch to a fallback.
+
+  <a id="in-a-chatflow"></a>
+
+  ## Continue Its Session in a Chatflow
+
+  By default, the agent continues its session across the turns of a conversation: it keeps its history and the files it worked on, so it can build on what the user already said. Two Agent nodes in the same Chatflow keep separate sessions.
+
+  If each user message is a separate request, turn off **Continue agent session** below **Agent task**, so earlier turns don't sway the answer. The agent then starts over on each message, with no earlier history or files.
+
+  When you update the agent, in **Agents** or on the node, a conversation already in progress picks up the change only after you publish the Chatflow again. Publishing also clears the agent's earlier history and files in those conversations.
+  
+  <Info>
+  **Preview** keeps its conversation's setup even when you publish, so to try a change there, click **Restart** to start a new conversation.
+  </Info>
+
+  </Tab>
+  <Tab title="External Agent" id="external-agents">
+
+  An external agent is like a contractor from another company. It brings its own capabilities (such as its model, prompt, tools, and skills), so in the node you only give it a specific task, set up the outputs you need from it, and decide how long to wait for it.
+
+  <a id="external-task"></a>
+
+  ## Give It a Task
+
+  In **Agent task**, describe the job and type `/` to pull in text or file variables. The task's text, with every text variable filled in, can be up to 200 KB by default (adjustable with [`MAX_VARIABLE_SIZE`](/en/self-host/deploy/configuration/environments#workflow-runtime)). Longer text fails the node without reaching the agent.
+
+  Include everything the agent needs to know in the task. If the agent stops partway through to ask for more input or for authorization, Dify can't answer, and the node waits until its [wait limit](#wait-limit) runs out.
+
+  ### Files in the Task
+
+  Dify sends the agent only PDF, TXT, MD, PNG, and JPEG files. Of those, it sends only the types the agent's **Default input formats** on its overview page cover, by name or by a wildcard such as `image/*`. Any other file makes the node fail.
+
+  If a file variable you pull in comes from users, such as a file field in the [User Input](/en/self-host/use-dify/nodes/user-input#file-input) node, limit that field's **Support File Types** to the types the agent accepts.
+
+  By default, each task carries up to 5 files: documents up to 15 MB each, images up to 10 MB each, and 30 MB in total. To lower these limits, set the [external agent file limits](/en/self-host/deploy/configuration/environments#file-limits).
+
+  <a id="external-outputs"></a>
+
+  ## Set Up Its Outputs
+
+  <Frame>
+    ![Set Up an External Agent's Outputs](/images/use-dify/workflow/agent-node-external-outputs.svg)
+  </Frame>
+
+  <Steps>
+    <Step title="Find out what the agent returns">
+      On the agent's overview page, check **Default output formats**, and click **View documentation** if available, or ask whoever maintains the agent.
+      
+      Find out whether it can fill outputs you name in the task or returns its own result.
+    </Step>
+    <Step title="Set up outputs to match">
+      - If it can fill outputs you name: in **Agent task**, type `/`, choose **New output**, name it, and pick its type. Tell the agent what to put in each output:
+
+        ```text wrap
+        Compare the vendor quotes in {{vendor_quotes}} and recommend one. Put the winning vendor's name in {{vendor_name}}.
+        ```
+
+        <Note>
+        Declare them this way, not with the **New output** button under **Output Variables**.
+        </Note>
+
+      - Otherwise: expand **Output Variables** and set up outputs for what it returns:
+
+        - **Text** (shown as `Text` or `Markdown`): keep the default `text` output, which receives the whole answer.
+        - **A JSON object** (shown as `application/json`): click **New output** below the output list and add an output for each key you need, with the key's exact name and the type of its value. Keys you don't add are dropped. 
+        
+          If the object has no `text` key, delete `text` or turn off its **Required**.
+        - **Files** (shown as file formats such as `PDF` or `PNG`): add a `file` output for one file, or `array[file]` for several, named as the agent's documentation specifies. 
+        
+          Without a matching file output, the node fails. If the agent returns only files, delete `text` or turn off its **Required**.
+    </Step>
+    <Step title="Decide what the next steps can't do without">
+      Turn on **Required** for any output the next steps can't do without: if the agent leaves it out, the node fails. The node also fails when the agent returns any output in the wrong type.
+      
+      When a fallback value would do instead, set it as the output's default under **Show advanced options**, and the node uses it and carries on. For a missing output, the default applies only if **Required** is on. File outputs don't take a default.
+
+      <Frame>
+        ![Set a Default Value for an Output](/images/use-dify/workflow/agent-output-default-value.png)
+      </Frame>
+    </Step>
+  </Steps>
+
+  <Info>
+  To branch on what an external agent concludes, declare the deciding value as an output and add an IF/ELSE after the node.
+  </Info>
+
+  <a id="external-time-limits"></a>
+
+  ## Set Time Limits
+
+  Two limits decide how long an external agent can work: the node's own wait limit, and a time budget the whole run shares.
+
+  <a id="wait-limit"></a>
+
+  ### For This Node
+
+  Under **External agent wait limit**, set how long the node waits for the agent, from 1 to 60 minutes (10 by default), and what happens when time runs out. 
+  
+  A shorter limit frees the run sooner when the agent stalls; a longer one gives slow tasks room to finish. For a task that needs more than 60 minutes, turn the limit off and raise the run's [time budget](#run-time-budget).
+
+  - **End waiting**: *the node stops waiting*, and the agent may keep working. Choose it when leaving the agent running does no harm.
+
+  - **Request cancellation**: the node *asks the agent to stop* and waits for it to confirm, up to 30 seconds by default (adjustable with `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS`).
+  
+    If the agent never confirms, the node fails, and the agent may still be running. Choose it when leaving the agent running could change data or run up costs.
+
+  - **Cancel and retry**: the node asks the agent to stop and, once the agent confirms, *sends the task again*, up to **Max retries** times. It suits an agent that sometimes stalls but answers on a second try.
+
+    Actions and charges may repeat. An agent that can't confirm it has stopped isn't retried, and the node fails.
+
+  <Note>
+  When you manually stop a run, Dify also asks the agent to stop its task. An agent that can't stop keeps working; if it shouldn't, cancel the task where the agent runs.
+  </Note>
+
+  <a id="run-time-budget"></a>
+
+  ### For the Whole Run
+
+  All external agents in a workflow run share one time budget, 1 hour from the start of the run by default. If the budget runs out while an agent is still working, the whole run fails, and the node's error handling doesn't apply.
+
+  To give agents more time, raise [`EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS`](/en/self-host/deploy/configuration/environments#external_agents_logical_budget_seconds) together with `WORKFLOW_MAX_EXECUTION_TIME`: a run gets the smaller of the two.
+
+  <a id="external-failures"></a>
+
+  ## Handle Failures
+
+  A timeout, an error on the agent's side, or a missing required output fails the node. To keep the workflow going, set **Error Handling** to **Fail Branch** and connect a fallback, or to **Default Value** to pass default values to the next steps. 
+  
+  <Info>
+  Default values don't cover a returned file with no file output to receive it, and the node still fails.
+  </Info>
+
+  When the agent itself reports a failure, look in the agent's own logs or its [trace](/en/self-host/use-dify/build/new-agent/external-agents#internal-tracing).
+
+  <a id="external-chatflow"></a>
+
+  ## In a Chatflow
+
+  In the published app, every turn of a conversation is sent to the agent as one ongoing exchange, so an agent that keeps history can build on earlier turns. A new conversation, a different agent on the node, or a change to the agent's connection starts a fresh exchange.
+
+  In **Preview**, every turn starts fresh.
+
+  If a turn ends while the agent is still working, for example on a wait-limit timeout, later turns at this node in the same conversation fail until the task is confirmed finished. If its outcome is never confirmed, they keep failing, and the user has to start a new conversation. To make this less likely, give the node a wait limit the agent can meet.
+
+  </Tab>
+  </Tabs>
+
+  </Tab>
+
   <Tab title="Classic Agent" id="classic-agent">
   The classic Agent node gives your LLM autonomous control over tools, enabling it to iteratively decide which tools to use and when to use them. Instead of pre-planning every step, the Agent reasons through problems dynamically, calling tools as needed to complete complex tasks.
 
@@ -114,131 +384,6 @@ description: Run an agent as a step in your workflow, reasoning and using tools 
   **Detailed Instructions** provide context about the Agent's role, goals, and any constraints or preferences.
 
   **Memory Management** balance context retention with token efficiency based on your use case requirements.
-
-  </Tab>
-
-  <Tab title="New Agent" id="new-agent">
-
-  <Warning>
-  **Data Security Notice**
-
-  Community Edition uses file-access controls to limit access to agent and session files when the same agent is exposed to multiple end users. These controls reduce the risk of cross-conversation data access through the filesystem, but the Agent runtime is not intended to provide a hardened security boundary between mutually untrusted users or workloads.
-
-  If your deployment requires strong isolation or strict security or compliance controls, use separately hardened infrastructure or contact Dify to assess an appropriate Cloud or Enterprise option. For Dify Enterprise, [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
-  </Warning>
-
-  <Note>
-  The new Agent node is in beta. It's on by default on Docker Compose, with its runtime bundled in. In Chatflow apps, it's available once you turn on [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](/en/self-host/deploy/configuration/environments#next_public_enable_agent_v2_in_chatflow).
-
-  For production, replace [`DIFY_AGENT_SERVER_SECRET_KEY`](/en/self-host/deploy/configuration/environments#dify_agent_server_secret_key) and [`DIFY_AGENT_API_TOKEN`](/en/self-host/deploy/configuration/environments#dify_agent_api_token) with your own random values.
-  </Note>
-
-  The new Agent node runs an [agent](/en/self-host/use-dify/build/new-agent/overview) as one step of a workflow. Unlike the classic node's model-with-tools setup, the agent arrives as a complete worker with its own capabilities and sandbox.
-
-  You pick the agent and tell it what to do; it works through the task on its own and hands the results back to the rest of the flow.
-
-  <a id="choose-an-agent"></a>
-
-  ## Choose an Agent
-
-  When you add the node, pick who does the work:
-
-  <Tabs>
-    <Tab title="Invite an Agent">
-      You can invite any published agent: it arrives with its saved capabilities, and you set only its task here.
-
-      An invited agent is like a full-time employee: its capabilities are managed centrally in **Agents**. When you publish an update there, every workflow that uses the agent gets it.
-
-      - To edit its capabilities, click **Edit in Agents**.
-
-      - If you want changes for this step only, click **Make a copy**: the node switches to a one-time copy that no longer follows the original.
-
-      <Info>
-      Two nodes that invite the same agent still work separately: each starts from the agent's saved setup in its own sandbox, and nothing from one node's run (files it wrote, tools it installed) carries into another. 
-      
-      To pass results between nodes, declare them as outputs and reference them downstream.
-      </Info>
-
-      When you import a workflow, each invited agent in it becomes a one-time copy.
-
-    </Tab>
-    <Tab title="Start from Scratch">
-      Create a one-time agent that lives on this node alone, and configure it right here, the same way you [build](/en/self-host/use-dify/build/new-agent/build) in **Agents**.
-
-      It's like a temp you bring in for one job. If it proves its worth, promote it to **Agents** to reuse it elsewhere.
-
-      <Frame>
-        ![Save a One-Time Agent](/images/use-dify/workflow/save-onetime-agent-to-roster.png)
-      </Frame>
-    </Tab>
-  </Tabs>
-
-  <a id="give-it-a-task"></a>
-
-  ## Give It a Task
-
-  In **Agent task**, describe what you need at this step, the way you'd brief a colleague on one job. This is separate from the agent's own prompt and capabilities. Type `/` to pull in outputs from earlier nodes.
-
-  Say you've invited a support agent that already knows your product docs and writes in your support tone, and the workflow hands it inbound customer emails. The task covers only this step:
-
-  ```text wrap
-  Read the customer email in {{customer_email}} and draft a reply that answers every question in it. Keep it under 150 words.
-  ```
-
-  <Note>
-  Variables you pull in reach the agent as text and are truncated at 2,000 characters. 
-  
-  To hand over longer content in full, pass it as a file: the agent receives the whole file and reads it in its sandbox.
-
-  If the agent needs to see what's in an image, use a vision-capable model.
-  </Note>
-
-  ## Declare Its Outputs
-
-  By default, an Agent node returns a single output, `text`: the agent's reply to its task, as one block of text. When a later step needs something more specific, like a single value or a particular file, declare it as its own output.
-
-  Type `/` in the **Agent task**, choose **New output**, then name it and pick a type in place. Each declared output can be referenced by downstream nodes on its own.
-
-  A declared output sits right in the task text, so you can tell the agent exactly what to put in it. For example, in this task `{{vendor_name}}` and `{{quote_file}}` are declared outputs:
-
-  ```text wrap
-  Compare the three vendor quotes in {{vendor_quotes}} and write a recommendation. Put the winning vendor's name in {{vendor_name}} and its quote PDF in {{quote_file}}.
-  ```
-
-  Each file the agent returns is capped at 50 MB by default, adjustable with `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT`. See [Environment Variables](/en/self-host/deploy/configuration/environments#agent-new) for details.
-
-  <a id="let-it-choose-a-route"></a>
-
-  ## Let It Choose a Route
-
-  When the next step depends on what the agent concludes, such as sending its reply or escalating to a person, turn on **Output Routes**. The agent decides which route to take, and the workflow continues only along that one.
-
-  <Tip>
-    The agent picks the route in the same run as its task, so there's no separate Question Classifier or IF/ELSE to add after the node.
-
-    For a branch that depends on a value you can check exactly, such as a score above a threshold, IF/ELSE is still the better fit: leave routes off, [declare the value as an output](#declare-its-outputs), and branch on it.
-  </Tip>
-
-  Give each route a clear title and a description that guide the agent on when to choose it. The agent gets the route list along with its task, so you don't need to mention the routes in the **Agent task**.
-
-  For example, for the support agent above there could be two routes:
-
-  - **Send reply**: The draft answers every question in the email.
-  - **Escalate**: The draft leaves at least one question unanswered.
-
-  Descriptions can also reference string and number variables from earlier nodes, so a route's condition can change from run to run. You can't select this node's own outputs, and you don't need to: the agent already has its `text` and declared outputs in view when it picks the route.
-  
-  The agent always picks exactly one route, even when none fits well. Write the descriptions so that one always applies, for example with a route for everything else.
-
-  The node fails if the model's answer has no route or names one that doesn't exist. To keep the workflow running instead of stopping there, set **Error Handling** to **Fail Branch** and connect that branch to a fallback.
-
-  <a id="in-a-chatflow"></a>
-
-  ## In a Chatflow
-
-  Each turn picks up where the last one left off, so the agent can build on what the user already said. Two Agent nodes in the same Chatflow remember separately.
-
-  When you update the agent, in **Agents** or on the node, conversations already in progress keep the setup they started with. Start a new conversation to try the change.
 
   </Tab>
 </Tabs>

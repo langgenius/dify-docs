@@ -1380,6 +1380,21 @@ By default, sign-in is email + password, and new accounts come from workspace in
 | `ALLOW_CREATE_WORKSPACE` | `false` | Automatically creates a workspace for an account that doesn't belong to one—during self-serve registration and at email-code or OAuth sign-in. When `false`, such accounts must wait for a workspace invitation. The admin workspace created by the setup wizard is unaffected. |
 | `ENABLE_CHANGE_EMAIL` | `true` | Lets users change their account's email address from the account settings page. The flow confirms the change with emailed verification codes, so it requires mail delivery to be configured. Set to `false` to lock account emails, e.g. when they must match an external directory. |
 
+#### App User Authorization
+
+A Tool node that calls a third-party service normally runs with workspace credentials, set up once and shared by everyone who uses the app.
+
+Builders can instead have the node use each web app user's own account for that service. Each web app user connects their account on the web app, by signing in with OAuth or entering an API key. The tool then works with that user's data, such as their own calendar.
+
+To let builders use web app users' own accounts, set `CONSOLE_END_USER_AUTH_ENABLED` to `true` in `docker/envs/core-services/api-worker.env`. Leave `END_USER_AUTH_ALLOW_ANONYMOUS` at its default, `true`, so web app users can connect.
+
+Dify keeps each connection until the web app user removes it. To delete idle connections on a schedule, turn on `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` in [Scheduled Tasks Configuration](#scheduled-tasks-configuration).
+
+| Variable | Default | Description |
+|---|---|---|
+| `CONSOLE_END_USER_AUTH_ENABLED` | `false` | Set to `true` so a Tool node can run with each web app user's own third-party account instead of workspace credentials. In Studio, builders set this per node by choosing [**App user**](/en/self-host/use-dify/nodes/tool-node-authorization#app-user).<br/><br/>Switching back to `false` hides that choice in Studio. Published apps that ask web app users to connect keep doing so. To stop web app users from connecting, set `END_USER_AUTH_ALLOW_ANONYMOUS` to `false`. |
+| `END_USER_AUTH_ALLOW_ANONYMOUS` | `true` | Lets web app users connect their own third-party accounts in apps that ask them to. On Community Edition, web app users don't sign in, so every one of them counts as anonymous.<br/><br/>Set to `false` to stop web app users from connecting. |
+
 #### LLMOps Trace Delivery
 
 Traces of app runs are delivered to the configured LLMOps provider (Langfuse, LangSmith, Arize/Phoenix, and so on) by a background task. For Docker Compose deployments, set these variables in `docker/envs/core-services/api-worker.env`.
@@ -1412,6 +1427,17 @@ Traces of app runs are delivered to the configured LLMOps provider (Langfuse, La
 |---|---|---|
 | `WORKFLOW_GENERATION_TIMEOUT_MS` | `180000` | How long the UI waits for one `/create` or `/refine` app generation run. Read by the web container. |
 | `WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS` | `6` | Maximum concurrent node-builder LLM calls per `/create` or `/refine` generation request. |
+
+#### App Builder
+
+For Docker Compose deployments, set these variables in `docker/envs/core-services/api-worker.env`, shared by the API, workers, and Celery Beat.
+
+| Variable | Default | Description |
+|:---|:---|:---|
+| `DIFY_BUILDER_ENABLED` | `false` | Set to `true` to enable App Builder in the console. |
+| `DIFY_BUILDER_MAX_ADVANCE_SECONDS` | `600` | Time limit in seconds for one active App Builder task, such as planning, applying changes, or testing. Must be positive. Increase it if tasks time out before finishing.<br/><br/>The task times out at this limit. If it is still running 30 seconds later, its worker process is terminated. This limit does not cover time awaiting user input or the overall conversation. |
+| `ENABLE_DIFY_BUILDER_RECONCILER` | `false` | Set to `true` to notify connected clients when an App Builder task is interrupted. Requires Celery Beat and a worker consuming the `dify_builder` queue. Users can retry an interrupted task. |
+| `DIFY_BUILDER_RECONCILE_INTERVAL` | `5` | Minutes between interrupted-session checks when `ENABLE_DIFY_BUILDER_RECONCILER` is `true`. Must be positive. Lower values detect interruptions sooner but increase background checks. |
 
 #### Token & Invitation
 
@@ -1462,9 +1488,9 @@ The API and worker processes apply these limits to the output returned by Code a
 | Variable | Default | Description |
 |---|---|---|
 | `WORKFLOW_MAX_EXECUTION_STEPS` | `500` | Maximum number of node executions per workflow run, including nodes inside workflow tools that the run's Tool nodes call. Exceeding this terminates the workflow. |
-| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | Maximum wall-clock time in seconds per workflow run. Exceeding this terminates the workflow.<br/><br/>An outer limit paired with `APP_MAX_EXECUTION_TIME` (both default to one hour): increase both together. If you run agents, keep them at or above the agent run deadline (`DIFY_AGENT_RUN_TIMEOUT_SECONDS`). |
+| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | Maximum wall-clock time in seconds per workflow run. Exceeding this terminates the workflow.<br/><br/>An outer limit paired with `APP_MAX_EXECUTION_TIME` (both default to one hour): increase both together. If you run agents, keep them at or above the agent run deadline (`DIFY_AGENT_RUN_TIMEOUT_SECONDS`).<br/><br/>It also caps `EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS`, so to give external agents more than an hour, raise this value and the budget together. |
 | `WORKFLOW_CALL_MAX_DEPTH` | `5` | Maximum depth for nested workflow-calls-workflow. Prevents infinite recursion. |
-| `MAX_VARIABLE_SIZE` | `204800` | Maximum size in bytes (200 KB) for a single workflow variable. |
+| `MAX_VARIABLE_SIZE` | `204800` | Maximum size in bytes (200 KB) for a single workflow variable.<br/><br/>It also limits the task text an Agent node sends to an external agent: longer text fails the node with `input_variable_too_large`, and nothing is sent. |
 | `WORKFLOW_FILE_UPLOAD_LIMIT` | `10` | Upper bound for the max-files setting on a single file-upload field (e.g., a User Input File List). The node panel's max-files slider is capped at this value; raise to allow larger per-field configurations. |
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | Where workflow node execution records are stored. `rdbms` stores everything in the database. `hybrid` stores new data in object storage and reads from both. |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | Encrypt dataset IDs when exporting DSL files. Set to `false` to export plain IDs for easier cross-environment import. |
@@ -1576,7 +1602,7 @@ The new Human Input node also needs:
 
 If you turn it off after the new node is in use, published workflows keep running and sending requests, but the links in those requests open a "not found" page. Workflows with the new node can't be run from the editor or published.
 
-## Agent (New)
+## Dify Agents (New) {#agent-new}
 
 The new Agent runs as extra services in the Docker Compose deployment: an agent backend, a sandbox, and a dedicated egress proxy for the sandbox. All start with `docker compose up` once you set [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token).
 
@@ -1626,19 +1652,15 @@ A value set only in `envs/core-services/dify-agent.env` doesn't take effect. If 
 
 Default: `true` (Docker Compose)
 
-Shows the new Agent in the web UI: the **Agents** item in the main navigation and the new Agent node in the node picker of Workflow apps. It replaces the former `ENABLE_AGENT_V2`, which has no effect with the current Compose files.
+Shows the new Agent in the web UI: the **Agents** item in the main navigation, and the new Agent node in place of the classic one in the node picker of Workflow and Chatflow apps.
 
-Set it to `false` in `docker/envs/core-services/web.env` to hide the new Agent and fall back to the classic Agent node; set it back to `true` to show it again. Either way, recreate the web container, then hard-refresh your browser:
+Set it to `false` in `docker/envs/core-services/web.env` to hide the new Agent and fall back to the classic Agent node. After changing it, recreate the web container, then hard-refresh your browser:
 
 ```bash
 docker compose up -d web
 ```
 
-### NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW
-
-Default: `false`
-
-Set to `true` to add the new Agent node to the node picker of Chatflow apps too. Works only while `NEXT_PUBLIC_ENABLE_AGENT_V2` is `true`.
+It replaces the former `ENABLE_AGENT_V2`, which has no effect with the current Compose files, and `NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`, which Dify no longer reads.
 
 ### UPLOAD_SKILL_FILE_SIZE_LIMIT
 
@@ -1830,6 +1852,125 @@ With `DIFY_AGENT_TRAJECTORY_INCLUDE_CONTENT` set to `true`, the collector receiv
 | `DIFY_AGENT_TRAJECTORY_SCHEDULE_DELAY_MS` | `5000` | Delay in milliseconds between batch exports. |
 | `DIFY_AGENT_TRAJECTORY_EXPORT_TIMEOUT_MS` | `5000` | Time limit in milliseconds for exporting one batch. Doesn't change the timeout of each HTTP request to the collector, which is fixed at 5 seconds. |
 
+## External Agents {#external-agents}
+
+[External agents](/en/self-host/use-dify/build/new-agent/external-agents) are agents running outside Dify that workflows call over A2A (Agent2Agent).
+
+External agents are off by default. You can connect them and add them to Agent nodes only while [`NEXT_PUBLIC_ENABLE_AGENT_V2`](#next_public_enable_agent_v2) is `true`. To turn them on:
+
+1. In `docker/.env`, add `external-agents` to `COMPOSE_PROFILES`, such as `weaviate,postgresql,collaboration,external-agents`. This profile starts `worker_external_agents`.
+2. In `docker/envs/core-services/api-worker.env`, set [`EXTERNAL_AGENTS_ENABLED`](#external_agents_enabled) to `true`. If the file doesn't exist yet, create it from `api-worker.defaults` first.
+3. If an agent runs on your own network, let the SSRF proxy reach it: in `docker/envs/infrastructure/ssrf-proxy.env`, add its IP address or range to `SSRF_PROXY_ALLOW_PRIVATE_IPS`, or its hostname to `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`.
+
+    List only the agent's own hosts, since HTTP Request nodes and tools can reach every allowed address too.
+
+    If its certificate comes from a private CA, also [have Dify trust that CA](#network-and-timeouts).
+4. Apply the change with the commands in [Set a Variable](#set-a-variable).
+5. Check that `docker compose logs worker_external_agents` shows `Starting Celery worker with queues: external_agents`, and that **External agents** on the **Agents** page no longer shows `External Agent execution is disabled in this deployment.`
+
+External agents don't use the new Agent's agent backend or sandbox, but leave those services running: the API and workers depend on the agent backend.
+
+Set the other `EXTERNAL_AGENTS_*` variables in `api-worker.env` as well, except `EXTERNAL_AGENTS_WORKER_CONCURRENCY`, which goes in `docker/.env`. A value outside the range its description gives keeps the API, workers, and Beat from starting.
+
+### EXTERNAL_AGENTS_ENABLED
+
+Default: `false`
+
+Turns external agents on for the deployment. It works only with the `external-agents` profile in `COMPOSE_PROFILES`.
+
+Set it in `docker/envs/core-services/api-worker.env`, which the API, workers, Beat, and `worker_external_agents` all load. A value in `docker/.env` overrides it. Don't set it in `api.env`, `worker.env`, or `worker-beat.env`: each process checks its own value, and each of those files reaches only some of them.
+
+While it's `false`, new calls from existing nodes are refused with `external_agents_disabled`, and the node picker in workflows no longer offers connected agents. Connecting, verifying, or testing an agent returns HTTP 503. Agents already connected stay listed.
+
+To turn it off while calls are still in progress, follow [`EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED`](#external_agents_drain_while_disabled).
+
+### Network and Timeouts
+
+Requests to agents, and downloads of files from a link, such as a test file pasted as a link or a file an agent returns as one, go through the [SSRF proxy](#ssrf-proxy).
+
+An agent's address must use HTTPS on port 443. Redirects aren't followed, so connect each agent at its final address. Its certificate must pass TLS verification: a self-signed certificate, or one issued by a private certificate authority (CA), fails unless Dify trusts that CA.
+
+To have Dify trust a private CA:
+
+1. Build a PEM bundle of the public CA certificates plus yours, such as Python's `certifi` bundle with your CA appended.
+
+    Keep the public ones: the bundle replaces them for every HTTPS request from the containers that use it, such as those from HTTP Request nodes.
+
+    Your certificates must carry standard X.509 extensions, such as the Authority Key Identifier, or Python's strict checks reject them.
+2. In a Compose override file, mount the bundle into the `api` and `worker_external_agents` services, and set `SSL_CERT_FILE` to its path in their `environment`.
+
+    Don't set it in a shared env file such as `api-worker.env`: that also reaches containers without the bundle, and their HTTPS requests then fail.
+3. Run `docker compose up -d` to apply it.
+
+| Variable | Default | Description |
+|---|---|---|
+| `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` | `5` | Time in seconds to open the connection for each request to an agent: fetching its Agent Card during verification, sending a task, checking its status, or cancelling it. It also applies to downloading a file from a link.<br/><br/>For all these requests, it replaces `SSRF_DEFAULT_CONNECT_TIME_OUT`. If verification fails with a connection timeout on a slow network, raise it.<br/><br/>Accepts 1–30, and no more than `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`. |
+| `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` | `30` | Longest time in seconds one request to an agent may take, verification included. Replaces `SSRF_DEFAULT_TIME_OUT`, `SSRF_DEFAULT_READ_TIME_OUT`, and `SSRF_DEFAULT_WRITE_TIME_OUT` for these requests.<br/><br/>The default is also the maximum. Lower it to give up sooner on agents that hang. An agent that needs longer to answer should return a Task right away instead.<br/><br/>Accepts 1–30, and no less than `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS`. |
+| `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS` | `30` | How long in seconds Dify listens for the agent's reply when it sends a task. For an agent that streams, this includes the updates it sends after its first reply. The wait never exceeds `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`.<br/><br/>If the reply ends with an unfinished Task, Dify then checks on that Task. If no Task or Message arrives in time, the node fails, and the task isn't sent again, since Dify can't tell whether the agent started it.<br/><br/>A lower value frees `worker_external_agents` processes sooner but fails agents that answer more slowly. Accepts 1–30. |
+| `EXTERNAL_AGENTS_POLL_SECONDS` | `5` | Seconds between status checks while Dify waits for an agent's result, plus up to a second of random delay.<br/><br/>Raise it to send agents fewer requests, at the cost of noticing finished tasks later. Accepts 1–60. |
+| `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` | `30` | How long in seconds Dify waits for an agent to confirm a cancellation: when a test on the agent's overview page is stopped, or when an Agent node's wait limit runs out with **Request cancellation** or **Cancel and retry**. Capped by the run's deadline.<br/><br/>Without confirmation in time, the call ends with `Dify could not confirm cancellation. The external task may still be running.` or `Cancellation confirmation deadline was reached.` A node set to cancel and retry starts its next attempt only after the agent confirms.<br/><br/>Raise it for agents that need longer to stop cleanly; the node then waits that much longer before it fails or retries. Accepts 1–60. |
+| `EXTERNAL_AGENTS_TRACKING_SECONDS` | `86400` | How long in seconds Dify keeps checking an agent's unfinished task in the background after an Agent node stops waiting for it, 24 hours by default. Checks also stop after `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES`.<br/><br/>If checks stop before a task ends, later turns at that node in the same Chatflow conversation keep failing, so lower it only if your agents finish well within it.<br/><br/>Also sets how long a test result on an agent's overview page stays readable; after that, it shows `The temporary test result has expired.` Accepts 60–86400. |
+| `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` | `60` | Delay in seconds before the first background check after an Agent node stops waiting. Each later gap doubles, up to three times, and stops growing at `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS`: 60, 120, 240, then 300 seconds by default.<br/><br/>Lower it so Chatflow turns recover sooner after a timeout, at the cost of more requests to agents. Accepts 1–300. |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` | `300` | Longest gap in seconds between background checks. If it's lower than `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS`, every gap after the first is this value.<br/><br/>A lower value notices finished tasks sooner but uses up `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` faster: at 300 checks, 60-second gaps stop after about 5 hours. Accepts 1–300. |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` | `300` | Most background checks on one task. Checks stop at this count or at `EXTERNAL_AGENTS_TRACKING_SECONDS`, whichever comes first.<br/><br/>Lowering it stops checks sooner, with the same risk to Chatflow conversations as lowering `EXTERNAL_AGENTS_TRACKING_SECONDS`. Accepts 1–300. |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+Default: `3600`
+
+Time budget in seconds for a Workflow or Chatflow run that contains an external agent. It's a wall clock for the whole run: it starts when the run starts and covers every node, so long steps before or after the agent use it up too. Time the run spends paused only for Human Input doesn't count.
+
+When the budget runs out, the whole run ends: it stops with `Aborted: External workflow logical execution budget exceeded.` while nodes are running, or fails with `Workflow logical budget expired before external result consumption.` while it waits for an agent. A call still waiting ends with `logical_deadline_exceeded`.
+
+A run gets the smaller of this and [`WORKFLOW_MAX_EXECUTION_TIME`](#workflow-runtime), so to give agents more time, raise both in `api-worker.env`. For one call longer than an hour, also turn off its node's [wait limit](/en/self-host/use-dify/nodes/agent#wait-limit), which can't exceed 3600 seconds.
+
+Must be at least 60.
+
+### File Limits {#file-limits}
+
+These limits cover the files a task sends to an agent and the files its result returns. Documents are PDF, TXT, and MD files, and images are PNG and JPEG files. Any other type is rejected, whatever its size. So is anything over a limit, and the node fails with the code in the limit's row.
+
+You can only lower these limits: a higher value keeps the API, workers, and Beat from starting.
+
+| Variable | Default | Description |
+|---|---|---|
+| `EXTERNAL_AGENTS_MAX_FILES` | `5` | Most files in one task or result. Also capped by `UPLOAD_FILE_BATCH_LIMIT`. More files are rejected with `too_many_files`. |
+| `EXTERNAL_AGENTS_DOCUMENT_BYTES` | `15728640` | Maximum size in bytes (15 MB) of each document. Also capped by `UPLOAD_FILE_SIZE_LIMIT`. A larger document is rejected with `file_too_large`. |
+| `EXTERNAL_AGENTS_IMAGE_BYTES` | `10485760` | Maximum size in bytes (10 MB) of each image. Also capped by `UPLOAD_IMAGE_FILE_SIZE_LIMIT`. A larger image is rejected with `file_too_large`. |
+| `EXTERNAL_AGENTS_TOTAL_FILE_BYTES` | `31457280` | Maximum combined size in bytes (30 MB) of the files in one task or result. A task whose files exceed it is rejected with `file_total_too_large`. In a result, the file that crosses it is rejected with `file_too_large`. |
+
+### Worker and Concurrency
+
+`worker_external_agents` sends tasks to agents, checks their status, and cancels them.
+
+<Note>
+If you customize the regular worker's queues or move tracing to a separate worker, keep a worker listening on [`OPS_TRACE_QUEUE`](#llmops-trace-delivery). Without one, the traces of external agent calls reach neither the agent's tracing provider nor the calling app's.
+</Note>
+
+| Variable | Default | Description |
+|---|---|---|
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | Celery queue for all external agent work. `worker_external_agents` takes its queue from this variable, not from `CELERY_QUEUES` or `CELERY_WORKER_QUEUES`.<br/><br/>If you change it, set the same value for the API, workers, and Beat in `api-worker.env`; a task sent to a queue no worker listens on doesn't run. |
+| `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | Number of processes in `worker_external_agents`, each handling one piece of external agent work at a time.<br/><br/>Sending a task holds a process while Dify listens for the reply, up to `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`; waiting for a long task to finish holds none.<br/><br/>Raise it if many tasks start at once and agents take seconds to answer them.<br/><br/>Set it in `docker/.env`, where Compose reads it. `CELERY_WORKER_CONCURRENCY` doesn't affect this worker. |
+| `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | Most status checks and cancellation requests in flight at once for one workspace. Sending tasks doesn't count toward it.<br/><br/>Over the limit, a check waits about 2 minutes and runs then, so finished tasks are noticed later.<br/><br/>Raise it if a workspace runs many external agent calls at once. Must be at least 1. |
+| `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | Most status checks and cancellation requests in flight at once to one agent address within a workspace. Sending tasks doesn't count toward it.<br/><br/>Over the limit, a check waits about 2 minutes and runs then. The limit protects each agent from bursts of checks, so raise it only if your agents can take more. Must be at least 1. |
+| `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | Most requests one process keeps open at once, counted separately for requests to agents and for downloads of files from links. Applies in the API too, which verifies agents and downloads test files from pasted links.<br/><br/>At the limit, a new request fails at once instead of waiting: a task send fails its node with `io_capacity_exhausted`, while a status check is tried again at the next check.<br/><br/>Raise it if nodes fail with that code. Must be at least 1. |
+
+### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
+
+Default: `false`
+
+Keeps Dify tracking calls already in progress after you turn external agents off: status checks, cleanup, and trace exports continue while new calls stay blocked.
+
+It takes effect only while `EXTERNAL_AGENTS_ENABLED` is `false`, and needs `worker_external_agents` running. Without it, turning external agents off also stops those checks, cleanup, and exports.
+
+To retire external agents:
+
+1. In `api-worker.env`, set `EXTERNAL_AGENTS_ENABLED` to `false` and this variable to `true` together, then [apply the change](#set-a-variable).
+2. Keep Beat, `worker_external_agents`, and the worker that reads `OPS_TRACE_QUEUE` running for at least `EXTERNAL_AGENTS_TRACKING_SECONDS` (24 hours by default) after the last call ends.
+
+    Dify gives no signal when calls have finished, and background checks go on that long after a node stops waiting.
+3. Set this variable back to `false` and apply the change, then stop `worker_external_agents` and remove `external-agents` from `COMPOSE_PROFILES`.
+
 ## Database Service
 
 These configure the database and Redis containers directly in Docker Compose. Rows marked *middleware stack* apply only to the stack that [source-code deployments](/en/self-host/deploy/advanced-deployments/local-source-code) start, and are set in its `middleware.env`; the full Compose stack keeps those services on an internal network.
@@ -1927,8 +2068,8 @@ These configure the Squid-based SSRF proxy container that blocks requests to int
 | `SSRF_COREDUMP_DIR` | `/var/spool/squid` | Core dump directory. |
 | `SSRF_SANDBOX_PROXY_PORT` | `8194` | Port the SSRF proxy listens on to reverse-proxy egress to the sandbox service. |
 | `SSRF_SANDBOX_PROXY_HOST` | `sandbox` | Hostname of the sandbox service the SSRF proxy forwards to. |
-| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | (empty) | Comma-separated private IP addresses or CIDR ranges the SSRF proxy lets through. They apply to every request that goes through the proxy, such as HTTP Request nodes, tools, **Sync from website** with a self-hosted Firecrawl or WaterCrawl server, and **Custom Endpoint** scanners for [File Security Scan](#file-security-scan). For a hostname, use `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`.<br/><br/>Every address in an allowed range becomes reachable from any HTTP Request node or tool as well, so list only the hosts Dify must reach, not a whole private network.<br/><br/>Set it in `envs/infrastructure/ssrf-proxy.env`.<br/><br/>Example: `192.168.0.189,10.0.20.0/29` |
-| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | (empty) | Comma-separated hostnames the SSRF proxy lets through even when they resolve to a private address, such as the host of a **Custom Endpoint** scanner for [File Security Scan](#file-security-scan). A name matches only that exact host; a leading dot (`.corp.internal`) also covers its subdomains.<br/><br/>Keep it as narrow as `SSRF_PROXY_ALLOW_PRIVATE_IPS`, and set it in `envs/infrastructure/ssrf-proxy.env`.<br/><br/>Example: `firecrawl.internal` |
+| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | (empty) | Comma-separated private IP addresses or CIDR ranges the SSRF proxy lets through. They apply to every request that goes through the proxy, such as HTTP Request nodes, tools, external agents, **Sync from website** with a self-hosted Firecrawl or WaterCrawl server, and **Custom Endpoint** scanners for [File Security Scan](#file-security-scan). For a hostname, use `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`.<br/><br/>Every address in an allowed range becomes reachable from any HTTP Request node or tool as well, so list only the hosts Dify must reach, not a whole private network.<br/><br/>Set it in `envs/infrastructure/ssrf-proxy.env`.<br/><br/>Example: `192.168.0.189,10.0.20.0/29` |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | (empty) | Comma-separated hostnames the SSRF proxy lets through even when they resolve to a private address, such as the host of an external agent or of a **Custom Endpoint** scanner for [File Security Scan](#file-security-scan). A name matches only that exact host; a leading dot (`.corp.internal`) also covers its subdomains.<br/><br/>Keep it as narrow as `SSRF_PROXY_ALLOW_PRIVATE_IPS`, and set it in `envs/infrastructure/ssrf-proxy.env`.<br/><br/>Example: `firecrawl.internal` |
 | `SSRF_DEFAULT_TIME_OUT` | `5` | Default overall timeout in seconds for proxied requests. |
 | `SSRF_DEFAULT_CONNECT_TIME_OUT` | `5` | Default connection timeout in seconds. |
 | `SSRF_DEFAULT_READ_TIME_OUT` | `5` | Default read timeout in seconds. |
@@ -1942,7 +2083,7 @@ When you change `DB_TYPE` or `VECTOR_STORE`, update `COMPOSE_PROFILES` to match;
 
 | Variable | Default | Description |
 |---|---|---|
-| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | Selects which bundled service containers start. Include the profiles of your bundled database and vector store, such as `postgresql` and `weaviate`; a bundled service whose profile is missing doesn't start.<br/><br/>The `collaboration` profile starts the dedicated `api_websocket` container. Remove it only when you set `ENABLE_COLLABORATION_MODE` to `false`. |
+| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | Selects which bundled service containers start. Include the profiles of your bundled database and vector store, such as `postgresql` and `weaviate`; a bundled service whose profile is missing doesn't start.<br/><br/>The `collaboration` profile starts the dedicated `api_websocket` container. Remove it only when you set `ENABLE_COLLABORATION_MODE` to `false`.<br/><br/>The `external-agents` profile starts `worker_external_agents`. See [External Agents](#external-agents) for the steps to turn external agents on. |
 | `EXPOSE_NGINX_PORT` | `80` | Host port mapped to Nginx HTTP. |
 | `EXPOSE_NGINX_SSL_PORT` | `443` | Host port mapped to Nginx HTTPS. |
 
@@ -2065,6 +2206,10 @@ Dify uses Celery Beat to run background maintenance tasks on configurable schedu
 | `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | Safety net for conversation deletion. A deleted conversation disappears instantly while a background job removes its messages and the files generated by tools during the conversation. Files end users uploaded are kept.<br/><br/>This sweep re-runs that job for conversations whose cleanup was lost, so their data does not linger. |
 | `CONVERSATION_CLEANUP_TASK_INTERVAL` | `5` | How often the sweep runs (in minutes). |
 | `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | Maximum conversations re-dispatched per sweep. |
+| `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` | `false` | Set to `true` to delete anonymous web app users' third-party connections that haven't been used for `GUEST_CONNECTION_INACTIVITY_DAYS`. Embedded-app users identified by `sys.user_id` count as anonymous too.<br/><br/>A web app user whose connection was deleted connects again on their next visit. For an OAuth connection, Dify also tries to revoke the grant at the provider. An API key is deleted only in Dify and stays valid at the provider until its owner revokes it there.<br/><br/>The first run deletes every anonymous connection already past the cutoff, so choose `GUEST_CONNECTION_INACTIVITY_DAYS` before turning this on. If you upgrade the `api` and `worker` containers separately, turn it on only after all of them are upgraded and the database migration has run.<br/><br/>Cleanup runs go through the `retention` queue, which the bundled worker listens on. If you set `CELERY_QUEUES` or `CELERY_WORKER_QUEUES` yourself, include `retention`. |
+| `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | Days an anonymous web app user's connection can go unused before the connection cleanup deletes it. Must be between 1 and 36500. Lower it to clear idle connections sooner, or raise it so occasional users reconnect less often.<br/><br/>A connection counts as used when it's created, renewed with **Reconnect** or **Replace API Key**, or when a run calls a tool with it, even if that call fails. Opening the app, clicking **Start using App**, and automatic token refreshes don't count. |
+| `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | How often the connection cleanup runs (in minutes). Must be between 1 and 1440. |
+| `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | How many connections a cleanup run reads from the database at a time. Must be between 1 and 1000. A run keeps reading until no connection past the cutoff is left, so this doesn't cap how many it deletes. |
 
 #### Record Retention & Cleanup
 

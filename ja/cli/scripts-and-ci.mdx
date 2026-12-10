@@ -1,7 +1,7 @@
 ---
 title: CI と自動化での `difyctl` の使用
 sidebarTitle: CI とスクリプト
-description: CI ジョブに difyctl をインストールしてサインイン情報を渡し、見過ごせない失敗が起きたときにジョブを止める。マージ時にアプリを更新する例も紹介する
+description: CI ジョブに difyctl をインストールし、サインインに使うトークンを選んで設定する。見過ごせない失敗が起きたときにはジョブを止める
 ---
 
 > このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/cli/scripts-and-ci) を参照してください。
@@ -12,17 +12,54 @@ description: CI ジョブに difyctl をインストールしてサインイン�
 
 ## ジョブでの `difyctl` のインストール
 
-[インストーラー](/ja/cli/get-started#インストール) を使い、`DIFY_VERSION` には必ずサーバーのバージョンを指定します。こうしておけば、Dify の新しいリリースが出ても、ジョブがインストールするビルドは変わりません。インストーラーが GitHub のレート制限で止まる場合は、ジョブの環境に `GITHUB_TOKEN` または `GH_TOKEN` を設定します。
+[インストーラー](/ja/cli/get-started#インストール) を使い、`DIFY_VERSION` には必ず、ジョブをテストしたときのリリースを指定します。こうしておけば、Dify の新しいリリースが出ても、ジョブがインストールするビルドは変わりません。インストーラーが GitHub のレート制限で止まる場合は、ジョブの環境に `GITHUB_TOKEN` または `GH_TOKEN` を設定します。
 
 ## サインイン
 
+ジョブは、`DIFY_TOKEN` に設定したトークンでサインインします。使えるのは、個人アクセストークンか、自分で `difyctl login` を実行して得た「サインイントークン」です。
+
 <Tip>
-アプリの実行や統合のセットアップだけを行うジョブでは、代わりに [個人アクセストークン](/ja/cli/personal-access-tokens) を使えます。誰かがサインインを更新する必要はありません。
+  無人で実行するジョブでは、個人アクセストークンのほうが動かし続けやすくなります。有効期間を自分で選べ、自分のサインインによって無効になることもありません。
 </Tip>
 
-無人で実行するジョブには、自分でサインインしてトークンを渡します。コードを毎回承認できる人がいる場合は、スクリプトからサインインすることもできます。
+| | 個人アクセストークン | サインイントークン |
+|:--|:--|:--|
+| 有効期間 | 作成時に選んだ期間 | 14 日。セルフホストのサーバーでは、[`OAUTH_TTL_DAYS`](/ja/self-host/deploy/configuration/environments#dify-cli-とプログラマティック-api) で設定した日数 |
+| 更新 | 期限が切れる前に [置き換える](/ja/self-host/use-dify/workspace/personal-account-management#トークンの変更、置き換え、削除) | ブラウザで人が新しいサインインを承認する |
+| 期限前の終了 | トークンを削除したとき | そのマシンで同じアカウントがもう一度サインインしたとき（別の設定フォルダでのサインインも含む） |
+| 実行できる操作 | ロールで許可され、アクセス範囲に含まれるすべてのコマンド。ただし、サインインセッションの一覧表示と終了、ワークスペースメンバーの一覧表示と管理は除く | ロールで許可されたすべてのコマンド |
 
-### ジョブへのトークンの受け渡し
+コードを毎回承認できる人がいる場合は、スクリプトから [サインインする](#スクリプトからのサインイン) こともできます。
+
+### ジョブへの個人アクセストークンの受け渡し
+
+トークンは [アカウントページ](/ja/self-host/use-dify/workspace/personal-account-management#個人アクセストークン) で作成します。アプリの検証、インポート、テスト、公開を行うジョブには、エディター以上のロールを持つアカウントでトークンを作成します。そのうえで、**リソース** にアプリを、**ワークスペースの管理** にそのワークスペースを含めます。
+
+トークンを作成するアカウントの選び方や、ほかのジョブに必要なアクセス範囲については、[個人アクセストークンの使用](/ja/cli/personal-access-tokens) を参照してください。
+
+トークンを CI のシークレットとして保存し、ジョブに次の [環境変数](/ja/cli/reference/configuration#環境変数) を設定します：
+
+- `DIFY_SERVER`：ブラウザで Dify を開く際のアドレス（`https://dify.example.com` など）
+- `DIFY_TOKEN`：シークレットから読み込んだトークン
+- `DIFY_WORKSPACE_ID`：`difyctl get workspace` で確認したワークスペースの `id`（トークンに **ワークスペースの管理** がある場合）
+
+  ジョブが複数のワークスペースで作業する場合は、代わりにコマンドごとに `--workspace-id` を指定します。
+
+ジョブで使い始める前に、これらの変数を設定したシェルでトークンを試します。`DIFY_TOKEN` を設定している間、`difyctl` は保存済みのサインイン情報の代わりにこれらの変数を使います。トークンに与えたアクセス範囲ごとに確認します：
+
+- **リソース**：ジョブが使うアプリの 1 つについて、ID を指定して情報を表示します。
+
+  ```bash
+  difyctl describe console_app --app-id 9b4d2e7c-1a6f-4c8e-b3d5-7e2a9f1c4b6d
+  ```
+
+  ID は、`difyctl get console_app` で確認するか、スタジオで開いたアプリのアドレス（`/app/<app-id>/…`）からコピーします。
+
+- **ワークスペースの管理**：`difyctl describe account` を実行し、トークンで管理できるワークスペースの中にジョブのワークスペースがあることを確認します。
+
+確認に失敗した場合は、そのエラーメッセージを [個人アクセストークンのページのトラブルシューティング](/ja/cli/personal-access-tokens#トラブルシューティング) で調べてください。
+
+### ジョブへのサインイントークンの受け渡し {#pass-a-token-to-the-job}
 
 トークンは、CI 専用のアカウントで取得するか、普段 `difyctl` を使わないマシンで取得してください。インポート、テスト、公開を行うには、アカウントにエディター以上のロールが必要です。そのマシンで同じアカウントがもう一度サインインすると、ジョブのサインインは終了します。
 
@@ -111,7 +148,7 @@ difyctl login --resume
 インポートのたびに、スタジオで加えられた変更も含めて、アプリのドラフトが置き換わります。そのため、アプリの変更はリポジトリを通してのみ行ってください。また、インポートすると、ファイルの名前、説明、アイコン、Web アプリ設定がすぐに適用されます。後続のステップが失敗しても、公開中のワークフローは変わりません。
 </Warning>
 
-このワークフローを使うには、まずシークレット `DIFY_TOKEN` と変数 `DIFY_WORKSPACE_ID` をリポジトリに追加します。追加先は、リポジトリの **Settings** > **Secrets and variables** > **Actions** です。シークレットには [サインインで得たトークン](#ジョブへのトークンの受け渡し) を使ってください。個人アクセストークンでは、アプリのインポート、検証、公開ができません。次に、例に示した値を自分の値に置き換えます。置き換えるのは、サーバーのアドレス、アプリの ID と名前、ファイルパス、Dify のバージョン、テストの入力です。アプリの ID と名前は、どちらも `difyctl get console_app` で確認できます。
+このワークフローを使うには、まずシークレット `DIFY_TOKEN` と変数 `DIFY_WORKSPACE_ID` をリポジトリに追加します。追加先は、リポジトリの **Settings** > **Secrets and variables** > **Actions** です。シークレットには、アプリとそのワークスペースを対象に含む [個人アクセストークン](#ジョブへの個人アクセストークンの受け渡し) か、[サインイントークン](#pass-a-token-to-the-job) を使ってください。次に、例に示した値を自分の値に置き換えます。置き換えるのは、サーバーのアドレス、アプリの ID と名前、ファイルパス、Dify のバージョン、テストの入力です。アプリの ID と名前は、どちらも `difyctl get console_app` で確認できます。
 
 ```yaml .github/workflows/update-order-status.yml
 name: Update Order Status
@@ -142,7 +179,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install difyctl
         run: |
-          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.18.0 sh
+          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.21.0 sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check the file against the app
         run: difyctl check console_app dsl --app-id "$APP_ID" --yaml-content "$(cat "$FILE")" | jq -e '.valid'
@@ -154,7 +191,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install difyctl
         run: |
-          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.18.0 sh
+          curl -fsSL https://raw.githubusercontent.com/langgenius/dify/main/cli/scripts/install-cli.sh | DIFY_VERSION=1.21.0 sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Import the file
         run: |
