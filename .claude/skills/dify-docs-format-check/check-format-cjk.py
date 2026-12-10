@@ -33,6 +33,8 @@ HEADING_RE = re.compile(r'^(#{1,6})(\s+)(.+?)\s*$')
 FM_RE = re.compile(r'\A---\n(.*?)\n---\n', re.DOTALL)
 FM_FIELD_RE = re.compile(r'^([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$')
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
+# An HTML or JSX tag (opening, closing, or self-closing), attributes included.
+HTML_TAG_RE = re.compile(r'</?[A-Za-z][\w.:-]*(?:\s[^<>]*)?/?>')
 URL_RE = re.compile(r'https?://[^\s)（）<>]+')
 LINK_RE = re.compile(r'\[([^\]\n]+)\]\(([^)\n]+)\)')
 
@@ -749,6 +751,10 @@ def check_ja_sentence_length(lines: list[str]) -> list[Violation]:
         s = _strip_code_and_urls(line).strip()
         # <br/> tags are line breaks, not prose: treat them as sentence boundaries
         s = re.sub(r'<br\s*/?>', '。', s)
+        # Other tags are markup, not prose: drop them and keep the text between
+        # them, so an <img src=… alt=…> line or a card's <a href=…> link isn't
+        # measured as one long sentence.
+        s = HTML_TAG_RE.sub('', s)
         if not CJK_RE.search(s):
             continue
         # split on Japanese sentence-ending punctuation, then count chars

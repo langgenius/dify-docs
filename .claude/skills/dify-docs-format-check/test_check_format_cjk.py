@@ -9,6 +9,7 @@ CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-cjk.py')))
 check_latin_spacing = CHECKER['check_cjk_latin_spacing']
 check_bold_spacing = CHECKER['check_cjk_bold_spacing']
 check_range_hyphen = CHECKER['check_zh_range_hyphen']
+check_ja_sentence_length = CHECKER['check_ja_sentence_length']
 
 
 class CjkLatinSpacingTests(unittest.TestCase):
@@ -123,6 +124,26 @@ class ZhRangeHyphenTests(unittest.TestCase):
         violations = check_range_hyphen(['使用 SHA3-256 哈希，最多 1-5 个。'])
         self.assertEqual(len(violations), 1)
         self.assertIn("'1-5'", violations[0].message)
+
+
+class JaSentenceLengthTests(unittest.TestCase):
+    def test_tags_are_not_measured_as_prose(self):
+        for line in (
+            '    <img src="/images/administer/authentication/members-auth-email-password-enabled.png" alt="メールアドレス・パスワード認証の設定画面" />',
+            '  <a href="/ja/3.14.x/develop/plugins/getting-started/getting-started-dify-plugin" className="text-primary">詳細を見る</a>',
+            '<Card title="プラグインの開発" icon="code" href="/ja/3.14.x/develop/plugins/getting-started/cli">',
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check_ja_sentence_length([line]), [])
+
+    def test_long_text_inside_tags_is_still_measured(self):
+        sentence = 'このテキストは' + 'とても長い文章' * 12 + 'です'
+        violations = check_ja_sentence_length([f'<p>{sentence}</p>'])
+        self.assertEqual([v.rule for v in violations], ['JA-sentence-too-long'])
+
+    def test_br_still_splits_sentences(self):
+        half = 'あ' * 50
+        self.assertEqual(check_ja_sentence_length([f'{half}<br/>{half}']), [])
 
 if __name__ == '__main__':
     unittest.main()
