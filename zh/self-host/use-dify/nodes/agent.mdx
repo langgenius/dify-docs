@@ -1,11 +1,281 @@
 ---
 title: "Agent"
-description: 将 Agent 作为工作流中的一步运行，通过推理和调用工具完成任务
+description: 将 Agent 作为工作流中的一步运行：交给它一项任务，它会自主完成并交回结果
 ---
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/self-host/use-dify/nodes/agent)。
 
+<Info>
+默认情况下，节点选择器提供的是新 Agent 节点，而不是经典节点。要改用经典 Agent 节点，将 [`NEXT_PUBLIC_ENABLE_AGENT_V2`](/zh/self-host/deploy/configuration/environments#next_public_enable_agent_v2) 设为 `false`，关闭新 Agent 即可。
+</Info>
+
 <Tabs>
+  <Tab title="新 Agent" id="new-agent">
+
+  新 Agent 节点将一个 [Agent](/zh/self-host/use-dify/build/new-agent/overview) 作为工作流中的一步来运行。经典节点是「模型加工具」的组合，这里请来的则是一名自带能力、能独当一面的员工。
+
+  你选定 Agent 并告诉它要做什么。它自主完成任务，再把结果交给流程中的后续步骤。
+
+  Agent 可以是：
+
+  - **Agents 中的 Agent**：已发布的 Agent 正好能胜任这项工作时选用。
+  - **一次性 Agent**：直接在本节点上构建，只为这一步的工作服务。
+  - **[外部 Agent](/zh/self-host/use-dify/build/new-agent/external-agents)**：在 Dify 之外运行，在 **Agents** 中连接后即可选用。
+
+  <Frame>
+    ![三种 Agent](/images/use-dify/workflow/agent-node-agent-kinds-zh.svg)
+  </Frame>
+
+  <Tabs>
+  <Tab title="Dify Agent" id="dify-agent">
+
+  <Warning>
+  **数据安全提示**
+
+  当 Community Edition 中的同一个 Agent 面向多个终端用户使用时，Dify 会通过文件访问控制限制对 Agent 文件和会话文件的访问。这些措施能够降低通过文件系统发生跨会话数据访问的风险，但 Agent 运行环境并非旨在为相互不信任的用户或工作负载提供经过加固的安全隔离边界。
+
+  如果部署场景要求强隔离或严格的安全、合规控制，应采用单独加固的基础设施，或联系 Dify 评估适当的 Cloud 或 Enterprise 方案。Enterprise 方案详情，可 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk) 咨询。
+  </Warning>
+
+  <a id="choose-an-agent"></a>
+
+  <Tabs>
+    <Tab title="邀请已有 Agent">
+      你可邀请任何已发布的 Agent：它会带着已保存的能力就位，你在这里只需设置它的任务。
+
+      受邀的 Agent 就像全职员工：它的能力统一在 **Agents** 页面管理。你在该页面发布更新后，所有用到该 Agent 的工作流都会同步更新。
+
+      - 要编辑它的能力，点击 **在 Agents 中编辑**。
+
+      - 若只想在这一步做改动，点击 **创建副本**：节点会切换为一次性副本，不再跟随原 Agent 更新。
+
+      <Info>
+      两个节点即使邀请同一个 Agent，工作时也彼此独立：每个节点都从该 Agent 已保存的配置出发，在各自的沙箱中工作，一个节点运行中产生的内容（写下的文件、安装的工具）不会带入另一个节点。
+      
+      要在节点间传递结果，请将它们声明为输出，供下游节点引用。
+      </Info>
+
+      导入工作流时，其中邀请的每个 Agent 都会变成一次性副本。
+
+    </Tab>
+    <Tab title="从空白开始">
+      创建一个只属于此节点的一次性 Agent，直接在这里配置，方法与在 **Agents** 页面 [构建](/zh/self-host/use-dify/build/new-agent/build) 相同。
+
+      它就像为一件事请来的临时工。如果确实好用，可选择 **保存到 Agents**，在其他地方复用。
+
+      <Frame>
+        ![保存一次性 Agent](/images/use-dify/workflow/save-onetime-agent-to-roster.png)
+      </Frame>
+    </Tab>
+  </Tabs>
+
+  <a id="give-it-a-task"></a>
+
+  ## 给它派任务
+
+  在 **Agent 任务** 中描述这一步需要什么，就像向同事交代一件事那样。这与 Agent 自身的提示词及能力相互独立。输入 `/` 可引用之前节点的输出。
+
+  假设你邀请的是一个客服 Agent：它已熟悉你的产品文档、掌握你们的客服语气，工作流会把客户来信交给它。任务只需说明这一步要做什么：
+
+  ```text wrap
+  阅读 {{customer_email}} 中的客户邮件，起草一封回复，逐一回应邮件中的问题，不超过 150 字。
+  ```
+
+  <Note>
+  你引用的变量会以文本形式传给 Agent，超过 2000 字符会被截断。
+
+  要完整传递更长的内容，请改用文件：Agent 会收到整个文件，并在沙箱中读取。
+
+  如果 Agent 需要看懂图片内容，请使用支持视觉的模型。
+  </Note>
+
+  ## 声明输出
+
+  Agent 节点默认只返回一个输出 `text`，即 Agent 对任务的回复文本。当后续步骤需要更具体的内容，比如一个具体的值或某份文件，可将它声明为独立输出。
+
+  在 **Agent 任务** 中输入 `/`，选择 **新建输出**，然后就地命名并选择类型。每个声明的输出，下游节点都可单独引用。
+
+  声明的输出就写在任务文本里，因此你可明确告诉 Agent 该往里面放什么。下面的任务中，`{{vendor_name}}` 和 `{{quote_file}}` 就是声明的输出：
+
+  ```text wrap
+  对比 {{vendor_quotes}} 中的三份供应商报价并给出推荐。把胜出供应商的名称放入 {{vendor_name}}，其报价 PDF 放入 {{quote_file}}。
+  ```
+
+  Agent 返回的文件，单个默认不超过 50 MB，可通过 `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` 调整，详见 [环境变量](/zh/self-host/deploy/configuration/environments#agent-new)。
+
+  <a id="let-it-choose-a-route"></a>
+
+  ## 让它选择路由
+
+  如果下一步取决于 Agent 的结论，比如是发出回复还是转人工，可开启 **输出路由**。Agent 会自行决定走哪条路由，工作流只沿这一条继续。
+
+  <Tip>
+    Agent 选路由和执行任务在同一次运行中完成，因此 Agent 节点之后不必再接问题分类器或条件分支节点。
+
+    如果分支取决于能精确判断的值，比如分数是否超过阈值，条件分支节点仍更合适：保持路由关闭，把这个值 [声明为输出](#声明输出)，再交给条件分支节点判断。
+  </Tip>
+
+  为每条路由写好清晰的标题和描述，让 Agent 知道什么情况下该选它。Agent 收到任务时会一并收到路由列表，因此无需在 **Agent 任务** 中提及这些路由。
+
+  以上文的客服 Agent 为例，可设置两条路由：
+
+  - **发送回复**：草稿已回应邮件中的所有问题。
+  - **转人工**：草稿中至少还有一个问题没有回应。
+
+  描述中也可引用之前节点的字符串和数字变量，让路由条件随每次运行而变。本节点自己的输出无法选用，也无需选用：Agent 选路由时，已经能看到自己的 `text` 和声明的输出。
+
+  Agent 每次都会选且只选一条路由，哪怕没有一条特别合适。写描述时，要保证总有一条适用，比如专门加一条路由处理其余情况。
+
+  如果模型的回答里缺少路由，或给出的路由并不存在，节点就会失败。要让工作流继续运行，可将 **异常处理** 设为 **异常分支**，再把这条分支连到兜底步骤。
+
+  <a id="in-a-chatflow"></a>
+
+  ## 在 Chatflow 中延续会话
+
+  默认情况下，Agent 会在对话的各轮之间延续同一个会话：保留历史记录和它处理过的文件，从而能接着用户已经说过的内容往下做。同一个 Chatflow 中的两个 Agent 节点各自保留独立的会话。
+
+  如果每条用户消息都是一个独立的请求，可关闭 **Agent 任务** 下方的 **延续 Agent 会话**，以免之前的轮次左右回答。此后 Agent 处理每条消息都会从头开始，不带之前的历史记录和文件。
+
+  在 **Agents** 中或在节点上更新 Agent 后，进行中的对话要等你重新发布 Chatflow 才会用上改动。发布还会清除这些对话中 Agent 之前的历史记录和文件。
+
+  <Info>
+  **预览** 中的对话即使在发布后也沿用原有配置。要在预览中试用改动，点击 **重新开始** 开启新对话。
+  </Info>
+
+  </Tab>
+  <Tab title="外部 Agent" id="external-agents">
+
+  外部 Agent 就像另一家公司派来的外包人员。它自带能力（比如模型、提示词、工具和 Skill），因此在节点中你只需交给它一项具体任务、设置需要它返回的输出，并决定等它多久。
+
+  <a id="external-task"></a>
+
+  ## 给它派任务
+
+  在 **Agent 任务** 中描述要做的事，输入 `/` 可引用文本或文件变量。填入所有文本变量后，任务的文本默认最多 200 KB（可通过 [`MAX_VARIABLE_SIZE`](/zh/self-host/deploy/configuration/environments#工作流运行时) 调整）。文本超出这一大小，节点会直接失败，任务不会发给 Agent。
+
+  Agent 需要知道的内容，都要写进任务里。如果 Agent 中途停下来索要更多输入或授权，Dify 无法回应，节点会一直等到 [等待时限](#wait-limit) 耗尽。
+
+  ### 任务中的文件
+
+  Dify 只向 Agent 发送 PDF、TXT、MD、PNG 和 JPEG 文件，而且其中只发送 Agent 概览页上 **默认输入格式** 涵盖的类型。这些格式可以直接写类型名，也可以用 `image/*` 这类通配符。其他文件都会导致节点失败。
+
+  如果引用的文件变量来自用户，比如 [用户输入](/zh/self-host/use-dify/nodes/user-input#文件输入) 节点中的文件字段，将该字段的 **支持的文件类型** 限定为 Agent 接受的类型。
+
+  每项任务默认最多携带 5 个文件：单个文档不超过 15 MB，单张图片不超过 10 MB，总计不超过 30 MB。如需调低这些上限，可设置 [外部 Agent 文件限制](/zh/self-host/deploy/configuration/environments#file-limits)。
+
+  <a id="external-outputs"></a>
+
+  ## 设置输出
+
+  <Frame>
+    ![设置外部 Agent 的输出](/images/use-dify/workflow/agent-node-external-outputs-zh.svg)
+  </Frame>
+
+  <Steps>
+    <Step title="了解 Agent 返回什么">
+      在 Agent 的概览页检查 **默认输出格式**，有 **查看文档** 时点击它阅读文档；也可直接问维护该 Agent 的人。
+
+      弄清它是能填写你在任务中命名的输出，还是只返回它自己的结果。
+    </Step>
+    <Step title="设置对应的输出">
+      - 如果它能填写你命名的输出：在 **Agent 任务** 中输入 `/`，选择 **新建输出**，为它命名并选择类型。再告诉 Agent 每个输出里该放什么：
+
+        ```text wrap
+        对比 {{vendor_quotes}} 中的供应商报价并推荐一家。把胜出供应商的名称放入 {{vendor_name}}。
+        ```
+
+        <Note>
+        用这种方式声明，而不是通过 **输出变量** 下的 **新建输出** 按钮。
+        </Note>
+
+      - 否则：展开 **输出变量**，按它返回的内容设置输出：
+
+        - **文本**（显示为 `Text` 或 `Markdown`）：保留默认的 `text` 输出，它会接收完整的回答。
+        - **JSON 对象**（显示为 `application/json`）：点击输出列表下方的 **新建输出**，为每个需要的键添加一个输出，名称与键名完全一致，类型与其值的类型一致。未添加的键会被丢弃。
+
+          如果该对象没有 `text` 键，删除 `text` 输出，或关闭它的 **必填**。
+        - **文件**（显示为 `PDF`、`PNG` 等文件格式）：单个文件添加 `file` 类型的输出，多个文件添加 `array[file]` 类型的输出，名称按 Agent 文档的规定填写。
+
+          没有匹配的文件输出，节点会失败。如果 Agent 只返回文件，删除 `text` 输出，或关闭它的 **必填**。
+    </Step>
+    <Step title="确定后续步骤缺不了的输出">
+      后续步骤缺不了的输出，要开启它的 **必填**：Agent 没有返回该输出时，节点会失败。Agent 返回的任一输出类型不对，节点同样会失败。
+
+      如果有个兜底值也能应付，可在 **显示高级选项** 中把它设为该输出的默认值，节点会用它继续运行。对于缺失的输出，只有开启了 **必填**，默认值才会生效。文件输出不支持默认值。
+
+      <Frame>
+        ![为输出设置默认值](/images/use-dify/workflow/agent-output-default-value.png)
+      </Frame>
+    </Step>
+  </Steps>
+
+  <Info>
+  要根据外部 Agent 的结论走不同分支，可将起决定作用的值声明为输出，再在节点后添加条件分支节点。
+  </Info>
+
+  <a id="external-time-limits"></a>
+
+  ## 设置时限
+
+  外部 Agent 能工作多久，取决于两项限制：节点自身的等待时限，以及整次运行共享的时间预算。
+
+  <a id="wait-limit"></a>
+
+  ### 针对本节点
+
+  在 **外部 Agent 等待时限** 中，设置节点等待 Agent 的时长（1～60 分钟，默认 10 分钟），以及超时后如何处理。
+
+  时限短一些，Agent 卡住时运行能更早脱身；时限长一些，慢任务就有时间完成。任务需要 60 分钟以上时，关闭该时限，并调高运行的 [时间预算](#run-time-budget)。
+
+  - **结束等待**：节点 **不再等待**，Agent 则可能继续工作。让 Agent 继续运行无妨时，选择此项。
+
+  - **请求取消**：节点 **请 Agent 停止**，并等待它确认，默认最多等 30 秒（可通过 `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` 调整）。
+
+    如果 Agent 始终没有确认，节点会失败，而 Agent 可能仍在运行。Agent 继续运行可能改动数据或增加费用时，选择此项。
+
+  - **取消并重试**：节点请 Agent 停止，待它确认后 **重新发送任务**，重试次数不超过 **最大重试次数**。适合偶尔卡住、但再试一次就能给出回答的 Agent。
+
+    Agent 执行的操作和产生的费用可能重复。如果 Agent 无法确认自己已经停止，节点不会重试，而是直接失败。
+
+  <Note>
+  手动停止运行时，Dify 也会请 Agent 停止正在执行的任务。无法停止的 Agent 会继续工作。如果不该让它继续，需在 Agent 运行的地方取消该任务。
+  </Note>
+
+  <a id="run-time-budget"></a>
+
+  ### 针对整次运行
+
+  同一次工作流运行中的所有外部 Agent 共享一份时间预算，默认为从运行开始算起的 1 小时。预算耗尽时如果仍有 Agent 在工作，整次运行都会失败，节点的异常处理也不会生效。
+
+  要给 Agent 更多时间，需同时调高 [`EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS`](/zh/self-host/deploy/configuration/environments#external_agents_logical_budget_seconds) 和 `WORKFLOW_MAX_EXECUTION_TIME`：运行以两者中较小的值为准。
+
+  <a id="external-failures"></a>
+
+  ## 处理失败
+
+  超时、Agent 一侧出错或缺少必填输出，都会导致节点失败。要让工作流继续运行，可将 **异常处理** 设为 **异常分支** 并连接兜底步骤，或设为 **默认值**，向后续步骤传递默认值。
+
+  <Info>
+  如果 Agent 返回了文件，却没有文件输出来接收，默认值也无法兜底，节点仍会失败。
+  </Info>
+
+  如果是 Agent 自己报告了失败，可查看 Agent 自身的日志或它的 [追踪记录](/zh/self-host/use-dify/build/new-agent/external-agents#internal-tracing)。
+
+  <a id="external-chatflow"></a>
+
+  ## 在 Chatflow 中
+
+  在已发布的应用中，一场对话的每一轮都会作为同一段持续的交互发给 Agent，因此保留历史记录的 Agent 能在之前几轮的基础上继续。开启新对话、给节点换一个 Agent，或修改 Agent 的连接，都会开始一段新的交互。
+
+  在 **预览** 中，每一轮都从头开始。
+
+  如果某一轮结束时 Agent 仍在工作（比如等待时限已到），同一对话中后续轮次运行到此节点都会失败，直到确认该任务已结束。如果始终无法确认任务结果，后续轮次会一直失败，用户只能开启新对话。为减少这种情况，给节点设置一个 Agent 来得及完成的等待时限。
+
+  </Tab>
+  </Tabs>
+
+  </Tab>
+
   <Tab title="经典 Agent" id="classic-agent">
   Agent 节点让你的大型语言模型自主控制工具，使其能够迭代决定使用哪些工具以及何时使用它们。Agent 不是预先规划每一步，而是动态地推理问题，根据需要调用工具来完成复杂任务。
 
@@ -116,131 +386,6 @@ description: 将 Agent 作为工作流中的一步运行，通过推理和调用
   **详细的指令** 提供关于 Agent 角色、目标以及任何约束或偏好的上下文。
 
   **记忆管理** 根据你的用例要求平衡上下文保留与标记效率。
-
-  </Tab>
-
-  <Tab title="新 Agent" id="new-agent">
-
-  <Warning>
-  **数据安全提示**
-
-  当 Community Edition 中的同一个 Agent 面向多个终端用户使用时，Dify 会通过文件访问控制限制对 Agent 文件和会话文件的访问。这些措施能够降低通过文件系统发生跨会话数据访问的风险，但 Agent 运行环境并非旨在为相互不信任的用户或工作负载提供经过加固的安全隔离边界。
-
-  如果部署场景要求强隔离或严格的安全、合规控制，应采用单独加固的基础设施，或联系 Dify 评估适当的 Cloud 或 Enterprise 方案。Enterprise 方案详情，可 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk) 咨询。
-  </Warning>
-
-  <Note>
-  新 Agent 节点目前处于 Beta 阶段。它在 Docker Compose 部署中默认启用，运行时也已随部署打包。在 Chatflow 应用中，需要开启 [`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`](/zh/self-host/deploy/configuration/environments#next_public_enable_agent_v2_in_chatflow) 后才能使用。
-
-  生产环境使用前，将 [`DIFY_AGENT_SERVER_SECRET_KEY`](/zh/self-host/deploy/configuration/environments#dify_agent_server_secret_key) 和 [`DIFY_AGENT_API_TOKEN`](/zh/self-host/deploy/configuration/environments#dify_agent_api_token) 替换为你自己的随机值。
-  </Note>
-
-  新 Agent 节点将一个 [Agent](/zh/self-host/use-dify/build/new-agent/overview) 作为工作流中的一步来运行。与经典节点「模型加工具」的组合不同，这里请来的是一名自带能力和沙箱的完整员工。
-
-  你选定 Agent 并告诉它要做什么；它自主完成任务，再把结果交还给流程的其余部分。
-
-  <a id="choose-an-agent"></a>
-
-  ## 选择 Agent
-
-  添加节点时，先选定由谁来干活：
-
-  <Tabs>
-    <Tab title="邀请已有 Agent">
-      你可邀请任何已发布的 Agent：它会带着已保存的能力就位，你在这里只需设置它的任务。
-
-      受邀的 Agent 就像全职员工：它的能力统一在 **Agents** 页面管理。你在该页面发布更新后，所有用到该 Agent 的工作流都会同步更新。
-
-      - 要编辑它的能力，点击 **在 Agents 中编辑**。
-
-      - 若只想在这一步做改动，点击 **创建副本**：节点会切换为一次性副本，不再跟随原 Agent 更新。
-
-      <Info>
-      两个节点即使邀请同一个 Agent，工作时也彼此独立：每个节点都从该 Agent 已保存的配置出发，在各自的沙箱中工作，一个节点运行中产生的内容（写下的文件、安装的工具）不会带入另一个节点。
-      
-      要在节点间传递结果，请将它们声明为输出，供下游节点引用。
-      </Info>
-
-      导入工作流时，其中邀请的每个 Agent 都会变成一次性副本。
-
-    </Tab>
-    <Tab title="从空白开始">
-      创建一个只属于此节点的一次性 Agent，直接在这里配置，方法与在 **Agents** 页面 [构建](/zh/self-host/use-dify/build/new-agent/build) 相同。
-
-      它就像为一件事请来的临时工。如果确实好用，可将它转入 **Agents** 页面，在其他地方复用。
-
-      <Frame>
-        ![保存一次性 Agent](/images/use-dify/workflow/save-onetime-agent-to-roster.png)
-      </Frame>
-    </Tab>
-  </Tabs>
-
-  <a id="give-it-a-task"></a>
-
-  ## 给它派任务
-
-  在 **Agent 任务** 中描述这一步需要什么，就像向同事交代一件事那样。这与 Agent 自身的提示词及能力相互独立。输入 `/` 可引用之前节点的输出。
-
-  假设你邀请的是一个客服 Agent：它已熟悉你的产品文档、掌握你们的客服语气，工作流会把客户来信交给它。任务只需说明这一步要做什么：
-
-  ```text wrap
-  阅读 {{customer_email}} 中的客户邮件，起草一封回复，逐一回应邮件中的问题，不超过 150 字。
-  ```
-
-  <Note>
-  你引用的变量会以文本形式传给 Agent，超过 2000 字符会被截断。
-
-  要完整传递更长的内容，请改用文件：Agent 会收到整个文件，并在沙箱中读取。
-
-  如果 Agent 需要看懂图片内容，请使用支持视觉的模型。
-  </Note>
-
-  ## 声明输出
-
-  Agent 节点默认只返回一个输出 `text`，即 Agent 对任务的回复文本。当后续步骤需要更具体的内容，比如一个具体的值或某份文件，可将它声明为独立输出。
-
-  在 **Agent 任务** 中输入 `/`，选择 **新建输出**，然后就地命名并选择类型。每个声明的输出，下游节点都可单独引用。
-
-  声明的输出就写在任务文本里，因此你可明确告诉 Agent 该往里面放什么。下面的任务中，`{{vendor_name}}` 和 `{{quote_file}}` 就是声明的输出：
-
-  ```text wrap
-  对比 {{vendor_quotes}} 中的三份供应商报价并给出推荐。把胜出供应商的名称放入 {{vendor_name}}，其报价 PDF 放入 {{quote_file}}。
-  ```
-
-  Agent 返回的文件，单个默认不超过 50 MB，可通过 `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` 调整，详见 [环境变量](/zh/self-host/deploy/configuration/environments#新版-agent)。
-
-  <a id="let-it-choose-a-route"></a>
-
-  ## 让它选择路由
-
-  如果下一步取决于 Agent 的结论，比如是发出回复还是转人工，可开启 **输出路由**。Agent 会自行决定走哪条路由，工作流只沿这一条继续。
-
-  <Tip>
-    Agent 选路由和执行任务在同一次运行中完成，因此 Agent 节点之后不必再接问题分类器或条件分支节点。
-
-    如果分支取决于能精确判断的值，比如分数是否超过阈值，条件分支节点仍更合适：保持路由关闭，把这个值 [声明为输出](#声明输出)，再交给条件分支节点判断。
-  </Tip>
-
-  为每条路由写好清晰的标题和描述，让 Agent 知道什么情况下该选它。Agent 收到任务时会一并收到路由列表，因此无需在 **Agent 任务** 中提及这些路由。
-
-  以上文的客服 Agent 为例，可设置两条路由：
-
-  - **发送回复**：草稿已回应邮件中的所有问题。
-  - **转人工**：草稿中至少还有一个问题没有回应。
-
-  描述中也可引用之前节点的字符串和数字变量，让路由条件随每次运行而变。本节点自己的输出无法选用，也无需选用：Agent 选路由时，已经能看到自己的 `text` 和声明的输出。
-
-  Agent 每次都会选且只选一条路由，哪怕没有一条特别合适。写描述时，要保证总有一条适用，比如专门加一条路由处理其余情况。
-
-  如果模型的回答里缺少路由，或给出的路由并不存在，节点就会失败。要让工作流继续运行，可将 **异常处理** 设为 **异常分支**，再把这条分支连到兜底步骤。
-
-  <a id="in-a-chatflow"></a>
-
-  ## 在 Chatflow 中
-
-  对话中的每一轮都会延续前面的内容，Agent 可直接用上用户已经说过的信息。同一个 Chatflow 中的两个 Agent 节点各自保留记忆。
-
-  在 **Agents** 中或在节点上更新 Agent 后，进行中的对话仍沿用开始时的配置。要试用改动，请开启新对话。
 
   </Tab>
 </Tabs>

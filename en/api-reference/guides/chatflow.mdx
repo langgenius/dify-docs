@@ -1,7 +1,7 @@
 ---
 title: Chatflow App API
 sidebarTitle: Chatflow
-description: API for Chatflow apps, covering chat messages, workflow-level streaming, conversation management, and Human Input pauses
+description: API for Chatflow apps, covering chat messages, workflow-level streaming, conversation management, and Human Input and external agent pauses
 ---
 
 [Chatflow apps](/en/cloud/use-dify/build/workflow-chatflow) run in `advanced-chat` mode, streaming workflow-level events (node starts, finishes, iterations, and pauses) alongside the reply. Previous turns persist as context, so later messages can reference earlier ones.
@@ -12,29 +12,9 @@ Authentication, the base URL, and the `user` field that scopes end-user data are
 
 ## Send Messages and Stream Replies
 
-- **[Send Chat Message](/en/api-reference/chat-messages/send-chat-message)**: send a query to your Chatflow app. Streaming mode carries workflow and node events alongside the answer text; blocking mode returns once the run finishes.
+- **[Send Chat Message](/en/api-reference/chat-messages/send-chat-message)**: send a query to your Chatflow app. Streaming mode carries workflow and node events alongside the answer text; blocking mode returns once the run finishes or pauses.
 - **[Stop Chat Message Generation](/en/api-reference/chat-messages/stop-chat-message-generation)**: interrupt a streaming reply before it finishes.
 - **[Get Next Suggested Questions](/en/api-reference/chat-messages/get-next-suggested-questions)**: propose follow-up questions after a reply completes, based on the conversation so far.
-
-## Manage Conversations
-
-- **[List Conversations](/en/api-reference/conversations/list-conversations)**: the current user's conversations, ordered by most recent activity.
-- **[List Conversation Messages](/en/api-reference/conversations/list-conversation-messages)**: one conversation's message history, for a scrolling chat UI.
-- **[Rename Conversation](/en/api-reference/conversations/rename-conversation)**: set or auto-generate a display name.
-- **[Delete Conversation](/en/api-reference/conversations/delete-conversation)**: remove a conversation.
-- **[List Conversation Variables](/en/api-reference/conversations/list-conversation-variables)**: read the values the session persists across turns.
-- **[Update Conversation Variable](/en/api-reference/conversations/update-conversation-variable)**: change one of those values directly.
-
-## Handle Files
-
-- **[Upload File](/en/api-reference/files/upload-file)**: upload an image, document, audio, or video file for [Send Chat Message](/en/api-reference/chat-messages/send-chat-message) to reference. Files are scoped to the uploading end user.
-- **[Download File](/en/api-reference/files/download-file)**: preview or download an uploaded file, as long as it belongs to a message in your app.
-- **[Get End User Info](/en/api-reference/end-users/get-end-user-info)**: look up an end user's details from an end-user ID, such as the `created_by` in the Upload File response.
-
-## Transcribe and Synthesize Speech
-
-- **[Convert Audio to Text](/en/api-reference/audio/convert-audio-to-text)**: transcribe an uploaded audio file (MP3, M4A, WAV, AMR, or MPGA, up to 30 MB) so end users can speak their input instead of typing it.
-- **[Convert Text to Audio](/en/api-reference/audio/convert-text-to-audio)**: synthesize a reply back into speech.
 
 ## Pause for Human Input
 
@@ -51,11 +31,62 @@ When a run reaches a [Human Input node](/en/cloud/use-dify/nodes/human-input) th
     Send the recipient's input with [Submit Human Input Form](/en/api-reference/human-input/submit-human-input-form). Submitting resumes the run.
   </Step>
   <Step title="Resume the stream">
-    Open a new stream with [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events), using the `workflow_run_id` from the paused stream, and follow the remaining events through the final answer.
+    Open a new stream with [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events), using the `workflow_run_id` from the paused stream and the same `user`, and follow the remaining events until the run finishes.
+  </Step>
+  <Step title="Read the full answer">
+    Get it from [List Conversation Messages](/en/api-reference/conversations/list-conversation-messages), using the `conversation_id` from the first response and matching its `message_id`. The new stream may not carry all of it.
   </Step>
 </Steps>
 
 For file-attached submissions and the full event sequence, see the [Human Input Flow](/en/api-reference/guides/human-input-flow) guide.
+
+## Wait for External Agents
+
+When a run reaches an Agent node that uses an [external agent](/en/self-host/use-dify/nodes/agent#external-agents), it pauses while Dify waits for the agent and resumes on its own when the wait ends. If the run's [time budget](/en/self-host/use-dify/nodes/agent#run-time-budget) runs out first, the whole run fails instead.
+
+There's nothing to submit, but your client has to follow the run past the pause:
+
+<Steps>
+  <Step title="Notice the pause">
+    The stream ends with `workflow_paused`, whose `reasons` include an entry with `TYPE` set to `external_wait`. 
+    
+    In blocking mode, the call returns right away with `event` set to `workflow_paused`, the `answer` produced so far, and the same entry in `data.reasons`.
+  </Step>
+  <Step title="Follow the run">
+    Open [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events) with the `workflow_run_id`, the same `user`, `include_state_snapshot=true`, and `continue_on_pause=true`, and follow the events until the run finishes.
+
+    A run pauses again at each Agent node with an external agent that it reaches, and the stream stays open through each pause. After 5 minutes with no events other than pings, the stream closes without a final event. If the run hasn't finished by then, reconnect to keep following it, or check [Get Workflow Run Detail](/en/api-reference/workflow-runs/get-workflow-run-detail) for its status.
+  </Step>
+  <Step title="Read the full answer">
+    Once the run finishes, get it from [List Conversation Messages](/en/api-reference/conversations/list-conversation-messages), using the `conversation_id` from the first response and matching its `message_id`. The reconnected stream may not carry all of it.
+  </Step>
+</Steps>
+
+Wait for each run to finish before sending the next message in the same conversation. While the agent's task from an earlier turn is unfinished, the Agent node fails on the next message with the error `The previous external task has no confirmed terminal result.`
+
+Stopping a run with [Stop Chat Message Generation](/en/api-reference/chat-messages/stop-chat-message-generation) also asks the agent to cancel its task. The conversation can continue once Dify sees that task end. If the next message keeps failing with the same error, start a new conversation, where the agent can't use what it kept from the earlier turns.
+
+## Manage Conversations
+
+- **[List Conversations](/en/api-reference/conversations/list-conversations)**: the current user's conversations, ordered by most recent activity.
+- **[List Conversation Messages](/en/api-reference/conversations/list-conversation-messages)**: one conversation's message history, for a scrolling chat UI.
+- **[Rename Conversation](/en/api-reference/conversations/rename-conversation)**: set or auto-generate a display name.
+- **[Delete Conversation](/en/api-reference/conversations/delete-conversation)**: remove a conversation.
+- **[List Conversation Variables](/en/api-reference/conversations/list-conversation-variables)**: read the values the session persists across turns.
+- **[Update Conversation Variable](/en/api-reference/conversations/update-conversation-variable)**: change one of those values directly.
+
+## Handle Files
+
+- **[Upload File](/en/api-reference/files/upload-file)**: upload an image, document, audio, or video file for [Send Chat Message](/en/api-reference/chat-messages/send-chat-message) to reference. Files are scoped to the uploading end user.
+- **[Download File](/en/api-reference/files/download-file)**: preview or download an uploaded file, as long as it belongs to a message in your app.
+- **[Get End User Info](/en/api-reference/end-users/get-end-user-info)**: look up an end user's details from an end-user ID, such as the `created_by` in the Upload File response.
+
+To give a file to an Agent node that uses an [external agent](/en/self-host/use-dify/nodes/agent#external-agents), upload it first and pass its `upload_file_id`. A file passed only as a URL (`remote_url`) fails that node.
+
+## Transcribe and Synthesize Speech
+
+- **[Convert Audio to Text](/en/api-reference/audio/convert-audio-to-text)**: transcribe an uploaded audio file (MP3, M4A, WAV, AMR, or MPGA, up to 30 MB) so end users can speak their input instead of typing it.
+- **[Convert Text to Audio](/en/api-reference/audio/convert-text-to-audio)**: synthesize a reply back into speech.
 
 ## Inspect Workflow Runs
 

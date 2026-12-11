@@ -33,6 +33,8 @@ HEADING_RE = re.compile(r'^(#{1,6})(\s+)(.+?)\s*$')
 FM_RE = re.compile(r'\A---\n(.*?)\n---\n', re.DOTALL)
 FM_FIELD_RE = re.compile(r'^([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$')
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
+# An HTML or JSX tag (opening, closing, or self-closing), attributes included.
+HTML_TAG_RE = re.compile(r'</?[A-Za-z][\w.:-]*(?:\s[^<>]*)?/?>')
 URL_RE = re.compile(r'https?://[^\s)（）<>]+')
 LINK_RE = re.compile(r'\[([^\]\n]+)\]\(([^)\n]+)\)')
 
@@ -457,7 +459,9 @@ def check_cjk_latin_spacing(lines: list[str]) -> list[Violation]:
     # (excluding punctuation-adjacent cases)
     pat_cjk_latin = re.compile(rf'{CJK}[A-Za-z0-9`]')
     pat_latin_cjk = re.compile(rf'[A-Za-z0-9`]{CJK}')
-    bold_pat = re.compile(r'\*\*[^*\n]+?\*\*')
+    # `*?`, not `+?`: a bold code span is `****` once code is stripped, and it
+    # must mask as one empty span rather than pair with the next bold.
+    bold_pat = re.compile(r'\*\*[^*\n]*?\*\*')
     for i, line in enumerate(lines, 1):
         if FENCE_RE.match(line):
             in_fence = not in_fence
@@ -512,7 +516,11 @@ def check_cjk_bold_spacing(lines: list[str]) -> list[Violation]:
             continue
         if in_fence:
             continue
-        s = _strip_inline_code(line)
+        # Replace each code span with a placeholder instead of deleting it.
+        # Deleting turns **`code`** into ****, which bold_pat cannot match, so
+        # the closing `**` pairs with the next bold's opening `**`, and that
+        # bold's first character is read as an outside neighbor.
+        s = INLINE_CODE_RE.sub('x', line)
         flagged = False
         for m in bold_pat.finditer(s):
             start, end = m.span()
@@ -749,6 +757,10 @@ def check_ja_sentence_length(lines: list[str]) -> list[Violation]:
         s = _strip_code_and_urls(line).strip()
         # <br/> tags are line breaks, not prose: treat them as sentence boundaries
         s = re.sub(r'<br\s*/?>', '。', s)
+        # Other tags are markup, not prose: drop them and keep the text between
+        # them, so an <img src=… alt=…> line or a card's <a href=…> link isn't
+        # measured as one long sentence.
+        s = HTML_TAG_RE.sub('', s)
         if not CJK_RE.search(s):
             continue
         # split on Japanese sentence-ending punctuation, then count chars

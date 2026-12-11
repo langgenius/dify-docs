@@ -192,7 +192,59 @@ class SurfaceTest(unittest.TestCase):
             ("envs/api-worker.defaults", "# ENABLE_OAUTH_BEARER=false\nLOG_LEVEL=${LOG_LEVEL-INFO}\n"),
         )
         self.assertEqual(V["default_changes"](old, new), [
-            ("ENABLE_OAUTH_BEARER", "'false'", V["NO_DEFAULT"]),
+            ("ENABLE_OAUTH_BEARER", "'false'", "commented 'false'", True),
+        ])
+
+    def test_a_value_changed_on_a_commented_line_is_a_default_change(self):
+        old = surface_of(
+            ("envs/api.defaults", "# OPENAPI_RATE_LIMIT_PER_TOKEN=60\n# OPENAPI_ENABLED=true\n"
+                                  "# MOVED=1\n# UNCOMMENTED=10\n"),
+            ("envs/web.defaults", "# TEMPLATED=x\n"),
+        )
+        new = surface_of(
+            ("envs/api.defaults", "# OPENAPI_RATE_LIMIT_PER_TOKEN=500\n# OPENAPI_ENABLED=true\n"
+                                  "UNCOMMENTED=${UNCOMMENTED-10}\n"),
+            ("envs/worker.defaults", "# MOVED=1\n"),
+            ("envs/web.env.example", "TEMPLATED=x\n"),
+        )
+        self.assertEqual(V["default_changes"](old, new), [
+            ("OPENAPI_RATE_LIMIT_PER_TOKEN", "commented '60'", "commented '500'", True),
+            ("UNCOMMENTED", "commented '10'", "'10'", True),
+        ])
+
+    def test_template_values_are_compared_with_commented_values_as_one_kind(self):
+        old = surface_of(
+            ("envs/shared.env.example", "ACCESS_TOKEN_EXPIRE_MINUTES=60\n"),
+            ("envs/dify-agent.env.example", "DIFY_AGENT_RUN_RETENTION_SECONDS=259200\n"),
+        )
+        new = surface_of(
+            ("envs/api-worker.defaults", "# ACCESS_TOKEN_EXPIRE_MINUTES=60\n"),
+            ("envs/dify-agent.env.example", "DIFY_AGENT_RUN_RETENTION_SECONDS=7200\n"),
+        )
+        self.assertEqual(V["default_changes"](old, new), [
+            ("DIFY_AGENT_RUN_RETENTION_SECONDS", "template '259200'", "template '7200'", True),
+        ])
+
+    def test_prose_and_inline_comments_give_no_commented_value(self):
+        unset_value = V["unset_value"]
+        self.assertIsNone(unset_value("true in root docker/.env, plus the", commented=True))
+        self.assertEqual(unset_value("1 # note", commented=True), "1")
+        self.assertEqual(unset_value("'a b' # note", commented=True), "'a b'")
+        self.assertEqual(unset_value("TLSv1.2 TLSv1.3", commented=False), "TLSv1.2 TLSv1.3")
+        old = surface_of(("envs/api.defaults",
+                          "# KNOWLEDGE_FS_ENABLED=true in root docker/.env, plus the\n# FOO=1 # note\n"))
+        new = surface_of(("envs/api.defaults",
+                          "# KNOWLEDGE_FS_ENABLED=true in the root docker/.env\n# FOO=1 # other note\n"))
+        self.assertIn("KNOWLEDGE_FS_ENABLED", new.names)
+        self.assertEqual(V["default_changes"](old, new), [])
+
+    def test_a_commented_line_does_not_compete_with_a_default_the_files_set(self):
+        old = surface_of(("envs/api.defaults", "LOG_LEVEL=${LOG_LEVEL-INFO}\n"),
+                         ("envs/worker.defaults", "# LOG_LEVEL=DEBUG\n"))
+        new = surface_of(("envs/api.defaults", "LOG_LEVEL=${LOG_LEVEL-WARNING}\n"),
+                         ("envs/worker.defaults", "# LOG_LEVEL=ERROR\n"))
+        self.assertEqual(V["default_changes"](old, new), [
+            ("LOG_LEVEL", "'INFO'", "'WARNING'", False),
         ])
 
 
@@ -204,13 +256,17 @@ class DocsParseTest(unittest.TestCase):
                 "### RESPECT_XFORWARD_HEADERS_ENABLED\n\n"
                 "Default: `true` on Docker Compose; `false` on source deployments\n\n"
                 "| `OCEANBASE_VECTOR_HOST` | `oceanbase` / `seekdb` | Host. |\n"
-                "| `DIFY_AGENT_REDIS_URL` | (empty; derives from `REDIS_PASSWORD`) | Redis. |\n",
+                "| `DIFY_AGENT_REDIS_URL` | (empty; derives from `REDIS_PASSWORD`) | Redis. |\n"
+                "| `DIFY_AGENT_INNER_API_URL` | `http://api:5001` (from `PLUGIN_DIFY_INNER_API_URL`) | API. |\n"
+                "| `DIFY_AGENT_PLUGIN_DAEMON_URL` | `http://plugin_daemon:5002`（来自 `PLUGIN_DAEMON_URL`） | Daemon. |\n",
                 encoding="utf-8",
             )
             docs = V["parse_mdx_docs"](str(page))
         self.assertEqual(docs["RESPECT_XFORWARD_HEADERS_ENABLED"], "true")
         self.assertEqual(docs["OCEANBASE_VECTOR_HOST"], "oceanbase` / `seekdb")
         self.assertEqual(docs["DIFY_AGENT_REDIS_URL"], "")
+        self.assertEqual(docs["DIFY_AGENT_INNER_API_URL"], "http://api:5001")
+        self.assertEqual(docs["DIFY_AGENT_PLUGIN_DAEMON_URL"], "http://plugin_daemon:5002")
 
 
 DOCS = """\
@@ -303,11 +359,13 @@ class CompareRevTest(unittest.TestCase):
             git("tag", tag)
 
         git("init", "-q")
-        commit({"docker/.env.example": "ENABLE_OAUTH_BEARER=false\nLOG_LEVEL=INFO\nOLD_FLAG=1\nSENTRY_DSN=\n"}, "old")
+        commit({"docker/.env.example": "ENABLE_OAUTH_BEARER=false\nLOG_LEVEL=INFO\nOLD_FLAG=1\nSENTRY_DSN=\n",
+                "docker/envs/api.defaults": "# OPENAPI_RATE_LIMIT_PER_TOKEN=60\n# OPENAPI_ENABLED=true\n"}, "old")
         (repo / "docker/.env.example").write_text("COMPOSE_PROFILES=weaviate\n")
         commit({"docker/envs/api-worker.defaults":
                 "LOG_LEVEL=${LOG_LEVEL-INFO}\n# ENABLE_OAUTH_BEARER=false\n# NEW_FLAG=true\n"
-                "SENTRY_DSN=${API_SENTRY_DSN:-}\n"}, "new")
+                "SENTRY_DSN=${API_SENTRY_DSN:-}\n",
+                "docker/envs/api.defaults": "# OPENAPI_RATE_LIMIT_PER_TOKEN=500\n# OPENAPI_ENABLED=true\n"}, "new")
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -318,7 +376,10 @@ class CompareRevTest(unittest.TestCase):
         self.assertIn("  + NEW_FLAG=(no default in the env files)", text)
         self.assertIn("REMOVED (2):\n  - OLD_FLAG (was '1')\n"
                       "  - SENTRY_DSN (was '')  (now only a container mapping)", text)
-        self.assertIn("DEFAULT CHANGED (1):\n  ~ ENABLE_OAUTH_BEARER: 'false' -> (no default in the env files)", text)
+        note = "  (commented and template lines set nothing; the application default may differ)"
+        self.assertIn("DEFAULT CHANGED (2):\n"
+                      f"  ~ ENABLE_OAUTH_BEARER: 'false' -> commented 'false'{note}\n"
+                      f"  ~ OPENAPI_RATE_LIMIT_PER_TOKEN: commented '60' -> commented '500'{note}\n", text)
 
 
 if __name__ == "__main__":

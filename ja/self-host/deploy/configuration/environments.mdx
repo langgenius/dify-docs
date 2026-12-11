@@ -406,7 +406,7 @@ COMPOSE_PROFILES=weaviate,mysql,collaboration
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
-| `DB_TYPE` | `postgresql` | データベースタイプ。サポートされる値：`postgresql`、`mysql`、`oceanbase`、`seekdb`。TiDB などの MySQL 互換データベースは `mysql` を使用できます。 |
+| `DB_TYPE` | `postgresql` | データベースタイプ。サポートされる値：`postgresql`、`mysql`、`oceanbase`、`seekdb`。TiDB などの MySQL 互換データベースは `mysql` を使用できます。<br/><br/>バイナリログを有効にした独自の MySQL サーバーを使う場合は、`binlog_format` を `ROW` または `MIXED` に設定してください。同梱の MySQL は変更不要です。<br/><br/>1.21.0 以降、Dify はすべての MySQL セッションを `READ COMMITTED` 分離レベルで開きます。`binlog_format=STATEMENT` の場合、MySQL はこの分離レベルでの書き込みを拒否します。 |
 | `DB_USERNAME` | `postgres` | データベースユーザー名。接続文字列で URL エンコードされるため、特殊文字も安全に使用できます。 |
 | `DB_PASSWORD` | `difyai123456` | データベースパスワード。接続文字列で URL エンコードされるため、`@`、`:`、`%` などの文字も安全に使用できます。 |
 | `DB_HOST` | `db_postgres` | データベースサーバーのホスト名。 |
@@ -549,6 +549,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `CELERY_SENTINEL_MASTER_NAME` | （空） | Sentinel サービス名（Master Name）。 |
 | `CELERY_SENTINEL_PASSWORD` | （空） | Sentinel 認証パスワード。`REDIS_SENTINEL_PASSWORD` とは別です。キャッシュとタスクキューで異なる Sentinel クラスターを使用する場合に異なる値を設定できます。 |
 | `CELERY_SENTINEL_SOCKET_TIMEOUT` | `0.1` | Sentinel への接続タイムアウト（秒）。 |
+| `CELERY_BROKER_SOCKET_TIMEOUT` | （空） | Celery から Redis ブローカーへの接続で、接続の確立とソケットの読み書きを打ち切るまでに待つ秒数。スタンドアロンモードと Sentinel モードのどちらにも適用されます。<br/><br/>ブローカー接続は、ファイアウォールやロードバランサー、Redis のフェイルオーバーによって、閉じられないまま切断されることがあります。タイムアウトがないと、このときタスクの発行が数分間止まる場合があります。ドキュメントのインデックス作成やメール送信など、その処理をキューに入れたリクエストやタスクも、一緒に止まります。`REDIS_SOCKET_TIMEOUT` はこれらの接続には適用されません。<br/><br/>API、ワーカー、Beat で同じ値を使うよう、`envs/core-services/api-worker.env` で設定してください。<br/><br/>タイムアウトなしのままにするには、行を削除するかコメントアウトして、未設定にしてください。`CELERY_BROKER_SOCKET_TIMEOUT=` のように空の値を設定すると設定の検証に失敗し、API、ワーカー、Beat が起動しません。 |
 | `CELERY_TASK_ANNOTATIONS` | `null` | 特定のタスクにランタイム設定（例：レート制限）を適用します。形式：JSON 辞書。例：`{"tasks.add": {"rate_limit": "10/s"}}`。ほとんどのユーザーはこの設定を必要としません。 |
 
 ### CORS 設定
@@ -566,7 +567,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 
 ### Dify CLI とプログラマティック API
 
-[Dify CLI](/ja/cli/get-started)（`difyctl`）と [個人アクセストークン](/ja/cli/personal-access-tokens) は、デフォルトで有効です。両方を無効にするには、`OPENAPI_ENABLED` を `false` に設定します。
+[Dify CLI](/ja/cli/get-started)（`difyctl`）、[個人アクセストークン](/ja/cli/personal-access-tokens)、コーディングエージェントが接続する [MCP エンドポイント](/ja/cli/connect-over-mcp) は、デフォルトで有効です。これらをすべて無効にするには、`OPENAPI_ENABLED` を `false` に設定します。
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
@@ -575,8 +576,22 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | デバイスフローのログインを開始できる OAuth クライアント ID（カンマ区切り）。<br/>ID を追加すればコード変更なしで他のクライアントを許可できます。`difyctl` を外すと CLI ログインが `unsupported_client` で失敗します。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` によるログインの有効日数。ログインした時点から数えます。1～365 を指定でき、範囲外の値は近いほうの上限または下限に補正されます。<br/>変更は新しいログインにのみ反映されます。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | `/openapi/v1/*` をクロスオリジンで呼び出せるブラウザオリジン（カンマ区切り）。<br/>空の場合はすべて拒否します。標準デプロイでは影響がなく、CLI などブラウザ以外のクライアントは CORS の対象外です。 |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `60` | `difyctl` のサインインまたは個人アクセストークンごとの、`/openapi/v1/*` に対する 1 分あたりのリクエスト上限。Redis 経由でレプリカ間に共有されます。<br/>超過すると 429 と `Retry-After` ヘッダーを返します。`0` で無効化できます。 |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | `difyctl` のサインインまたは個人アクセストークンごとの、`/openapi/v1/*` に対する 1 分あたりのリクエスト上限。Redis を介して API のレプリカ間で共有されます。MCP ツール呼び出しのうち、操作を実行するものも対象になります。<br/><br/>超過すると 429 と `Retry-After` ヘッダーを返します。通常の利用でエージェントやスクリプトが 429 を受け取る場合は、値を引き上げてください。`0` で無効化できます。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 1 つのブラウザセッションが 1 時間に承認・拒否できるデバイスフローログインの回数。<br/>超えると承認が 429 を返し、ウィンドウのリセット待ちになります。`0` は指定できません。 |
+| `OPENAPI_MCP_ENABLED` | `true` | MCP エンドポイント（`/openapi/v1/mcp`）と [ファイル転送](#ファイル転送) を有効にします。`OPENAPI_ENABLED` が `true` の場合にのみ機能します。<br/><br/>`false` にすると、`/openapi/v1/*` のほかの機能は残したまま、MCP エンドポイントを無効にできます。このとき、エンドポイントは 404 を返します。ファイル転送そのものと、出力ファイルを転送で返すよう指定した操作は、503 `file_transfers_disabled` を返します。`difyctl` はファイル転送を使わないため、引き続き動作します。 |
+| `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 1 回の MCP ツール呼び出しがコーディングエージェントに返す結果の最大文字数。これより長い結果は上限の位置で切り捨てられ、リクエストを絞り込むようエージェントに伝える注記が付きます。`dify_skill` ツールの結果は切り捨てられません。<br/><br/>上限は結果全体の文字数に適用されるため、アプリの DSL が上限より多少短くても切り捨てられることがあります。DSL 全体を読み取れないアプリは、エージェントが安全に変更できません。エージェントが規模の大きいアプリを変更できない場合は、上限を引き上げてください。 |
+| `RUN_JOB_TTL_SECONDS` | `86400` | 実行ジョブの状態を、最後の変更から Redis に保持する秒数（デフォルトは 24 時間）。実行ジョブとは、バックグラウンドで開始したアプリの実行です。呼び出し元は、後から完了を待ったり停止したりします。<br/><br/>MCP エンドポイントは、Workflow アプリと Chatflow アプリの実行をすべてこの方法で開始します。ほかの `/openapi/v1/*` の呼び出し元も、この方法を選べます。<br/><br/>状態の期限が切れた後にジョブを待機または停止しようとすると、404 `job_not_found` が返ります。値を下げると Redis メモリを早く解放できますが、呼び出し元が結果を受け取れる期間も短くなります。<br/><br/>開始、待機、停止の呼び出し時に、実行が人間の入力フォームで一時停止していれば、フォームに応答できる間はその実行を保持します。この期間は [`HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS`](#human_input_global_timeout_seconds) で設定します。<br/><br/>最後の呼び出しの後で実行が一時停止した場合、次の呼び出しで一時停止が確認されない限り、保持期間はこの値のままです。 |
+
+#### ファイル転送
+
+ファイル転送を使うと、コーディングエージェントなどの `/openapi/v1/*` の呼び出し元は、ファイルを一度アップロードし、その ID を操作に渡せます。操作が出力したファイルを、ダウンロードリンクとして受け取ることもできます。ファイル転送は、`OPENAPI_MCP_ENABLED` が `true` の場合にのみ機能します。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `FILE_TRANSFER_TTL_SECONDS` | `1800` | 転送 ID の有効期間（秒、デフォルトは 30 分）。期限切れの転送は、そのファイルとともに削除されます。<br/><br/>値を大きくすると、エージェントがファイルをアップロードしてから使うまでの猶予が延びます。その分、ファイルも長く保存されます。 |
+| `FILE_TRANSFER_MAX_BYTES` | `33554432` | 1 つの転送で扱えるファイルの最大サイズ（バイト単位、デフォルトは 32 MiB）と、展開後のフォルダーの最大サイズ。1 回のリクエストで使う転送の合計サイズにも、この上限が適用されます。これより大きいアップロードは、Dify が 413 `upload_too_large` で拒否します。<br/><br/>ファイルが受け付けられるのは、この上限と、そのファイルを使う操作の上限の両方に収まる場合だけです。実行、ノードのテスト、ファイルのアップロード、人間の入力フォームの送信では、ファイルの種類に応じたアップロード上限が適用されます（ドキュメントなら `UPLOAD_FILE_SIZE_LIMIT`）。<br/><br/>MCP 経由でスキルをエクスポートする場合、スキルのアーカイブがこの上限を超えると失敗します。<br/><br/>約 100 MiB 超に設定するには、`NGINX_CLIENT_MAX_BODY_SIZE`（デフォルトは `100M`）も引き上げてください。引き上げないと、Dify に届く前に Nginx が 413 エラーで拒否します。各 API プロセスは、最大で `FILE_TRANSFER_MAX_ACTIVE` × 3 × この値を同時にメモリに保持します（デフォルトでは 192 MiB）。 |
+| `FILE_TRANSFER_MAX_PER_OWNER` | `20` | 1 つのアカウントまたは 1 つのトークンが同時に保持できる、有効な転送の最大数。上限に達している場合は、新しい転送の作成時に空きを作るため、まず期限切れの転送が削除されます。次に、有効な転送が古い順に削除されます。<br/><br/>多くのファイルを扱うエージェントで、先にアップロードしたファイルの転送が消えてしまう場合は、値を引き上げてください。 |
+| `FILE_TRANSFER_MAX_ACTIVE` | `2` | 1 つの API プロセス内で、転送データを同時に扱えるリクエストの数。`SERVER_WORKER_AMOUNT` で起動する各プロセスに、この上限がそれぞれ適用されます。上限を超えたリクエストには 429 `transfers_busy` が返ります。<br/><br/>高負荷時にエージェントが `transfers_busy` をたびたび受け取る場合は、値を引き上げてください。受け付けたリクエストはそれぞれ、ファイルをメモリ上に保持し、プロセスの `SERVER_WORKER_CONNECTIONS` を 1 つ占有します。そのため、上限を上げるとメモリと接続の両方の使用量が増えます。 |
 
 ### ファイルストレージ設定
 
@@ -1382,6 +1397,21 @@ Dify は、アカウントの招待、パスワードのリセット、ログイ
 | `ALLOW_CREATE_WORKSPACE` | `false` | どのワークスペースにも属さないアカウントに対して、セルフサービス登録時やメールコード、OAuth サインイン時にワークスペースを自動作成します。`false` の場合、こうしたアカウントはワークスペースへの招待を待つ必要があります。セットアップウィザードが作成する管理者ワークスペースには影響しません。 |
 | `ENABLE_CHANGE_EMAIL` | `true` | アカウント設定ページからメールアドレスを変更できるようにします。変更はメールの確認コードで検証されるため、メール送信の設定が必要です。外部ディレクトリと一致させる必要がある場合など、メールアドレスを固定したいときは `false` に設定します。 |
 
+#### アプリユーザー認可
+
+外部サービスを呼び出すツールノードは、通常、ワークスペースの認証情報で実行されます。この認証情報は一度だけ設定し、アプリを使う全員で共有します。
+
+代わりに、Web アプリの利用者がそれぞれ持つそのサービスのアカウントを使うよう、アプリの開発者がノードを設定することもできます。Web アプリの利用者は、OAuth でログインするか API キーを入力して、Web アプリ上で自分のアカウントを接続します。接続後、ツールはその利用者のデータ（本人のカレンダーなど）を扱います。
+
+アプリの開発者が Web アプリの利用者自身のアカウントを使えるようにするには、`docker/envs/core-services/api-worker.env` で `CONSOLE_END_USER_AUTH_ENABLED` を `true` に設定します。Web アプリの利用者が接続できるよう、`END_USER_AUTH_ALLOW_ANONYMOUS` はデフォルトの `true` のままにしてください。
+
+Dify は、Web アプリの利用者が削除するまで各接続を保持します。使われていない接続を定期的に削除するには、[定期タスク設定](#定期タスク設定) で `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` を有効にします。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `CONSOLE_END_USER_AUTH_ENABLED` | `false` | `true` にすると、ツールノードはワークスペースの認証情報ではなく、Web アプリの利用者がそれぞれ持つ外部サービスのアカウントで実行できます。スタジオでは、アプリの開発者がノードごとに [**アプリユーザー**](/ja/self-host/use-dify/nodes/tool-node-authorization#アプリユーザー（app-user）) を選んで設定します。<br/><br/>`false` に戻すと、スタジオにこの選択肢が表示されなくなります。Web アプリの利用者に接続を求める公開済みのアプリは、引き続き接続を求めます。Web アプリの利用者による接続を止めるには、`END_USER_AUTH_ALLOW_ANONYMOUS` を `false` に設定してください。 |
+| `END_USER_AUTH_ALLOW_ANONYMOUS` | `true` | 接続を求めるアプリで、Web アプリの利用者が外部サービスの自分のアカウントを接続できるようにします。Community Edition では、Web アプリの利用者がログインしないため、全員が匿名として扱われます。<br/><br/>`false` にすると、Web アプリの利用者は接続できなくなります。 |
+
 #### LLMOps トレース配信
 
 アプリ実行のトレースは、バックグラウンドタスクが LLMOps プロバイダーへ配信します。対象のプロバイダーは Langfuse、LangSmith、Arize/Phoenix などです。Docker Compose でデプロイする場合は、`docker/envs/core-services/api-worker.env` にこれらの変数を設定します。
@@ -1414,6 +1444,17 @@ Dify は、アカウントの招待、パスワードのリセット、ログイ
 |---|---|---|
 | `WORKFLOW_GENERATION_TIMEOUT_MS` | `180000` | `/create` または `/refine` によるアプリ生成 1 回を UI が待つ時間。web コンテナが読み込む。 |
 | `WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS` | `6` | `/create`／`/refine` の生成リクエスト 1 回あたりの、ノード構成を組み立てる LLM 呼び出しの最大並列数。 |
+
+#### App Builder
+
+Docker Compose でデプロイしている場合は、`docker/envs/core-services/api-worker.env` で次の変数を設定します。このファイルは、API、ワーカー、Celery Beat で共有されます。
+
+| 変数 | デフォルト | 説明 |
+|:---|:---|:---|
+| `DIFY_BUILDER_ENABLED` | `false` | `true` にすると、コンソールで App Builder が有効になります。 |
+| `DIFY_BUILDER_MAX_ADVANCE_SECONDS` | `600` | 計画の作成、変更の適用、テストなど、App Builder が処理する 1 つのタスクの制限時間（秒）。正の値を指定します。タスクが完了前にタイムアウトする場合は、値を大きくしてください。<br/><br/>この制限時間に達すると、タスクはタイムアウトします。その 30 秒後も処理が続いている場合は、ワーカープロセスを終了します。ユーザーの入力待ち時間や会話全体の時間は、この制限の対象外です。 |
+| `ENABLE_DIFY_BUILDER_RECONCILER` | `false` | `true` にすると、App Builder のタスクが中断したときに接続中のクライアントへ通知します。Celery Beat と、`dify_builder` キューを処理するワーカーが必要です。中断したタスクはユーザーが再試行できます。 |
+| `DIFY_BUILDER_RECONCILE_INTERVAL` | `5` | `ENABLE_DIFY_BUILDER_RECONCILER` が `true` の場合に、中断されたセッションをチェックする間隔（分）。正の値を指定します。値を小さくすると中断を早く検知できますが、バックグラウンドでのチェック回数が増えます。 |
 
 #### トークンと招待
 
@@ -1464,12 +1505,25 @@ API とワーカープロセスは、コード実行ノードとテンプレー�
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
 | `WORKFLOW_MAX_EXECUTION_STEPS` | `500` | ワークフロー実行ごとの最大ノード実行回数。ツールノードが呼び出したワークフローツール内部のノードも数えます。超過するとワークフローが終了されます。 |
-| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | ワークフロー実行ごとの最大実行時間（秒）。超過するとワークフローが終了されます。<br/><br/>`APP_MAX_EXECUTION_TIME` と対になる外側の制限です（両方ともデフォルトは 1 時間）。両方を一緒に増やしてください。Agent を利用する場合は、Agent の実行期限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）以上に保ちます。 |
+| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | ワークフロー実行 1 回にかけられる実時間の上限（秒）。上限を超えると、ワークフローは終了します。<br/><br/>`APP_MAX_EXECUTION_TIME` と対になる外側の制限です（両方ともデフォルトは 1 時間）。両方を一緒に増やしてください。Agent を利用する場合は、両方の値を Agent の実行期限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）以上に保ってください。<br/><br/>`EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS` の上限も兼ねます。外部エージェントに 1 時間を超える時間を与えるには、この値と時間予算をあわせて引き上げてください。 |
 | `WORKFLOW_CALL_MAX_DEPTH` | `5` | ネストされたワークフロー呼び出しの最大深度。無限再帰を防止します。 |
-| `MAX_VARIABLE_SIZE` | `204800` | 単一のワークフロー変数の最大サイズ（バイト、200 KB）。 |
+| `MAX_VARIABLE_SIZE` | `204800` | 単一のワークフロー変数の最大サイズ（バイト、200 KB）。<br/><br/>Agent ノードが外部エージェントに送るタスクのテキストにも適用されます。これより長いテキストは送信されず、ノードが `input_variable_too_large` で失敗します。 |
 | `WORKFLOW_FILE_UPLOAD_LIMIT` | `10` | 1 つのファイルアップロードフィールド（ユーザー入力ノードのファイル変数など）における最大ファイル数設定の上限です。ノードパネルの最大ファイル数スライダーはこの値で制限されます。フィールドごとの設定をより大きくするには、この値を上げます。 |
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | ワークフローノード実行レコードの保存先。`rdbms`はすべてをデータベースに保存します。`hybrid` は新しいデータをオブジェクトストレージに保存し、両方から読み取ります。 |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | DSL ファイルエクスポート時にデータセット ID を暗号化。クロス環境インポートを容易にするためにプレーン ID をエクスポートする場合は `false` に設定してください。 |
+
+#### Agent ノードのツール呼び出し履歴
+
+Dify は、新しい Agent ノードのツール呼び出しを保存し、実行ごとの実行追跡に表示します。保存量には 2 つの上限があり、ノードの 1 回の実行（ループやイテレーションの 1 回分など）ごとに適用されます。**Agents** から直接実行する Agent と、外部エージェントを実行する Agent ノードは対象外です。
+
+上限を超えても、ノードのツール呼び出しはそのまま実行されます。切り詰められるのは、Dify が保存する内容だけです。上限を引き上げると、データベースのノード実行レコードが大きくなることがあります。
+
+API とワーカーで同じ値を使うよう、どちらも `envs/core-services/api-worker.env` で設定してください。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `AGENT_V2_ACTION_LOG_MAX_COUNT` | `100` | Agent ノードの 1 回の実行で保存されるツール呼び出しの最大数。 |
+| `AGENT_V2_ACTION_LOG_MAX_BYTES` | `262144` | Agent ノードの 1 回の実行で保存されるツール呼び出し全体の最大サイズ（バイト単位、デフォルトは 256 KiB）。中国語や日本語をはじめ、ASCII 以外の文字の多くは 1 文字 6 バイトとして数えます。<br/><br/>この値とは関係なく、ツールの入力、出力、エラーメッセージはそれぞれ 16,384 文字で切り詰められます。<br/><br/>実行追跡で、ツール呼び出しの入力や出力が欠けていたり、エラーメッセージが途中で切れていたりする場合は、値を引き上げてください。呼び出しが `AGENT_V2_ACTION_LOG_MAX_COUNT` 件に達する前に途切れている場合も同様です。 |
 
 #### ワークフローストレージリポジトリ
 
@@ -1578,19 +1632,25 @@ Go to Anything コマンドパレットの `/create` と `/refine` コマンド�
 
 新しいノードを使い始めた後でオフにすると、公開済みのワークフローは引き続き実行され、リクエストも送信されます。ただし、リクエストのリンクを開くと「not found」ページが表示されます。新しいノードを含むワークフローは、エディターから実行することも公開することもできなくなります。
 
-## 新しい Agent
+## Dify エージェント（新しい Agent） {#agent-new}
 
-新しい Agent は、Docker Compose デプロイで追加サービスとして動作します。追加サービスは、Agent バックエンド、サンドボックス、サンドボックス専用の外向きプロキシです。[`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) を設定すれば、いずれも `docker compose up` で起動します。この機能はデフォルトで有効です。設定の大部分は既存の Compose の値から導出されるため、通常は以下の変数だけを確認すれば十分です。
+新しい Agent は、Docker Compose デプロイで追加サービスとして動作します。追加サービスは、Agent バックエンド、サンドボックス、サンドボックス専用の外向きプロキシです。[`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) を設定すれば、いずれも `docker compose up` で起動します。
+
+サンドボックスでコマンドを実行するには、Landlock を有効にした Linux 5.13 以降のホストも必要です。それ以外のカーネルでの選択肢は、[`SHELLCTL_ENABLE_PATH_ISOLATION`](#shellctl_enable_path_isolation) を参照してください。
+
+この機能はデフォルトで有効です。設定の大部分は既存の Compose の値から導出されるため、通常は以下の変数だけを確認すれば十分です。
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
 
 デフォルト値：（同梱のデフォルト設定に開発用キーあり。本番環境では必ず置き換えてください）
 
-Agent バックエンドが内部トークンの鍵を導出するためのルートシークレットです。サンドボックス内の Agent からバックエンドへの呼び出しを認証する Bearer トークンの鍵も、このシークレットから導出します。
+本番環境で使用する前に、同梱のデフォルト値を置き換えてください。デフォルト値は公開された開発用キーのため、誰でも Agent のコールバックトークンを偽造できます。
 
-同梱のデフォルト値は、公開された開発用キーです。このキーを知っていれば誰でもトークンを偽造できるため、本番環境で使用する前に置き換えてください。
+サンドボックス内の Agent は、Agent バックエンドを直接呼び出す際にこのトークンを提示します。直接呼び出すのは、`direct` [チャネルモード](#dify_agent_stub_channel_mode) の場合と、`auto` でトンネルからフォールバックした場合です。`tunnel` モードでは、このキーは必要ありません。
 
-値はパディングなしの base64url テキストで、デコードするとちょうど 32 バイトになる必要があります。値が不正な場合、Agent バックエンドは起動しません。次のコマンドで生成できます：
+値はパディングなしの base64url テキストで、デコードするとちょうど 32 バイトになる必要があります。値が不正な場合、Agent バックエンドは起動しません。
+
+次のコマンドで生成できます：
 
 ```bash
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -1624,19 +1684,15 @@ Agent バックエンドと同梱のサンドボックス（`local_sandbox`）�
 
 デフォルト値：`true`（Docker Compose）
 
-新しい Agent を Web UI に表示します。表示されるのは、メインナビゲーションの **Agents** 項目と、Workflow アプリのノード一覧にある新しい Agent ノードです。この変数は旧変数の `ENABLE_AGENT_V2` に代わるもので、現在の Compose ファイルでは `ENABLE_AGENT_V2` は効果がありません。
+新しい Agent を Web UI に表示します。メインナビゲーションには **Agents** 項目が表示されます。Workflow アプリと Chatflow アプリのノード一覧では、クラシック Agent ノードの代わりに新しい Agent ノードが表示されます。
 
-`docker/envs/core-services/web.env` で `false` に設定すると、新しい Agent が非表示になり、クラシック Agent ノードにフォールバックします。再表示するには `true` に戻します。どちらの場合も、web コンテナを再作成してから、ブラウザを強制リロードしてください：
+`docker/envs/core-services/web.env` で `false` に設定すると、新しい Agent が非表示になり、クラシック Agent ノードにフォールバックします。値を変更した後は、web コンテナを再作成してから、ブラウザを強制リロードしてください：
 
 ```bash
 docker compose up -d web
 ```
 
-### NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW
-
-デフォルト値：`false`
-
-`true` にすると、Chatflow アプリのノード一覧にも新しい Agent ノードが表示されます。`NEXT_PUBLIC_ENABLE_AGENT_V2` が `true` の場合のみ有効です。
+この変数は、旧変数の `ENABLE_AGENT_V2` と `NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW` に代わるものです。`ENABLE_AGENT_V2` は現在の Compose ファイルでは効果がなく、`NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW` は Dify が読み取らなくなりました。
 
 ### UPLOAD_SKILL_FILE_SIZE_LIMIT
 
@@ -1682,7 +1738,7 @@ API が Agent バックエンドにアクセスするためのアドレスです
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
-| `DIFY_AGENT_REDIS_URL` | （空。`REDIS_PASSWORD` から導出） | Agent バックエンドが実行状態を保存する Redis 接続。Compose のデフォルトは同梱の `redis` のデータベース 2。 |
+| `DIFY_AGENT_REDIS_URL` | `redis://:difyai123456@redis:6379/2`（`REDIS_PASSWORD` から生成） | Agent バックエンドが実行状態を保存する Redis 接続。 |
 | `DIFY_AGENT_REDIS_PREFIX` | `dify-agent` | Agent バックエンドの Redis キーのプレフィックス。 |
 | `DIFY_AGENT_SHUTDOWN_GRACE_SECONDS` | `30` | Agent バックエンドの停止時に、進行中の実行の完了を待つ秒数。 |
 | `DIFY_AGENT_RUN_RETENTION_SECONDS` | `7200` | 各 Agent 実行のレコードとイベントストリームを Redis に保持する秒数。最後の書き込みから数える（デフォルトは 2 時間）。値を下げると Redis メモリを早く解放できるが、切断後にイベントを再生できる期間も短くなる。 |
@@ -1693,28 +1749,49 @@ API が Agent バックエンドにアクセスするためのアドレスです
 | `DIFY_AGENT_RUN_TIMEOUT_SECONDS` | `3600` | Agent 実行 1 回のモデルとツール処理に適用される制限時間。超過した実行は `agent_run_limit_exceeded` で失敗する。<br/><br/>API 側の `APP_MAX_EXECUTION_TIME` と `WORKFLOW_MAX_EXECUTION_TIME`（デフォルト `3600`）をこの値より低く設定すると、実行が先に停止される。`local` バックエンドでは 1 時間を超える値も有効になる。より長い実行を許可するには、この値と API 側の 2 つの制限をすべて引き上げる。`e2b` バックエンドではサンドボックス側の `DIFY_AGENT_E2B_ACTIVE_TIMEOUT_SECONDS`（上限 3600）も適用されるため、E2B での実行は 1 時間が上限のまま。<br/><br/>旧変数 `AGENT_BACKEND_RUN_TIMEOUT_SECONDS` に代わる設定。旧変数は読み込まれなくなった。 |
 | `AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS` | `30` | Agent バックエンドへの SSE 接続 1 本あたりの読み取りタイムアウト。 |
 | `AGENT_BACKEND_STREAM_MAX_RECONNECTS` | `3` | ストリーム切断時、実行を失敗と判定するまでに API が再接続を試みる回数。 |
-| `DIFY_AGENT_PLUGIN_DAEMON_URL` | （空。`PLUGIN_DAEMON_URL` から導出） | Agent バックエンドがツール呼び出しに使うプラグインデーモンのアドレス。 |
+| `DIFY_AGENT_PLUGIN_DAEMON_URL` | `http://plugin_daemon:5002`（`PLUGIN_DAEMON_URL` の値を使用） | Agent バックエンドがツール呼び出しに使うプラグインデーモンのアドレス。 |
 | `DIFY_AGENT_PLUGIN_DAEMON_API_KEY` | （空。`PLUGIN_DAEMON_KEY` から導出） | プラグインデーモンの認証情報。Docker Compose では、代わりに `docker/.env` で `PLUGIN_DAEMON_KEY` を設定する。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_CONNECT_TIMEOUT` | `10` | Agent サービスの外向き HTTP 呼び出し（ツールやプラグインの通信など）の接続タイムアウト（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_READ_TIMEOUT` | `600` | 読み取りタイムアウト（秒）。遅いツール応答や大きなダウンロードが完了できるように、デフォルトは長めに設定されている。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_WRITE_TIMEOUT` | `30` | 外向きリクエストの書き込みタイムアウト（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_POOL_TIMEOUT` | `10` | 接続プールの空き接続を待つ時間（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_MAX_CONNECTIONS` | `100` | Agent サービスの外向き HTTP の接続プールサイズ。 |
-| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `20` | 再利用のために保持するアイドル接続数。 |
-| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `30` | アイドル接続を閉じるまで保持する秒数。 |
-| `DIFY_AGENT_INNER_API_URL` | （空。`PLUGIN_DIFY_INNER_API_URL` から導出） | Agent バックエンドの内部呼び出し用 Dify API アドレス。 |
+| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `4` | 再利用のために保持するアイドル接続数。 |
+| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `5` | アイドル接続を閉じるまで保持する秒数。 |
+| `DIFY_AGENT_INNER_API_URL` | `http://api:5001`（`PLUGIN_DIFY_INNER_API_URL` の値を使用） | Agent バックエンドの内部呼び出し用 Dify API アドレス。 |
 | `DIFY_AGENT_INNER_API_KEY` | （空。`PLUGIN_DIFY_INNER_API_KEY` から導出） | Dify API へのプラグインコールバックに使う認証情報。API サービスの `INNER_API_KEY_FOR_PLUGIN` と一致させる（`INNER_API_KEY` ではない）。<br/><br/>Docker Compose では、代わりに `docker/.env` で `PLUGIN_DIFY_INNER_API_KEY` を設定する。 |
 | `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` | `http://local_sandbox:5004` | 同梱のサンドボックスサービスのアドレス。旧変数 `DIFY_AGENT_SHELLCTL_ENTRYPOINT` に代わる設定。この変数が未設定または空の場合、Compose は引き続き旧変数を読み取る。 |
 | `EXPOSE_LOCAL_SANDBOX_PORT` | `5004` | [ソースコードからのデプロイ](/ja/self-host/deploy/advanced-deployments/local-source-code) で使うミドルウェアスタックが Agent サンドボックスを公開するホスト側のポート。ソースから起動した Agent バックエンドは `http://localhost:5004` でサンドボックスに到達できる。設定はそのスタックの `middleware.env` で行う。変更した場合は、Agent バックエンドの `.env` にある `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` を新しいポートに合わせる。<br/><br/>ミドルウェアスタック専用。フル構成の Compose スタックでは、サンドボックスは内部ネットワークに留まる。 |
-| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | サンドボックス内の Agent が Agent バックエンドを呼び出すためのアドレス。同梱の `local` サンドボックスではデフォルトのままにする。<br/><br/>`openshell` バックエンドでは、サンドボックスが Compose のサービス名を解決できない。サンドボックスから到達でき、Agent バックエンドの `/agent-stub` パスにルーティングされるアドレスを設定する。<br/><br/>ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って、公開するのはこのパスだけにする。 |
+| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | サンドボックス内の Agent が Agent バックエンドを呼び出すためのコールバックアドレス。`direct` [チャネルモード](#dify_agent_stub_channel_mode) の場合と、`auto` でサンドボックスがトンネルを開けない場合に使われる。`tunnel` モードでは呼び出されない。同梱の `local` サンドボックスではデフォルトのままにする。<br/><br/>`e2b` と `openshell` バックエンドのサンドボックスは、Compose のサービス名を解決できない。`direct` モード、または `auto` で直接接続にフォールバックする場合は、ここにアドレスを設定する。サンドボックスから到達でき、Agent バックエンドの `/agent-stub` パスにルーティングされるアドレスにすること。ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って、公開するのはこのパスだけにする。<br/><br/>どのモードでも、パスは `/agent-stub` のままにするか、空にする（空の場合は `/agent-stub` とみなされる）。それ以外のパスでは、Agent バックエンドが起動しない。 |
 | `DIFY_AGENT_SANDBOX_FILES_BASE_URL` | `http://api:5001` | サンドボックス内の Agent がファイル転送に使う Dify API アドレス。Docker Compose ではデフォルトのまま使う。リモートサンドボックスバックエンドでは、公開されている Dify アドレスを指定する。 |
 | `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` | `240` | API が Agent のサンドボックスからファイルを取得する際の待ち時間。超過すると転送は失敗する。Agent 側の `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` より高く保つこと。 |
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | API が Agent バックエンドの呼び出しを待つ時間。対象は、home snapshot の転送を伴う呼び出し（スナップショットの取得・削除、スナップショットを復元する実行の開始）。<br/><br/>home 環境が大きい Agent でビルドの適用や実行開始が失敗する場合は、値を大きくしてください。 |
 | `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` | `210` | そのファイルを出力するサンドボックスコマンドの実行時間の上限。デフォルトは API 側のタイムアウトより低く、Agent 自身のエラーが先に表面化するようにしている。 |
 | `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` | `50` | サンドボックス内の Agent が Dify にアップロードする 1 ファイルの上限サイズ（MiB）。返信のために生成したファイルなどが対象。<br/><br/>プラグインツールが生のファイル内容として Agent に返す各ファイルにも、同じ上限が適用される。上限を超えるファイルの場合、Agent には `Tool media unavailable` という通知が渡される。 |
-| `SHELLCTL_ENABLE_PATH_ISOLATION` | `true` | カーネルレベルの Landlock でサンドボックスが読み書きできるパスを制限する。Landlock を有効にした Linux 5.19 以降が必要。<br/><br/>1.18.0 以降、サンドボックスは Landlock を適用できない場合にコマンドの実行をすべて拒否する。カーネルが古い場合は、カーネルを更新するか、この変数を `false` にして制限なしで実行する。<br/><br/>`docker/envs/core-services/local-sandbox.env` で設定する。`docker/.env` の値はサンドボックスコンテナには渡されない。 |
 | `DIFY_AGENT_SHELL_REDACT_PATTERNS` | （空） | シェル出力を Agent が読む前にマスクする正規表現の JSON 配列。API キーなどの機密を保護する。Agent の内部トークンは常にマスクされる。 |
 | `LOGFIRE_CONSOLE` | `false` | デバッグ時に `true` にすると、Agent バックエンドが自身のリクエスト、外向き HTTP、Redis のスパンをコンテナログに出力する。[トラジェクトリのエクスポート](#agent-トラジェクトリのエクスポート) とは無関係で、そちらはこのログに何も出力しない。<br/><br/>1.18.0 以降、Agent 実行のスパンはこのログに表示されない。Agent の実行を追跡するには、トラジェクトリのエクスポートを使う。 |
+
+### SHELLCTL_ENABLE_PATH_ISOLATION
+
+デフォルト値：`true`
+
+Linux の Landlock を使って、同梱のサンドボックスが読み書きできるパスを制限します。ホストのカーネルが次のどれに当てはまるかを確認してください：
+
+- **Linux 5.13 より前、または Landlock が無効**：サンドボックスはすべてのコマンドを拒否します。各コマンドは終了コード 125 で終了します。カーネルを更新するか Landlock を有効にすれば、パスの制限を適用したままコマンドを実行できます。
+
+  この変数を `false` に設定してもコマンドは実行できますが、パスの制限はまったく適用されません。`false` は、カーネルを変更できないホストでのみ使用してください。
+- **Linux 5.13～5.18**：パスの制限は適用されます。ただし、ファイルを別のディレクトリへリネームしたり、ハードリンクしたりする操作は失敗します。Agent のホームディレクトリや作業ディレクトリの中でも同様です。
+
+  `mv` など、ほとんどのツールは代わりにファイルをコピーします。ただし、リネームそのものを必要とするツールや、ディレクトリをまたぐハードリンクを保ったままコピーする処理は、失敗することがあります。Agent が必要とするツールがこの理由で失敗する場合は、Linux 5.19 以降に更新してください。
+- **Linux 5.19 以降**：Landlock が完全にサポートされています。
+
+この変数と以下のパスリストは、`docker/envs/core-services/local-sandbox.env` で設定します。`docker/.env` の値はサンドボックスコンテナには渡されません。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `SHELLCTL_LANDLOCK_RO_PATHS` | `/usr,/bin,/sbin,/lib,/lib64,/etc,/proc,/opt/dify-agent-tools,/opt/homebrew,/snap` | `SHELLCTL_ENABLE_PATH_ISOLATION` が `true` の間、サンドボックスに読み取り専用のアクセスを許可するパス（カンマ区切り）。Agent が実行するツールがこのリスト外のパスを読み取れずに失敗する場合は、そのパスを追加する。<br/><br/>この変数を設定すると、値が空でもデフォルトのリスト全体が置き換わる。引き続き必要なデフォルトのパスも含めること。リストが空だと、すべてのコマンドが実行できなくなる場合がある。 |
+| `SHELLCTL_LANDLOCK_RW_PATHS` | （空） | `SHELLCTL_ENABLE_PATH_ISOLATION` が `true` の間、Agent のホームディレクトリと作業ディレクトリに加えて、サンドボックスが読み書きできるパス（カンマ区切り）。Agent が実行するツールがこれらのディレクトリ外のパスに書き込めずに失敗する場合は、そのパスを追加する。<br/><br/>Linux 5.19 以降でも、これらのパスにあるファイルは、別のディレクトリへリネームしたりハードリンクしたりできない。ツールが移動する必要のあるファイルは、Agent のホームディレクトリか作業ディレクトリに置くこと。 |
+| `SHELLCTL_LANDLOCK_RW_DEV_PATHS` | `/dev/null,/dev/zero,/dev/urandom,/dev/random,/dev/tty` | `SHELLCTL_ENABLE_PATH_ISOLATION` が `true` の間、サンドボックスが読み書きできるデバイスファイル（カンマ区切り）。Agent が実行するツールがリストにないデバイスを必要とする場合は、そのデバイスを追加する。<br/><br/>この変数を設定すると、値が空でもデフォルトのリスト全体が置き換わる。引き続き必要なデフォルトのデバイスも含めること。 |
 
 ### DIFY_AGENT_RUNTIME_BACKEND
 
@@ -1726,7 +1803,9 @@ Agent のサンドボックスをどこで実行するかを選択します：
 - `e2b`：Agent ごとのサンドボックスを [E2B](https://e2b.dev) のクラウド VM で実行します。同梱コンテナより強い分離が得られます。
 - `openshell`：自社で運用する NVIDIA OpenShell ゲートウェイを使い、サンドボックスを自社のインフラ上で実行します。Agent は、ファイルやインストールしたツールを会話をまたいで保持しません。ただし、ビルドチャットで **適用** をクリックすれば、設定パネルで追加したファイルも含めて Agent の設定は保存されます。
 
-この変数と 2 つのコールバックアドレス（`DIFY_AGENT_STUB_API_BASE_URL` と `DIFY_AGENT_SANDBOX_FILES_BASE_URL`）は、`envs/core-services/dify-agent.env` で設定します。
+この変数は、リモートサンドボックスのコールバック先となる 2 つのアドレスとともに、`envs/core-services/dify-agent.env` で設定します。
+
+リモートサンドボックスには、`DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートが常に必要です。`DIFY_AGENT_STUB_API_BASE_URL` へのルートが必要なのは、直接コールバックする場合だけです。つまり、[`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) が `direct` の場合と、`auto` でフォールバックする場合です。
 
 リモートバックエンドごとに、専用の変数グループがあります：
 
@@ -1737,8 +1816,8 @@ Agent のサンドボックスをどこで実行するかを選択します：
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
-| `DIFY_AGENT_E2B_API_KEY` | （空；`E2B_API_KEY`/`E2B_API_TOKEN` にフォールバック） | E2B アカウントキー。`e2b` バックエンドでは必須。 |
-| `DIFY_AGENT_E2B_TEMPLATE` | `difys-default-team/dify-agent-local-sandbox` | Agent が実行される E2B サンドボックステンプレート。 |
+| `DIFY_AGENT_E2B_API_KEY` | （空；`E2B_API_KEY`/`E2B_API_TOKEN` にフォールバック） | E2B アカウントキー。`e2b` バックエンドでは必須。`us-east-1` の E2B プロジェクトのキーを使う。 |
+| `DIFY_AGENT_E2B_TEMPLATE` | `difys-default-team/dify-agent-local-sandbox` | Agent が実行される E2B サンドボックステンプレート。デフォルト値を、使用中のバージョンに対応する Dify の公開テンプレート（例：`dify-public-template-space/dify-agent-sandbox:1.21.0`）に置き換える。Dify をアップグレードしたらタグも更新する。 |
 | `EXPOSE_AGENT_BACKEND_PORT` | `15050` | `docker-compose.e2b.yaml` オーバーレイが Agent バックエンド（コンテナポート `5050`）を公開するホスト側のポート。ホスト側で 15050 が使用中の場合は別のポートに変更する。 |
 | `DIFY_AGENT_E2B_ACTIVE_TIMEOUT_SECONDS` | `3600` | 1 つの E2B サンドボックスがアクティブでいられる時間。Agent の 1 回の実行全体に及ぶ。3600 が上限で、それより大きい値は拒否される。<br/><br/>`DIFY_AGENT_RUN_TIMEOUT_SECONDS` 以上に設定すること。サンドボックスのアクティブ時間が実行の許容時間より短いと、実行が制限時間内でもサンドボックスが先に終了してしまう。 |
 | `DIFY_AGENT_E2B_SHELLCTL_PORT` | `5004` | E2B VM 内でサンドボックス制御サービスが待ち受けるポート。 |
@@ -1757,13 +1836,13 @@ Agent のサンドボックスをどこで実行するかを選択します：
   コンテナからこれらのアドレスに直接到達できる必要があります。この通信では、Agent バックエンドは `HTTP_PROXY` と `HTTPS_PROXY` を無視します。
 - ゲートウェイの認証情報として、Bearer トークン、mTLS クライアント証明書のペア、またはその両方を用意します。Compose には証明書のマウント設定が含まれていないため、ファイルを読み取り専用で `agent_backend` に自分でマウントし、UID 1001 から読み取れるようにします。
 - ゲートウェイがサンドボックスの起動に使うランタイムイメージを用意します。
-- サンドボックスから Dify へ戻るネットワーク経路を確保します：
-  - サンドボックスから到達できるコールバックアドレスを用意します。
-  - Agent バックエンドの `/agent-stub` パスへのルートを用意します。パスは `/agent-stub` のまま変えないでください。`DIFY_AGENT_STUB_API_BASE_URL` のパスがそれ以外だと、Agent バックエンドは起動しません。ベースの Compose ファイルは、Agent バックエンドのポート 5050 を公開しません。このポートは Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って `/agent-stub` だけを公開します。
+- サンドボックスから Dify へ戻るネットワーク経路を確保します。ランタイムイメージが 1.21.0 以降であれば、[`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) を `tunnel` に設定します。この場合、サンドボックスに必要なのは `DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートだけです。
+
+  `direct` モードまたは `auto` モードでは、Agent バックエンドの `/agent-stub` パスへのルートも必要です。`auto` は、トンネルを開けない場合にこのパスを使います。ベースの Compose ファイルはこのパスを公開しません。ポート 5050 は Agent の実行を開始する API も提供しているため、リバースプロキシなどを使って `/agent-stub` だけを公開します。
 
 OpenShell に切り替えるには、次の手順を実行します：
 
-1. [OpenShell セットアップガイド](https://github.com/langgenius/dify/blob/1.20.0/dify-agent/docs/dify-agent/guide/openshell.md) に従って、ゲートウェイと上記の準備をすべて整えます。サービスアドレスの基になる `https` サービスドメイン、ランタイムイメージのビルド、証明書のマウントも対象です。
+1. [OpenShell セットアップガイド](https://github.com/langgenius/dify/blob/1.21.0/dify-agent/docs/dify-agent/guide/openshell.md) に従って、ゲートウェイと上記の準備をすべて整えます。サービスアドレスの基になる `https` サービスドメイン、ランタイムイメージのビルド、証明書のマウントも対象です。
 2. `envs/core-services/dify-agent.env` で `DIFY_AGENT_RUNTIME_BACKEND` を `openshell` に設定し、以下の変数を入力します。
 3. `docker compose up -d` で Agent バックエンドを再作成します。必須の値が欠けているか、形式が正しくない場合、Agent バックエンドは起動しません。
 4. Agent を実行して、設定を確認します。Agent バックエンドが初めてゲートウェイに接続するのは、Agent の実行時か、Agent のビルドチャットで **適用** をクリックしたときです。そのため、エンドポイント、認証情報、イメージ、ゲートウェイのバージョン、サービスアドレスの誤りは、その時点で初めて実行や **適用** の失敗として表面化します。
@@ -1784,13 +1863,29 @@ OpenShell に切り替えるには、次の手順を実行します：
 | `DIFY_AGENT_OPENSHELL_SANDBOX_IMAGE` | `docker.io/library/dify-agent-runtime:latest` | ゲートウェイが各サンドボックス用に起動するコンテナイメージ。デフォルトは、OpenShell セットアップガイドのビルドコマンドが生成するタグ。<br/><br/>Dify を動かす Docker デーモンだけでなく、ゲートウェイのコンピュートドライバーからも利用できる必要がある。ゲートウェイの Docker デーモンにイメージを読み込むか、ゲートウェイがプルできるレジストリにプッシュして、その参照を指定する。<br/><br/>明示的に設定すること。どの env ファイルでも設定しない場合、Agent バックエンドは `langgenius/dify-agent-local-sandbox:latest` にフォールバックする。このイメージは古い可能性があり、その場合は OpenShell で起動できない。 |
 | `DIFY_AGENT_OPENSHELL_DRIVER_CONFIG` | （空） | ドライバー固有のオプション（追加のマウントなど）を指定する JSON オブジェクト。ゲートウェイのコンピュートドライバーが、すべてのサンドボックスに適用する。形式はドライバーによって異なる。<br/><br/>JSON が不正な場合や、オブジェクト以外の JSON の場合、Agent バックエンドは起動しない。 |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_AUTH_TOKEN` | （空） | `openshell` バックエンドでは必須。未設定だと Agent バックエンドは起動しない。Agent バックエンドが各サンドボックスとの接続を保護するために使うシークレット。<br/><br/>長いランダムな値を設定し、すべての `agent_backend` レプリカで同じ値にする。変更すると、すでに実行中のサンドボックスはコマンドを拒否するため、停止して起動し直す必要がある。<br/><br/>同梱サンドボックスを保護する `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` とは別のもの。 |
-| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | サンドボックスが接続できる `host:port` エンドポイントのカンマ区切りリスト。スキームやパスは付けない。空の場合はネットワークポリシーを送らず、外向き通信はゲートウェイのデフォルトに従う。<br/><br/>設定すると、サンドボックスはリストにあるエンドポイントにしか接続できない。パッケージのインストールや Web アクセスも、そのホストをリストに入れない限り機能しなくなる。`DIFY_AGENT_STUB_API_BASE_URL` と `DIFY_AGENT_SANDBOX_FILES_BASE_URL` のホストも含めること。含めないと、Agent の実行が Dify にコールバックできない。<br/><br/>形式が不正なエントリがあると、Agent バックエンドは起動しない。<br/><br/>例：`agent.example.com:443,dify.example.com:443` |
+| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | サンドボックスが接続できる `host:port` エンドポイントのカンマ区切りリスト。スキームやパスは付けない。空の場合はネットワークポリシーを送らず、外向き通信はゲートウェイのデフォルトに従う。<br/><br/>設定すると、サンドボックスはリストにあるエンドポイントにしか接続できない。パッケージのインストールや Web アクセスも、そのホストをリストに入れない限り機能しなくなる。<br/><br/>`DIFY_AGENT_SANDBOX_FILES_BASE_URL` のホストは必ずリストに含めること。`DIFY_AGENT_STUB_CHANNEL_MODE` が `tunnel` でない限り、`DIFY_AGENT_STUB_API_BASE_URL` のホストも含める。`auto` では、ランタイムイメージが 1.21.0 以降でも、トンネルを開けない場合はサンドボックスがこのアドレスを呼び出す。必要なホストがリストにないと、サンドボックスは Dify にコールバックできない。その結果、ファイルのアップロード、設定の取得、ナレッジベースの検索ができなくなる。<br/><br/>形式が不正なエントリがあると、Agent バックエンドは起動しない。<br/><br/>例：`agent.example.com:443,dify.example.com:443` |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_PORT` | `5004` | 各サンドボックス内でコマンドサービスが待ち受けるループバックポート。Agent バックエンドはゲートウェイ経由で到達するため、ポートを開放する必要はない。ランタイムイメージがすでに 5004 を使っている場合にのみ変更する。 |
 | `DIFY_AGENT_OPENSHELL_READY_TIMEOUT_SECONDS` | `300` | 新規作成または再起動したサンドボックスが準備完了になるまで待つ時間（秒）。混雑したゲートウェイでサンドボックスの起動中に Agent の実行が失敗する場合は、値を引き上げる。 |
 | `DIFY_AGENT_OPENSHELL_EXEC_TIMEOUT_SECONDS` | `120` | セットアップコマンド 1 件あたりの制限時間（秒）。Agent バックエンドがゲートウェイ経由でサンドボックス内で実行する、コマンドサービスの起動などのコマンドが対象。Agent 自身が実行するコマンドは制限しない。<br/><br/>低速なゲートウェイでサンドボックスのセットアップ中に実行や **適用** が失敗する場合は、値を引き上げる。 |
 
 </Accordion>
 </AccordionGroup>
+
+### DIFY_AGENT_STUB_CHANNEL_MODE
+
+デフォルト値：`auto`
+
+サンドボックス内の Agent が Agent バックエンドにコールバックする方法を指定します。リモートサンドボックス（E2B または OpenShell）でイメージが 1.21.0 以降の場合は、`tunnel` を選択してください。Agent バックエンドは `/agent-stub` を外部から受け付けなくなるため、このパスをリバースプロキシなどで公開する必要はありません。それ以外の場合は `auto` のままにします。
+
+- `auto`：トンネルを経由します。サンドボックスがトンネルに対応していない場合など、トンネルを開けないときは `DIFY_AGENT_STUB_API_BASE_URL` に直接コールバックします。
+- `tunnel`：トンネルのみを経由します。トンネルを開けない場合は、フォールバックせずに Agent の実行が失敗します。
+- `direct`：`DIFY_AGENT_STUB_API_BASE_URL` にのみ直接コールバックします。1.21.0 より前の Agent と同じ動作です。サンドボックスからこのアドレスに到達できる必要があります。
+
+トンネルは、Agent バックエンドがサンドボックスへのコマンド送信にすでに使っているアドレスに張る、別の接続です。`tunnel` の場合、E2B や OpenShell のリモートサンドボックスには、Agent バックエンドへ戻るルートは不要です。必要なのは `DIFY_AGENT_SANDBOX_FILES_BASE_URL` へのルートだけで、このアドレスはどのモードでもファイル転送に使われます。
+
+トンネルには、どのバックエンドでも 1.21.0 以降のサンドボックスイメージが必要です。対象は、同梱のサンドボックスイメージ、E2B テンプレート、OpenShell ランタイムイメージです。`auto` では、古いイメージのサンドボックスは引き続き直接コールバックします。
+
+`envs/core-services/dify-agent.env` で設定します。
 
 ### Agent トラジェクトリのエクスポート
 
@@ -1827,6 +1922,125 @@ OpenShell に切り替えるには、次の手順を実行します：
 | `DIFY_AGENT_TRAJECTORY_MAX_EXPORT_BATCH_SIZE` | `512` | 1 回のエクスポートリクエストに含めるスパン数の上限。`DIFY_AGENT_TRAJECTORY_MAX_QUEUE_SIZE` を超えると、Agent バックエンドは起動しない。 |
 | `DIFY_AGENT_TRAJECTORY_SCHEDULE_DELAY_MS` | `5000` | バッチエクスポートの間隔（ミリ秒）。 |
 | `DIFY_AGENT_TRAJECTORY_EXPORT_TIMEOUT_MS` | `5000` | 1 バッチのエクスポートにかける制限時間（ミリ秒）。コレクターへの各 HTTP リクエストのタイムアウトは変わらず、5 秒に固定されている。 |
+
+## 外部エージェント {#external-agents}
+
+[外部エージェント](/ja/self-host/use-dify/build/new-agent/external-agents) は、Dify の外部で動作し、ワークフローから A2A（Agent2Agent）で呼び出すエージェントです。
+
+外部エージェントはデフォルトで無効です。外部エージェントの接続や Agent ノードへの追加は、[`NEXT_PUBLIC_ENABLE_AGENT_V2`](#next_public_enable_agent_v2) が `true` の場合にのみ行えます。有効にするには、次の手順を実行します：
+
+1. `docker/.env` で、`COMPOSE_PROFILES` に `external-agents` を追加します（例：`weaviate,postgresql,collaboration,external-agents`）。このプロファイルで `worker_external_agents` が起動します。
+2. `docker/envs/core-services/api-worker.env` で、[`EXTERNAL_AGENTS_ENABLED`](#external_agents_enabled) を `true` に設定します。このファイルがまだない場合は、先に `api-worker.defaults` をコピーして作成してください。
+3. エージェントが自社のネットワーク内で動作している場合は、SSRF プロキシからそのエージェントに到達できるようにします。`docker/envs/infrastructure/ssrf-proxy.env` で、IP アドレスまたはアドレス範囲を `SSRF_PROXY_ALLOW_PRIVATE_IPS` に追加するか、ホスト名を `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` に追加します。
+
+    許可したアドレスには HTTP リクエストノードやツールからも到達できるため、エージェント自身のホストだけを指定してください。
+
+    エージェントの証明書がプライベート CA から発行されている場合は、[Dify がその CA を信頼するよう設定](#ネットワークとタイムアウト) も行ってください。
+4. [変数の設定](#変数の設定) のコマンドで変更を適用します。
+5. `docker compose logs worker_external_agents` に `Starting Celery worker with queues: external_agents` が出力されていることを確認します。また、**Agents** ページの **外部エージェント** に `このデプロイでは外部エージェントの実行が無効になっています。` が表示されなくなったことも確認します。
+
+外部エージェントは、新しい Agent の Agent バックエンドやサンドボックスを使用しません。ただし、API とワーカーは Agent バックエンドに依存しているため、これらのサービスは停止しないでください。
+
+その他の `EXTERNAL_AGENTS_*` 変数も `api-worker.env` で設定します。ただし、`EXTERNAL_AGENTS_WORKER_CONCURRENCY` だけは `docker/.env` で設定します。各変数の説明に記載された範囲外の値を指定すると、API、ワーカー、Beat が起動しなくなります。
+
+### EXTERNAL_AGENTS_ENABLED
+
+デフォルト値：`false`
+
+デプロイで外部エージェントを有効にします。`COMPOSE_PROFILES` に `external-agents` プロファイルが含まれている場合にのみ機能します。
+
+`docker/envs/core-services/api-worker.env` で設定してください。このファイルは、API、ワーカー、Beat、`worker_external_agents` のすべてが読み込みます。`docker/.env` に設定した値は、このファイルの値より優先されます。`api.env`、`worker.env`、`worker-beat.env` には設定しないでください。各プロセスは、それぞれが読み込んだ値を使います。これらのファイルを読み込むのは一部のプロセスだけなので、設定がすべてのプロセスに届きません。
+
+`false` の間は、既存のノードからの新しい呼び出しが `external_agents_disabled` で拒否され、ワークフローのノード一覧にも接続済みのエージェントが表示されなくなります。エージェントを接続、検証、テストしようとすると、HTTP 503 エラーになります。接続済みのエージェントは、**Agents** ページには引き続き表示されます。
+
+呼び出しの処理中に無効にする場合は、[`EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED`](#external_agents_drain_while_disabled) の手順に従ってください。
+
+### ネットワークとタイムアウト
+
+エージェントへのリクエストと、リンクからのファイルのダウンロードは、[SSRF プロキシ](#ssrf-プロキシ) を経由します。リンクからのダウンロードには、テスト用にリンクとして貼り付けたファイルや、エージェントがリンクとして返すファイルが含まれます。
+
+エージェントのアドレスには、ポート 443 の HTTPS を使用する必要があります。リダイレクトには従わないため、各エージェントはリダイレクト後の最終的なアドレスで接続してください。証明書は TLS 検証に合格する必要があります。自己署名証明書や、プライベート認証局（CA）が発行した証明書は、Dify がその CA を信頼していない限り検証に失敗します。
+
+Dify にプライベート CA を信頼させるには、次の手順を実行します：
+
+1. 公開 CA の証明書に自社の CA 証明書を加えた PEM バンドルを作成します。たとえば、Python の `certifi` バンドルに自社の CA を追記したものです。
+
+    公開 CA の証明書は削除しないでください。このバンドルを使うコンテナでは、すべての HTTPS リクエストで、公開 CA の証明書の代わりにこのバンドルが使われます。HTTP リクエストノードからのリクエストも対象です。
+
+    自社の証明書には、Authority Key Identifier などの標準的な X.509 拡張が必要です。含まれていないと、Python の厳格なチェックで拒否されます。
+2. Compose のオーバーライドファイルで、バンドルを `api` と `worker_external_agents` サービスにマウントし、それぞれの `environment` で `SSL_CERT_FILE` にそのパスを設定します。
+
+    `api-worker.env` のような共有の env ファイルには設定しないでください。バンドルのないコンテナにも設定が渡り、それらのコンテナの HTTPS リクエストが失敗します。
+3. `docker compose up -d` を実行して適用します。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` | `5` | エージェントへの各リクエストで接続を確立するまでの時間（秒）。対象は、検証時の Agent Card の取得、タスクの送信、ステータスの確認、キャンセル。リンクからのファイルのダウンロードにも適用される。<br/><br/>これらのリクエストでは、`SSRF_DEFAULT_CONNECT_TIME_OUT` の代わりにこの値が使われる。低速なネットワークで検証が接続タイムアウトで失敗する場合は、値を引き上げる。<br/><br/>1～30 を指定でき、`EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` 以下にする必要がある。 |
+| `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` | `30` | エージェントへの 1 回のリクエストにかけられる最長時間（秒）。検証時のリクエストも含む。これらのリクエストでは、`SSRF_DEFAULT_TIME_OUT`、`SSRF_DEFAULT_READ_TIME_OUT`、`SSRF_DEFAULT_WRITE_TIME_OUT` の代わりにこの値が使われる。<br/><br/>デフォルト値が上限でもある。応答しなくなったエージェントを早めに打ち切るには、値を下げる。応答に時間がかかるエージェントは、Dify を待たせずにすぐ Task を返すようにする。<br/><br/>1～30 を指定でき、`EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` 以上にする必要がある。 |
+| `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS` | `30` | タスクの送信時に、Dify がエージェントの応答を待ち受ける時間（秒）。ストリーミングで応答するエージェントの場合、最初の応答の後に送られる更新も含む。`EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` を超えて待つことはない。<br/><br/>応答が未完了の Task で終わった場合は、その Task のステータス確認に移る。時間内に Task も Message も届かない場合、ノードは失敗する。エージェントがタスクを開始したかどうかを Dify は判断できないため、タスクは再送されない。<br/><br/>値を下げると `worker_external_agents` のプロセスを早く解放できるが、応答の遅いエージェントは失敗するようになる。1～30 を指定できる。 |
+| `EXTERNAL_AGENTS_POLL_SECONDS` | `5` | Dify がエージェントの結果を待つ間に行うステータス確認の間隔（秒）。これに最大 1 秒のランダムな遅延が加わる。<br/><br/>値を上げるとエージェントへのリクエストは減るが、タスクの完了に気付くのが遅くなる。1～60 を指定できる。 |
+| `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` | `30` | Dify がエージェントからのキャンセル確認を待つ時間（秒）。エージェントの概要ページでテストを停止したときに適用される。**キャンセルを要求** または **キャンセルして再試行** を設定した Agent ノードが待機上限に達したときも同様。実行の期限を超えることはない。<br/><br/>時間内に確認が得られない場合、呼び出しは `Dify could not confirm cancellation. The external task may still be running.` または `Cancellation confirmation deadline was reached.` で終了する。「キャンセルして再試行」を設定したノードは、エージェントがキャンセルを確認してから次の試行を開始する。<br/><br/>正常に停止するまでに時間がかかるエージェントでは、値を引き上げる。その分、ノードが失敗または再試行するまでの待ち時間も長くなる。1～60 を指定できる。 |
+| `EXTERNAL_AGENTS_TRACKING_SECONDS` | `86400` | Agent ノードが待機をやめた後も、Dify がエージェントの未完了のタスクをバックグラウンドで確認し続ける時間（秒）。デフォルトは 24 時間。確認回数が `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` に達した場合も停止する。<br/><br/>タスクの終了前に確認が停止すると、同じ Chatflow の会話では、以降のターンがそのノードで失敗し続ける。値を下げるのは、エージェントがこの時間内に余裕をもって完了する場合に限る。<br/><br/>エージェントの概要ページでテスト結果を閲覧できる期間もこの値で決まる。期間を過ぎると `The temporary test result has expired.` と表示される。60～86400 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` | `60` | Agent ノードが待機をやめてから、最初のバックグラウンド確認までの遅延（秒）。以降の間隔は 3 回まで倍になり、`EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` で頭打ちになる。デフォルトでは 60、120、240 秒、以降は 300 秒になる。<br/><br/>値を下げると、タイムアウト後の Chatflow のターンが早く回復するが、エージェントへのリクエストが増える。1～300 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` | `300` | バックグラウンド確認の間隔の上限（秒）。`EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` より小さい場合、2 回目以降の間隔はすべてこの値になる。<br/><br/>値を下げるとタスクの完了に早く気付けるが、`EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` を早く使い切る。上限が 300 回で間隔が 60 秒の場合、約 5 時間で確認が停止する。1～300 を指定できる。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` | `300` | 1 つのタスクに対するバックグラウンド確認の最大回数。この回数と `EXTERNAL_AGENTS_TRACKING_SECONDS` のどちらかに先に達した時点で、確認は停止する。<br/><br/>値を下げると確認が早く停止し、`EXTERNAL_AGENTS_TRACKING_SECONDS` を下げた場合と同じく Chatflow の会話に影響するおそれがある。1～300 を指定できる。 |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+デフォルト値：`3600`
+
+外部エージェントを含む Workflow アプリや Chatflow アプリの実行に適用される時間予算（秒）です。実行全体に対する実時間で、実行の開始とともに計測が始まり、すべてのノードが対象になります。そのため、エージェントの前後にある時間のかかるステップも、この予算を消費します。人間の入力ノードの応答待ちだけで一時停止している時間は計上されません。
+
+予算を使い切ると、実行全体が終了します。ノードの実行中であれば `Aborted: External workflow logical execution budget exceeded.` で停止し、エージェントを待っている間であれば `Workflow logical budget expired before external result consumption.` で失敗します。待機中の呼び出しは `logical_deadline_exceeded` で終了します。
+
+実行には、この値と [`WORKFLOW_MAX_EXECUTION_TIME`](#ワークフローランタイム) のうち小さい方が適用されます。エージェントに与える時間を延ばすには、`api-worker.env` で両方を引き上げてください。1 回の呼び出しに 1 時間を超える時間がかかる場合は、そのノードの [待機上限](/ja/self-host/use-dify/nodes/agent#wait-limit) もオフにしてください。待機上限は 3600 秒を超えて設定できません。
+
+60 以上を指定してください。
+
+### ファイル制限 {#file-limits}
+
+これらの制限は、タスクでエージェントに送るファイルと、結果として返されるファイルに適用されます。ドキュメントは PDF、TXT、MD ファイル、画像は PNG、JPEG ファイルです。それ以外の形式は、サイズにかかわらず拒否されます。制限を超えるファイルも拒否され、ノードは各制限の行に記載されたコードで失敗します。
+
+これらの制限は下げることしかできません。デフォルト値より大きい値を指定すると、API、ワーカー、Beat が起動しなくなります。
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_MAX_FILES` | `5` | 1 つのタスクまたは結果に含められるファイル数の上限。`UPLOAD_FILE_BATCH_LIMIT` によっても制限される。超過すると `too_many_files` で拒否される。 |
+| `EXTERNAL_AGENTS_DOCUMENT_BYTES` | `15728640` | ドキュメント 1 件あたりの最大サイズ（バイト単位、15 MB）。`UPLOAD_FILE_SIZE_LIMIT` によっても制限される。これより大きいドキュメントは `file_too_large` で拒否される。 |
+| `EXTERNAL_AGENTS_IMAGE_BYTES` | `10485760` | 画像 1 件あたりの最大サイズ（バイト単位、10 MB）。`UPLOAD_IMAGE_FILE_SIZE_LIMIT` によっても制限される。これより大きい画像は `file_too_large` で拒否される。 |
+| `EXTERNAL_AGENTS_TOTAL_FILE_BYTES` | `31457280` | 1 つのタスクまたは結果に含まれるファイルの合計サイズの上限（バイト単位、30 MB）。ファイルの合計がこれを超えるタスクは `file_total_too_large` で拒否される。結果の場合は、合計がこの値を超えた時点のファイルが `file_too_large` で拒否される。 |
+
+### ワーカーと同時実行数
+
+`worker_external_agents` は、エージェントへのタスクの送信、ステータスの確認、キャンセルを行います。
+
+<Note>
+通常のワーカーのキューをカスタマイズする場合や、トレース処理を別のワーカーに移す場合は、[`OPS_TRACE_QUEUE`](#llmops-トレース配信) を待ち受けるワーカーを残してください。そのようなワーカーがないと、外部エージェント呼び出しのトレースは、エージェント側と呼び出し元アプリ側のどちらのトレースプロバイダーにも届きません。
+</Note>
+
+| 変数 | デフォルト値 | 説明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 外部エージェントのすべての処理に使う Celery キュー。`worker_external_agents` は、`CELERY_QUEUES` や `CELERY_WORKER_QUEUES` ではなく、この変数からキューを取得する。<br/><br/>変更する場合は、`api-worker.env` で API、ワーカー、Beat に同じ値を設定する。どのワーカーも待ち受けていないキューに送られたタスクは実行されない。 |
+| `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` のプロセス数。各プロセスは、外部エージェントの処理を一度に 1 件ずつ実行する。<br/><br/>タスクの送信では、Dify が応答を待ち受ける間（最長 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`）、プロセスが占有される。時間のかかるタスクの完了を待つ間は、プロセスを占有しない。<br/><br/>多くのタスクが同時に開始され、エージェントの応答に数秒かかる場合は、値を引き上げる。<br/><br/>Compose が読み込む `docker/.env` で設定する。`CELERY_WORKER_CONCURRENCY` はこのワーカーには影響しない。 |
+| `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 1 つのワークスペースで同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行されるため、タスクの完了に気付くのが遅くなる。<br/><br/>ワークスペースで多数の外部エージェント呼び出しを同時に実行する場合は、値を引き上げる。1 以上を指定する。 |
+| `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | ワークスペース内で、1 つのエージェントアドレスに対して同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行される。この上限は、確認の集中から各エージェントを守るためのもの。エージェントがより多くのリクエストを処理できる場合に限り、値を引き上げる。1 以上を指定する。 |
+| `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 1 つのプロセスが同時に開いておけるリクエストの最大数。エージェントへのリクエストと、リンクからのファイルのダウンロードは別々に数える。エージェントの検証や、貼り付けたリンクからのテストファイルのダウンロードを行う API にも適用される。<br/><br/>上限に達すると、新しいリクエストは待機せずにすぐ失敗する。タスクの送信ではノードが `io_capacity_exhausted` で失敗し、ステータス確認は次回の確認時に再試行される。<br/><br/>ノードがこのコードで失敗する場合は、値を引き上げる。1 以上を指定する。 |
+
+### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
+
+デフォルト値：`false`
+
+外部エージェントを無効にした後も、処理中の呼び出しの追跡を続けます。新しい呼び出しはブロックされたまま、ステータス確認、クリーンアップ、トレースのエクスポートは継続します。
+
+`EXTERNAL_AGENTS_ENABLED` が `false` の間だけ有効で、`worker_external_agents` が動作している必要があります。この変数を有効にしないと、外部エージェントを無効にした時点で、これらの確認、クリーンアップ、エクスポートも停止します。
+
+外部エージェントの利用を終了するには、次の手順を実行します：
+
+1. `api-worker.env` で、`EXTERNAL_AGENTS_ENABLED` を `false` に、この変数を `true` に同時に設定し、[変更を適用](#変数の設定) します。
+2. 最後の呼び出しが終了してから少なくとも `EXTERNAL_AGENTS_TRACKING_SECONDS`（デフォルトは 24 時間）の間、Beat、`worker_external_agents`、`OPS_TRACE_QUEUE` を読み取るワーカーを動かし続けます。
+
+    Dify は呼び出しがすべて終わったことを通知しません。また、バックグラウンド確認は、ノードが待機をやめてからその時間が経つまで続きます。
+3. この変数を `false` に戻して変更を適用します。その後、`worker_external_agents` を停止し、`COMPOSE_PROFILES` から `external-agents` を削除します。
 
 ## データベースサービス
 
@@ -1925,8 +2139,8 @@ API への直接接続は、信頼できる呼び出し元だけに許可して�
 | `SSRF_COREDUMP_DIR` | `/var/spool/squid` | コアダンプディレクトリ。 |
 | `SSRF_SANDBOX_PROXY_PORT` | `8194` | SSRF プロキシがサンドボックスサービスへの送信トラフィックをリバースプロキシするためにリッスンするポート。 |
 | `SSRF_SANDBOX_PROXY_HOST` | `sandbox` | SSRF プロキシの転送先となるサンドボックスサービスのホスト名。 |
-| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | SSRF プロキシが通過を許可するプライベート IP アドレスまたは CIDR 範囲（カンマ区切り）。プロキシを経由するすべてのリクエストが対象。HTTP リクエストノード、ツール、セルフホストの Firecrawl または WaterCrawl サーバーを使う **ウェブサイトから同期** など。[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーも対象になる。ホスト名を許可するには `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` を使う。<br/><br/>許可した範囲内のアドレスには、どの HTTP リクエストノードやツールからも到達できるようになる。プライベートネットワーク全体ではなく、Dify が到達する必要のあるホストだけを指定すること。<br/><br/>`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`192.168.0.189,10.0.20.0/29` |
-| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | プライベートアドレスに解決される場合でも SSRF プロキシが通過を許可するホスト名（カンマ区切り）。[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのホストなどを指定する。名前は完全一致で照合される。先頭にドットを付けると（`.corp.internal`）、サブドメインも対象になる。<br/><br/>`SSRF_PROXY_ALLOW_PRIVATE_IPS` と同じく対象を必要最小限に絞り、`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`firecrawl.internal` |
+| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | SSRF プロキシが通過を許可するプライベート IP アドレスまたは CIDR 範囲（カンマ区切り）。プロキシを経由するすべてのリクエストが対象。HTTP リクエストノード、ツール、外部エージェントのほか、[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのリクエストも該当する。セルフホストの Firecrawl または WaterCrawl サーバーを使う **ウェブサイトから同期** も同様。ホスト名を許可するには `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` を使う。<br/><br/>許可した範囲内のアドレスには、どの HTTP リクエストノードやツールからも到達できるようになる。プライベートネットワーク全体ではなく、Dify が到達する必要のあるホストだけを指定すること。<br/><br/>`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`192.168.0.189,10.0.20.0/29` |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | プライベートアドレスに解決される場合でも SSRF プロキシが通過を許可するホスト名（カンマ区切り）。外部エージェントのホストや、[ファイルセキュリティスキャン](#ファイルセキュリティスキャン) の **カスタム API** スキャナーのホストなどを指定する。名前は完全一致で照合される。先頭にドットを付けると（`.corp.internal`）、サブドメインも対象になる。<br/><br/>`SSRF_PROXY_ALLOW_PRIVATE_IPS` と同じく対象を必要最小限に絞り、`envs/infrastructure/ssrf-proxy.env` で設定する。<br/><br/>例：`firecrawl.internal` |
 | `SSRF_DEFAULT_TIME_OUT` | `5` | プロキシされたリクエストのデフォルト全体タイムアウト（秒）。 |
 | `SSRF_DEFAULT_CONNECT_TIME_OUT` | `5` | デフォルト接続タイムアウト（秒）。 |
 | `SSRF_DEFAULT_READ_TIME_OUT` | `5` | デフォルト読み取りタイムアウト（秒）。 |
@@ -1940,7 +2154,7 @@ Compose の設定は `docker/.env` に記述してください。Compose は、�
 
 | 変数 | デフォルト値 | 説明 |
 |---|---|---|
-| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 起動する同梱サービスのコンテナを選ぶ。`postgresql` や `weaviate` など、同梱のデータベースとベクトルストアのプロファイルを含める。プロファイルが含まれていない同梱サービスは起動しない。<br/><br/>`collaboration` プロファイルは、専用の `api_websocket` コンテナを起動する。このプロファイルを削除するのは、`ENABLE_COLLABORATION_MODE` を `false` に設定する場合だけにする。 |
+| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 起動する同梱サービスのコンテナを選ぶ。`postgresql` や `weaviate` など、同梱のデータベースとベクトルストアのプロファイルを含める。プロファイルが含まれていない同梱サービスは起動しない。<br/><br/>`collaboration` プロファイルは、専用の `api_websocket` コンテナを起動する。このプロファイルを削除するのは、`ENABLE_COLLABORATION_MODE` を `false` に設定する場合だけにする。<br/><br/>`external-agents` プロファイルは、`worker_external_agents` を起動する。外部エージェントを有効にする手順は、[外部エージェント](#external-agents) を参照。 |
 | `EXPOSE_NGINX_PORT` | `80` | Nginx HTTP にマッピングされるホストポート。 |
 | `EXPOSE_NGINX_SSL_PORT` | `443` | Nginx HTTPS にマッピングされるホストポート。 |
 
@@ -1983,7 +2197,7 @@ Compose の設定は `docker/.env` に記述してください。Compose は、�
 | `PLUGIN_REMOTE_INSTALL_PORT` | `5003` | 提示されるデバッグ接続先のポート部分。<br/>デーモンが公開するデバッグポート（`EXPOSE_PLUGIN_DEBUGGING_PORT`）と一致している必要があります。Compose 構成では同じ変数から両方が設定されます。 |
 | `MARKETPLACE_ENABLED` | `true` | Dify マーケットプレイスのプラグイン機能を有効または無効にします。無効にすると、マーケットプレイスでのプラグインの閲覧・インストール画面への導線が非表示になります。API はマーケットプレイスからのプラグインのインストールとアップグレードを拒否します。定期アップグレードチェック（`ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK`）も停止します。<br/><br/>プラグインのバージョンも切り替えられなくなります。残りのマーケットプレイスへの導線もコンソールから消えます。対象は、ヘルプメニューの **クリエイターセンター**、ホームのテンプレート上部にある **もっと見る**、Go to Anything の `@plugin` スコープです。<br/><br/>テンプレートのインポート処理自体には影響しません。ただし、インポートしたテンプレートが、まだインストールしていないマーケットプレイスのプラグインに依存する場合があります。マーケットプレイスが無効な間は、その依存プラグインをインストールできません。インストール済みのプラグインはそのまま動作します。インストールポリシーで許可されている場合は、GitHub やローカルパッケージからも引き続きインストールできます。 |
 | `MARKETPLACE_API_URL` | `https://marketplace.dify.ai` | プラグインとテンプレートの閲覧・ダウンロード、プラグインのアップグレード確認に使う Marketplace API エンドポイント。<br/><br/>Dify API サービス、バックグラウンドワーカー、Web サービス、ユーザーのブラウザでこの URL を使用します。各実行環境からアクセスできる必要があります。 |
-| `MARKETPLACE_URL` | （空。Compose 構成では `https://marketplace.dify.ai` にフォールバック） | Marketplace リンクのベース URL。プラグイン詳細ページや「統合」ページの Marketplace 入口に使用します。Dify は Creator Center のガイドリンク生成にもこの値を使用します。<br/><br/>`MARKETPLACE_API_URL` とは用途が異なり、後者は Marketplace のデータとパッケージを提供する API エンドポイントです。 |
+| `MARKETPLACE_URL` | `https://marketplace.dify.ai` | Marketplace リンクのベース URL。プラグイン詳細ページや「統合」ページの Marketplace 入口に使用します。Dify は Creator Center のガイドリンク生成にもこの値を使用します。<br/><br/>`MARKETPLACE_API_URL` とは用途が異なり、後者は Marketplace のデータとパッケージを提供する API エンドポイントです。 |
 | `FORCE_VERIFYING_SIGNATURE` | `true` | プラグインインストール前に有効な署名を要求。改ざんまたは未署名のパッケージのインストールを防止します。 |
 | `PLUGIN_MAX_EXECUTION_TIMEOUT` | `600` | プラグイン実行タイムアウト（秒、プラグインデーモン側）。API 側の `PLUGIN_DAEMON_TIMEOUT` と一致させる必要があります。 |
 | `PIP_MIRROR_URL` | （空） | プラグインデーモンがプラグインの依存関係をインストールする際に使用するカスタム PyPI ミラー URL。高速インストールやエアギャップ環境に有用です。 |
@@ -2060,9 +2274,13 @@ Dify は Celery Beat を使用して、設定可能なスケジュールでバ�
 | `ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK` | `false` | TiDB Serverless クラスターのステータスを定期的に更新。 |
 | `ENABLE_HUMAN_INPUT_TIMEOUT_TASK` | `true` | 期限切れの人間の入力フォームを確認し、タイムアウトしたワークフローを再開または停止する。オフにすると、タイムアウトした実行は一時停止したままになる。ただし、期限を過ぎた応答は引き続き受け付けられない。 |
 | `HUMAN_INPUT_TIMEOUT_TASK_INTERVAL` | `1` | 期限切れの人間の入力フォームを確認する頻度（分）。 |
-| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | 会話削除のセーフティネット。削除された会話は即座に見えなくなり、メッセージと会話中にツールが生成したファイルはバックグラウンドジョブが削除します。エンドユーザーがアップロードしたファイルは保持されます。<br/><br/>このタスクは、クリーンアップが実行されなかった会話を定期的に再処理し、データの残留を防ぎます。 |
+| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | 会話削除のセーフティネット。削除された会話は即座に見えなくなり、メッセージと会話中にツールが生成したファイルはバックグラウンドジョブが削除します。エンドユーザーがアップロードしたファイルは保持されます。<br/><br/>このタスクは、クリーンアップが実行されなかった会話を定期的に再処理し、データの残留を防ぎます。削除された会話ごとに新しい Agent が保持していたサンドボックスデータについても、クリーンアップを再実行します。 |
 | `CONVERSATION_CLEANUP_TASK_INTERVAL` | `5` | タスクの実行頻度（分）。 |
-| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | 1 回のスイープで再処理する会話の最大数。 |
+| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | このタスクの 1 回の実行で、クリーンアップを再度キューに入れる会話の最大数。削除された会話に対する新しい Agent のサンドボックスデータにも、同じ上限が別枠で適用されます。そのため、1 回の実行でキューに入る件数は、最大でこの値の 2 倍になります。<br/><br/>実行されなかったクリーンアップが、定期実行で解消されるより速く溜まっていく場合は、値を引き上げてください。その分、1 回の実行でワーカーに送られる処理が増えます。 |
+| `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` | `false` | `true` にすると、匿名の利用者が Web アプリで作成した外部サービスへの接続のうち、`GUEST_CONNECTION_INACTIVITY_DAYS` で指定した日数以上使われていないものを削除します。`sys.user_id` で識別される埋め込みアプリの利用者も匿名として扱われます。<br/><br/>接続が削除された Web アプリの利用者は、次回アクセス時に改めて接続します。OAuth の接続の場合、Dify はプロバイダー側での認可の取り消しも試みます。API キーは Dify 上でのみ削除され、所有者がプロバイダー側で取り消すまで有効なままです。<br/><br/>初回の実行で、すでに期限を過ぎた匿名の接続をすべて削除します。そのため、有効にする前に `GUEST_CONNECTION_INACTIVITY_DAYS` を決めておいてください。`api` コンテナと `worker` コンテナを個別にアップグレードする場合は、すべてのアップグレードとデータベースマイグレーションが完了してから有効にしてください。<br/><br/>クリーンアップは `retention` キューで実行され、同梱のワーカーはこのキューをリッスンします。`CELERY_QUEUES` や `CELERY_WORKER_QUEUES` を独自に設定している場合は、`retention` を含めてください。 |
+| `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | 匿名の利用者が Web アプリで作成した接続は、この日数のあいだ使われないと、接続クリーンアップで削除されます。1 から 36500 の範囲で指定してください。使われていない接続を早めに削除するには値を小さくし、たまにしか使わない利用者が再接続する頻度を減らすには値を大きくします。<br/><br/>接続が使われたとみなされるのは、作成時、**再接続** または **API キーを置き換える** による更新時、実行中にその接続でツールを呼び出した時です。呼び出しが失敗した場合も含みます。アプリを開く操作、**アプリの利用を開始** のクリック、トークンの自動更新は含まれません。 |
+| `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | 接続クリーンアップの実行頻度（分）。1 から 1440 の範囲で指定してください。 |
+| `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | クリーンアップ時にデータベースから一度に読み込む接続の数。1 から 1000 の範囲で指定してください。各実行では、期限を過ぎた接続がなくなるまで読み込みを続けるため、この値は削除数の上限にはなりません。 |
 
 #### レコード保持とクリーンアップ
 

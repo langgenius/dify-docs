@@ -54,7 +54,7 @@ For each file in scope, in the docs repo:
 
 ```bash
 grep -anoE '\*\*[^*]+\*\*' <file>    # bolded terms, prints line:**term**
-grep -anE '^#{2,3} ' <file>          # section headings, prints line:## Heading
+grep -anE '^[[:space:]]*#{2,3} ' <file>   # section headings, including ones indented inside components, prints line:## Heading
 ```
 
 The `-a` flag is required: some legacy zh/ja pages contain stray NUL bytes, and without it grep prints only `Binary file … matches` and silently drops the term inventory.
