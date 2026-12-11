@@ -427,6 +427,10 @@ def _doc_values(raw: str) -> str:
     bt = re.match(r"^`(.*)`$", raw)
     if bt:
         return bt.group(1)
+    sourced = re.match(r"^`([^`]*)`\s*[(（]", raw)
+    if sourced:
+        # `value` (built from `REDIS_PASSWORD`): the stock value, then the setting it comes from
+        return sourced.group(1)
     if raw.startswith(("(", "（")):
         # (empty), (empty; falls back to...), (auto-generated), etc.
         # zh/ja pages write these with full-width parentheses: （空）

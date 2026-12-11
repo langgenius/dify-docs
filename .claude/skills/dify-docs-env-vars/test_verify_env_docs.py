@@ -256,13 +256,17 @@ class DocsParseTest(unittest.TestCase):
                 "### RESPECT_XFORWARD_HEADERS_ENABLED\n\n"
                 "Default: `true` on Docker Compose; `false` on source deployments\n\n"
                 "| `OCEANBASE_VECTOR_HOST` | `oceanbase` / `seekdb` | Host. |\n"
-                "| `DIFY_AGENT_REDIS_URL` | (empty; derives from `REDIS_PASSWORD`) | Redis. |\n",
+                "| `DIFY_AGENT_REDIS_URL` | (empty; derives from `REDIS_PASSWORD`) | Redis. |\n"
+                "| `DIFY_AGENT_INNER_API_URL` | `http://api:5001` (from `PLUGIN_DIFY_INNER_API_URL`) | API. |\n"
+                "| `DIFY_AGENT_PLUGIN_DAEMON_URL` | `http://plugin_daemon:5002`（来自 `PLUGIN_DAEMON_URL`） | Daemon. |\n",
                 encoding="utf-8",
             )
             docs = V["parse_mdx_docs"](str(page))
         self.assertEqual(docs["RESPECT_XFORWARD_HEADERS_ENABLED"], "true")
         self.assertEqual(docs["OCEANBASE_VECTOR_HOST"], "oceanbase` / `seekdb")
         self.assertEqual(docs["DIFY_AGENT_REDIS_URL"], "")
+        self.assertEqual(docs["DIFY_AGENT_INNER_API_URL"], "http://api:5001")
+        self.assertEqual(docs["DIFY_AGENT_PLUGIN_DAEMON_URL"], "http://plugin_daemon:5002")
 
 
 DOCS = """\

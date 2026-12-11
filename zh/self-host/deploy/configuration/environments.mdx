@@ -406,7 +406,7 @@ COMPOSE_PROFILES=weaviate,mysql,collaboration
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DB_TYPE` | `postgresql` | 数据库类型。支持的值：`postgresql`、`mysql`、`oceanbase`、`seekdb`。TiDB 等 MySQL 兼容数据库可使用 `mysql`。 |
+| `DB_TYPE` | `postgresql` | 数据库类型。支持的值：`postgresql`、`mysql`、`oceanbase`、`seekdb`。TiDB 等 MySQL 兼容数据库可使用 `mysql`。<br/><br/>使用自己的 MySQL 服务器且开启了二进制日志时，需将 `binlog_format` 设为 `ROW` 或 `MIXED`。自带的 MySQL 无需改动。<br/><br/>自 1.21.0 起，Dify 打开的每个 MySQL 会话都使用 `READ COMMITTED` 隔离级别，而在 `binlog_format=STATEMENT` 下，MySQL 会拒绝该隔离级别下的写入。 |
 | `DB_USERNAME` | `postgres` | 数据库用户名。在连接字符串中进行 URL 编码，因此特殊字符可以安全使用。 |
 | `DB_PASSWORD` | `difyai123456` | 数据库密码。在连接字符串中进行 URL 编码，因此 `@`、`:`、`%` 等字符可以安全使用。 |
 | `DB_HOST` | `db_postgres` | 数据库服务器主机名。 |
@@ -549,6 +549,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `CELERY_SENTINEL_MASTER_NAME` | （空） | 哨兵服务名称（Master Name）。 |
 | `CELERY_SENTINEL_PASSWORD` | （空） | 哨兵认证密码。与 `REDIS_SENTINEL_PASSWORD` 分开；如果缓存和任务队列使用不同的哨兵集群，两者可以不同。 |
 | `CELERY_SENTINEL_SOCKET_TIMEOUT` | `0.1` | 连接哨兵的超时时间（秒）。 |
+| `CELERY_BROKER_SOCKET_TIMEOUT` | （空） | Celery 访问 Redis broker 时，建立连接或单次 Socket 读写最多等待的秒数，超时即放弃。单机模式和哨兵模式都适用。<br/><br/>不设超时时，如果防火墙、负载均衡器或 Redis 故障转移静默断开了 broker 连接，任务发布可能会卡住数分钟。请求或任务在提交文档索引、发送邮件等后台任务时，也会随发布一起卡住。`REDIS_SOCKET_TIMEOUT` 不作用于这些连接。<br/><br/>在 `envs/core-services/api-worker.env` 中设置，让 API、Worker 和 Beat 使用同一个值。<br/><br/>如需保持不超时，不设置即可：删除或注释掉这一行。不要写成空值：`CELERY_BROKER_SOCKET_TIMEOUT=` 会导致配置校验失败，API、Worker 和 Beat 无法启动。 |
 | `CELERY_TASK_ANNOTATIONS` | `null` | 为特定任务应用运行时设置（例如速率限制）。格式：JSON 字典。示例：`{"tasks.add": {"rate_limit": "10/s"}}`。大多数用户不需要此设置。 |
 
 ### CORS 配置
@@ -566,7 +567,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 
 ### Dify CLI 与编程 API
 
-[Dify CLI](/zh/cli/get-started)（`difyctl`）和 [个人访问令牌](/zh/cli/personal-access-tokens) 默认开启。如需同时关闭两者，将 `OPENAPI_ENABLED` 设为 `false`。
+[Dify CLI](/zh/cli/get-started)（`difyctl`）、[个人访问令牌](/zh/cli/personal-access-tokens)，以及供编码 Agent 连接的 [MCP 端点](/zh/cli/connect-over-mcp) 默认开启。如需全部关闭，将 `OPENAPI_ENABLED` 设为 `false`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
@@ -575,8 +576,22 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | 允许发起设备流登录的 OAuth 客户端 ID，逗号分隔。<br/>新增 ID 即可接入其他客户端，无需改代码；移除 `difyctl` 会让 CLI 登录报 `unsupported_client`。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` 登录的有效天数，从登录时起算。可设为 1～365，超出范围时自动取最接近的边界值。<br/>修改后仅对新登录生效。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | 允许跨域调用 `/openapi/v1/*` 的浏览器来源，逗号分隔。<br/>为空表示全部拒绝：标准部署下没有影响，CLI 等非浏览器客户端也不受 CORS 限制。 |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `60` | 每个 `difyctl` 登录或个人访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多副本间共享。<br/>超限返回 429 并附 `Retry-After` 头。设为 `0` 可关闭限流。 |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录或个人访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 单个浏览器会话每小时可批准或拒绝的设备流登录次数。<br/>超出后批准请求返回 429，需等待窗口重置。不能设为 `0`。 |
+| `OPENAPI_MCP_ENABLED` | `true` | 开启 MCP 端点 `/openapi/v1/mcp`，同时开启 [文件传输](#文件传输)。仅在 `OPENAPI_ENABLED` 为 `true` 时生效。<br/><br/>设为 `false` 可关闭 MCP 端点，同时保留 `/openapi/v1/*` 的其余部分。此时该端点返回 404。文件传输请求，以及要求以传输方式返回文件结果的操作，都会返回 503 `file_transfers_disabled`。`difyctl` 不使用文件传输，因此仍可正常使用。 |
+| `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 单次 MCP 工具调用返回给编码 Agent 的结果长度上限，单位为字符。超出部分会被截掉，并附上一条提示，让 Agent 缩小请求范围。`dify_skill` 工具的结果从不截断。<br/><br/>整个结果都计入此上限，因此即使应用的 DSL 比上限略短，也可能被截断。Agent 读不全应用的 DSL，就无法安全地修改该应用。如果 Agent 改不了较大的应用，可调高此上限。 |
+| `RUN_JOB_TTL_SECONDS` | `86400` | 运行作业状态在 Redis 中的保留时长，单位为秒，从最后一次变更算起（默认 24 小时）。运行作业是在后台启动的应用运行，调用方之后可等待其完成，或将其停止。<br/><br/>MCP 端点以这种方式启动所有 Workflow 和 Chatflow 应用的运行，其他 `/openapi/v1/*` 调用方也可选择这种方式。<br/><br/>状态过期后，等待或停止该作业都会返回 404 `job_not_found`。调低可更早释放 Redis 内存，但调用方取回结果的时间窗口也会缩短。<br/><br/>调用方启动、等待或停止作业时，如果运行正停在人工介入表单上，该运行会在表单可提交期间一直保留，这段时长由 [`HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS`](#human_input_global_timeout_seconds) 设定。<br/><br/>运行如果在调用方最后一次调用之后才暂停，只会保留此值设定的时长，除非调用方在它暂停期间再次调用。 |
+
+#### 文件传输
+
+编码 Agent 和其他 `/openapi/v1/*` 调用方借助文件传输，可以只上传一次文件，再把文件 ID 传给操作；也可以通过下载链接接收文件结果。文件传输仅在 `OPENAPI_MCP_ENABLED` 为 `true` 时可用。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `FILE_TRANSFER_TTL_SECONDS` | `1800` | 传输 ID 保持有效的秒数（默认 30 分钟）。过期的传输会连同其文件一并删除。<br/><br/>调高此值，Agent 从上传文件到使用文件之间的时间更宽裕，文件的保存时间也会更长。 |
+| `FILE_TRANSFER_MAX_BYTES` | `33554432` | 单次传输可容纳的最大文件大小，单位为字节（默认 32 MiB），也是文件夹解压后的大小上限。单个请求所用传输的总大小同样受此限制。Dify 会拒绝超出限制的上传，返回 413 `upload_too_large`。<br/><br/>文件既要符合此限制，也要符合使用它的那项操作的限制，才能通过。运行、单节点测试、文件上传和人工介入表单提交会按文件类型套用相应的上传限制，例如文档对应 `UPLOAD_FILE_SIZE_LIMIT`。<br/><br/>通过 MCP 导出 Skill 时，如果 Skill 包超过此限制，导出会失败。<br/><br/>如果要将此值调到约 100 MiB 以上，还需调高 `NGINX_CLIENT_MAX_BODY_SIZE`（默认 `100M`），否则 Nginx 会在上传到达 Dify 之前将其拒绝，返回的是 Nginx 的 413，而不是 `upload_too_large`。每个 API 进程最多可同时在内存中存放 `FILE_TRANSFER_MAX_ACTIVE` × 3 × 此值的数据（默认值下为 192 MiB）。 |
+| `FILE_TRANSFER_MAX_PER_OWNER` | `20` | 单个账户或单个令牌同时可持有的未过期传输数上限。达到上限时，新建传输会先删除已过期的传输来腾出空间，仍不够时再删除最早的未过期传输。<br/><br/>如果处理大量文件的 Agent 丢失了之前上传的传输，可调高此值。 |
+| `FILE_TRANSFER_MAX_ACTIVE` | `2` | 单个 API 进程中可同时处理传输数据的请求数。`SERVER_WORKER_AMOUNT` 设定的每个进程分别计算此限制。超出限制的请求会收到 429 `transfers_busy`。<br/><br/>如果 Agent 在高负载下经常收到 `transfers_busy`，可调高此值。每个获准处理的请求都会把文件放在内存里，并占用所在进程 `SERVER_WORKER_CONNECTIONS` 中的一个连接，所以上限越高，内存和连接占用越多。 |
 
 ### 文件存储配置
 
@@ -1382,6 +1397,21 @@ Dify 通过邮件发送账户邀请、密码重置、登录验证码和人工介
 | `ALLOW_CREATE_WORKSPACE` | `false` | 为不属于任何工作空间的账户自动创建工作空间，作用于自助注册及邮箱验证码或 OAuth 登录。设为 `false` 时，这类账户需等待工作空间邀请。设置向导创建的管理员工作空间不受影响。 |
 | `ENABLE_CHANGE_EMAIL` | `true` | 允许用户在账户设置页修改账户邮箱。修改流程通过邮件验证码确认，因此需要配置邮件发送。设为 `false` 可锁定账户邮箱，例如需要与外部目录保持一致时。 |
 
+#### 应用用户授权
+
+调用第三方服务的工具节点通常以工作空间凭据运行，凭据只需配置一次，供应用的所有使用者共用。
+
+开发者也可让节点改用每位 Web 应用用户自己的账号访问该服务。Web 应用用户通过 OAuth 登录或输入 API 密钥，在 Web 应用中连接自己的账号。之后，工具访问的就是该用户自己的数据，例如他的日历。
+
+如需让开发者使用 Web 应用用户自己的账号，在 `docker/envs/core-services/api-worker.env` 中将 `CONSOLE_END_USER_AUTH_ENABLED` 设为 `true`。`END_USER_AUTH_ALLOW_ANONYMOUS` 保持默认值 `true`，Web 应用用户才能连接账号。
+
+连接会一直保留，直到 Web 应用用户自行移除。如需定期删除闲置连接，在 [定时任务配置](#定时任务配置) 中开启 `ENABLE_GUEST_CONNECTION_CLEANUP_TASK`。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `CONSOLE_END_USER_AUTH_ENABLED` | `false` | 设为 `true` 后，工具节点可用每位 Web 应用用户自己的第三方账号代替工作空间凭据运行。开发者在工作室中逐个节点选择 [**应用用户**](/zh/self-host/use-dify/nodes/tool-node-authorization#应用用户（app-user）) 来启用。<br/><br/>改回 `false` 后，工作室中不再显示该选项。已发布的应用如果要求 Web 应用用户连接账号，仍会照常要求。要禁止 Web 应用用户连接账号，将 `END_USER_AUTH_ALLOW_ANONYMOUS` 设为 `false`。 |
+| `END_USER_AUTH_ALLOW_ANONYMOUS` | `true` | 在要求连接账号的应用中，允许 Web 应用用户连接自己的第三方账号。在 Community Edition 中，Web 应用用户不登录，因此全部算作匿名用户。<br/><br/>设为 `false` 可禁止 Web 应用用户连接账号。 |
+
 #### LLMOps 追踪投递
 
 应用运行的追踪数据由后台任务投递给所配置的 LLMOps 供应商（Langfuse、LangSmith、Arize/Phoenix 等）。使用 Docker Compose 部署时，在 `docker/envs/core-services/api-worker.env` 中设置这些变量。
@@ -1414,6 +1444,17 @@ Dify 通过邮件发送账户邀请、密码重置、登录验证码和人工介
 |---|---|---|
 | `WORKFLOW_GENERATION_TIMEOUT_MS` | `180000` | 界面等待一次 `/create` 或 `/refine` 应用生成的时长。由 web 容器读取。 |
 | `WORKFLOW_GENERATOR_NODE_BUILDER_MAX_WORKERS` | `6` | 单次 `/create` 或 `/refine` 生成请求中，并发构建节点配置的 LLM 调用上限。 |
+
+#### App Builder
+
+使用 Docker Compose 部署时，在 API、Worker 和 Celery Beat 共用的 `docker/envs/core-services/api-worker.env` 中设置这些变量。
+
+| 变量 | 默认值 | 描述 |
+|:---|:---|:---|
+| `DIFY_BUILDER_ENABLED` | `false` | 设为 `true` 可在控制台中启用 App Builder。 |
+| `DIFY_BUILDER_MAX_ADVANCE_SECONDS` | `600` | App Builder 每项任务的执行时限（秒），例如规划、应用更改或测试。必须为正数。如果任务尚未完成就超时，可增大此值。<br/><br/>达到此时限后，任务会超时。如果再过 30 秒仍在运行，其 Worker 进程会被终止。此限制不包括等待用户输入的时间，也不是整个对话的时限。 |
+| `ENABLE_DIFY_BUILDER_RECONCILER` | `false` | 设为 `true` 后，App Builder 任务中断时会通知已连接的客户端。需要 Celery Beat 和处理 `dify_builder` 队列的 Worker。用户可以重试中断的任务。 |
+| `DIFY_BUILDER_RECONCILE_INTERVAL` | `5` | 当 `ENABLE_DIFY_BUILDER_RECONCILER` 为 `true` 时，检查中断会话的间隔（分钟）。必须为正数。值越小，发现中断越快，但后台检查也会更频繁。 |
 
 #### 令牌与邀请
 
@@ -1464,12 +1505,25 @@ API 和 Worker 进程按这些限制检查代码执行节点和模板转换节�
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `WORKFLOW_MAX_EXECUTION_STEPS` | `500` | 每次工作流运行的最大节点执行数。工具节点调用工作流工具时，工具内部的节点也计入。超过此值将终止工作流。 |
-| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | 每次工作流运行的最大实际运行时间（秒）。超过此值将终止工作流。<br/><br/>与 `APP_MAX_EXECUTION_TIME` 配对的外层限制（两者默认均为一小时）：请同时增大两者。如果你使用 Agent，还需保持不低于 Agent 的运行时限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）。 |
+| `WORKFLOW_MAX_EXECUTION_TIME` | `3600` | 每次工作流运行的最大实际运行时间（秒）。超过此值将终止工作流。<br/><br/>此值与 `APP_MAX_EXECUTION_TIME` 配对，同为外层限制，默认均为一小时，需同时调高两者。如果你使用 Agent，还需让这两个限制都不低于 Agent 的运行时限（`DIFY_AGENT_RUN_TIMEOUT_SECONDS`）。<br/><br/>此值同时也是 `EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS` 的上限。要给外部 Agent 超过 1 小时的时间，需将此值和时间预算一起调高。 |
 | `WORKFLOW_CALL_MAX_DEPTH` | `5` | 嵌套工作流调用工作流的最大深度。防止无限递归。 |
-| `MAX_VARIABLE_SIZE` | `204800` | 单个工作流变量的最大大小（字节，200 KB）。 |
+| `MAX_VARIABLE_SIZE` | `204800` | 单个工作流变量的最大大小（字节，200 KB）。<br/><br/>Agent 节点发给外部 Agent 的任务文本也受此限制：文本超出时，节点失败并报 `input_variable_too_large`，且不会发出任何内容。 |
 | `WORKFLOW_FILE_UPLOAD_LIMIT` | `10` | 单个文件上传字段（如用户输入节点的 File List）中最大文件数设置的上限。节点面板的最大文件数滑块以此值为上限；调高此值可允许更大的单字段配置。 |
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | 工作流节点执行记录的存储位置。`rdbms` 将所有内容存储在数据库中。`hybrid` 将新数据存储在对象存储中，并从两者读取。 |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | 导出 DSL 文件时加密数据集 ID。设为 `false` 以导出明文 ID，便于跨环境导入。 |
+
+#### Agent 节点工具调用记录
+
+新 Agent 节点的工具调用会保存下来，显示在 Dify 的运行追踪中。节点每执行一次（例如循环或迭代中的一轮），保存的内容受以下两项限制。直接在 **Agents** 中运行的 Agent，以及运行外部 Agent 的 Agent 节点，不受这两项限制。
+
+超出限制不影响节点调用工具，只会截断 Dify 保存的内容。调高任一限制，都可能让数据库中的节点执行记录变大。
+
+两项都在 `envs/core-services/api-worker.env` 中设置，让 API 和 Worker 使用相同的值。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `AGENT_V2_ACTION_LOG_MAX_COUNT` | `100` | Agent 节点单次执行最多保存的工具调用数。 |
+| `AGENT_V2_ACTION_LOG_MAX_BYTES` | `262144` | Agent 节点单次执行最多保存的工具调用大小，单位为字节（默认 256 KiB）。大多数中文、日文等非 ASCII 字符，每个按 6 字节计算。<br/><br/>无论此值是多少，每条工具输入、输出和错误信息都会在 16,384 个字符处截断。<br/><br/>如果运行追踪中该节点的工具调用缺少输入或输出、错误信息显示不全，或者不到 `AGENT_V2_ACTION_LOG_MAX_COUNT` 次就已截止，可调高此值。 |
 
 #### 工作流存储仓库
 
@@ -1578,17 +1632,21 @@ Dify 的所有出站 HTTP 请求（HTTP 节点、图片下载等）都通过代�
 
 如果在新版节点投入使用后将其关闭，已发布的工作流仍会继续运行并发送请求，但请求中的链接会打开「未找到」页面。包含新版节点的工作流将无法在编辑器中运行，也无法发布。
 
-## 新版 Agent
+## 新版 Dify Agent {#agent-new}
 
-新 Agent 在 Docker Compose 部署中以额外服务运行：一个 Agent 后端、一个沙箱，以及供沙箱使用的专用出站代理。设置好 [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) 后，它们都会随 `docker compose up` 启动。该功能默认启用，且大部分设置会从现有的 Compose 配置中自动推导，因此通常只需关注下面这几个变量。
+在 Docker Compose 部署中，新 Agent 以额外的服务运行，包括 Agent 后端、沙箱，以及沙箱专用的出站代理。设置好 [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token) 后，它们都会随 `docker compose up` 启动。
+
+沙箱要执行命令，宿主机还需运行 Linux 5.13 或更高版本，并已启用 Landlock。使用其他内核时有哪些选择，详见 [`SHELLCTL_ENABLE_PATH_ISOLATION`](#shellctl_enable_path_isolation)。
+
+该功能默认启用，且大部分设置会从现有的 Compose 配置中自动推导，因此通常只需关注下面这几个变量。
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
 
 默认值：（自带默认值中的开发密钥，生产环境必须替换）
 
-Agent 后端的根密钥，用于派生内部令牌所需的密钥。这些令牌包括沙箱内 Agent 回调后端时用于认证的 Bearer 令牌。
+生产环境使用前务必替换自带的默认值。它是一个公开的开发密钥，任何人都能用它伪造 Agent 的回调令牌。
 
-自带的默认值是一个公开的开发密钥。任何知道该密钥的人都能伪造这些令牌，因此生产环境使用前务必替换。
+[通道模式](#dify_agent_stub_channel_mode) 为 `direct` 时，或为 `auto` 且从隧道回退时，沙箱内 Agent 会直接调用 Agent 后端，并出示这些令牌。使用 `tunnel` 模式时不需要此密钥。
 
 值必须是不带填充的 base64url 文本，且解码后恰好为 32 字节；值格式错误时，Agent 后端将拒绝启动。
 
@@ -1626,19 +1684,15 @@ openssl rand -hex 32
 
 默认值：`true`（Docker Compose）
 
-在 Web 界面中显示新 Agent：主导航中的 **Agents** 项，以及 Workflow 应用节点选择器中的新 Agent 节点。它取代了旧设置 `ENABLE_AGENT_V2`，后者在当前 Compose 文件下不再起作用。
+在 Web 界面中显示新 Agent：主导航中出现 **Agents** 项；Workflow 和 Chatflow 应用的节点选择器中，新 Agent 节点取代经典 Agent 节点。
 
-在 `docker/envs/core-services/web.env` 中将其设为 `false`，可隐藏新 Agent 并回退到经典 Agent 节点；改回 `true` 即可重新显示。无论哪种情况，都要重建 web 容器，然后强制刷新浏览器：
+在 `docker/envs/core-services/web.env` 中将其设为 `false`，可隐藏新 Agent 并回退到经典 Agent 节点。修改后，重建 web 容器，然后强制刷新浏览器：
 
 ```bash
 docker compose up -d web
 ```
 
-### NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW
-
-默认值：`false`
-
-设为 `true` 后，Chatflow 应用的节点选择器中也会出现新 Agent 节点。仅在 `NEXT_PUBLIC_ENABLE_AGENT_V2` 为 `true` 时生效。
+此变量取代了旧设置 `ENABLE_AGENT_V2` 和 `NEXT_PUBLIC_ENABLE_AGENT_V2_IN_CHATFLOW`：前者在当前 Compose 文件下不再起作用，后者 Dify 已不再读取。
 
 ### UPLOAD_SKILL_FILE_SIZE_LIMIT
 
@@ -1684,7 +1738,7 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DIFY_AGENT_REDIS_URL` | （空；由 `REDIS_PASSWORD` 推导） | Agent 后端存储运行状态的 Redis 连接；Compose 默认指向打包的 `redis` 的 2 号数据库。 |
+| `DIFY_AGENT_REDIS_URL` | `redis://:difyai123456@redis:6379/2`（根据 `REDIS_PASSWORD` 生成） | Agent 后端存储运行状态的 Redis 连接。 |
 | `DIFY_AGENT_REDIS_PREFIX` | `dify-agent` | Agent 后端 Redis 键的前缀。 |
 | `DIFY_AGENT_SHUTDOWN_GRACE_SECONDS` | `30` | Agent 后端停止时，等待进行中的运行结束的时长（秒）。 |
 | `DIFY_AGENT_RUN_RETENTION_SECONDS` | `7200` | 每次 Agent 运行的记录和事件流在 Redis 中保留的秒数，从最后一次写入算起（默认 2 小时）。调低可更早释放 Redis 内存，但连接中断后可回放事件的时间也会缩短。 |
@@ -1695,28 +1749,49 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 | `DIFY_AGENT_RUN_TIMEOUT_SECONDS` | `3600` | 单次 Agent 运行中，模型调用和工具执行的总时限。超时的运行会失败，错误为 `agent_run_limit_exceeded`。<br/><br/>API 侧的 `APP_MAX_EXECUTION_TIME` 与 `WORKFLOW_MAX_EXECUTION_TIME`（默认 `3600`）若设得低于此值，会更早终止运行。在 `local` 后端下，高于 1 小时的值会生效：如需更长的运行时间，同时调高此值和 API 侧的两项限制。在 `e2b` 后端下，沙箱自身的 `DIFY_AGENT_E2B_ACTIVE_TIMEOUT_SECONDS`（上限 3600）仍然生效，因此 E2B 上的运行最长仍为 1 小时。<br/><br/>此变量替代旧的 `AGENT_BACKEND_RUN_TIMEOUT_SECONDS`，后者已不再读取。 |
 | `AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS` | `30` | 与 Agent 后端单个 SSE 连接的读取超时时间。 |
 | `AGENT_BACKEND_STREAM_MAX_RECONNECTS` | `3` | Agent 后端流中断后，API 判定运行失败前的最大重连次数。 |
-| `DIFY_AGENT_PLUGIN_DAEMON_URL` | （空；由 `PLUGIN_DAEMON_URL` 推导） | Agent 后端调用工具所经过的插件守护进程地址。 |
+| `DIFY_AGENT_PLUGIN_DAEMON_URL` | `http://plugin_daemon:5002`（取自 `PLUGIN_DAEMON_URL`） | Agent 后端调用工具所经过的插件守护进程地址。 |
 | `DIFY_AGENT_PLUGIN_DAEMON_API_KEY` | （空；由 `PLUGIN_DAEMON_KEY` 推导） | 插件守护进程的凭据。使用 Docker Compose 时，改为在 `docker/.env` 中设置 `PLUGIN_DAEMON_KEY`。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_CONNECT_TIMEOUT` | `10` | Agent 服务对外 HTTP 调用（如工具与插件流量）的连接超时（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_READ_TIMEOUT` | `600` | 读取超时（秒）；默认较宽松，以便较慢的工具响应和大文件下载能够完成。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_WRITE_TIMEOUT` | `30` | 对外请求的写入超时（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_POOL_TIMEOUT` | `10` | 请求等待连接池空闲连接的时长（秒）。 |
 | `DIFY_AGENT_OUTBOUND_HTTP_MAX_CONNECTIONS` | `100` | Agent 服务对外 HTTP 的连接池大小。 |
-| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `20` | 保留供复用的空闲连接数。 |
-| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `30` | 空闲连接在关闭前保留的秒数。 |
-| `DIFY_AGENT_INNER_API_URL` | （空；由 `PLUGIN_DIFY_INNER_API_URL` 推导） | Agent 后端内部调用的 Dify API 地址。 |
+| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `4` | 保留供复用的空闲连接数。 |
+| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `5` | 空闲连接在关闭前保留的秒数。 |
+| `DIFY_AGENT_INNER_API_URL` | `http://api:5001`（取自 `PLUGIN_DIFY_INNER_API_URL`） | Agent 后端内部调用的 Dify API 地址。 |
 | `DIFY_AGENT_INNER_API_KEY` | （空；由 `PLUGIN_DIFY_INNER_API_KEY` 推导） | 回调 Dify API 的插件接口时使用的凭据。必须与 API 服务的 `INNER_API_KEY_FOR_PLUGIN` 一致，而非 `INNER_API_KEY`。<br/><br/>使用 Docker Compose 时，改为在 `docker/.env` 中设置 `PLUGIN_DIFY_INNER_API_KEY`。 |
 | `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` | `http://local_sandbox:5004` | 内置沙箱服务的地址。它替代了旧变量 `DIFY_AGENT_SHELLCTL_ENTRYPOINT`：此变量未设置或为空时，Compose 仍会读取旧变量。 |
 | `EXPOSE_LOCAL_SANDBOX_PORT` | `5004` | [源码部署](/zh/self-host/deploy/advanced-deployments/local-source-code) 所用的中间件栈将 Agent 沙箱发布到宿主机的端口，供从源码运行的 Agent 后端通过 `http://localhost:5004` 访问。在该栈的 `middleware.env` 中设置；改动后，需将 Agent 后端 `.env` 中的 `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` 指向新端口。<br/><br/>仅适用于中间件栈。完整的 Compose 栈将沙箱保留在内部网络中。 |
-| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | 沙箱内 Agent 回调 Agent 后端的地址。使用内置的 `local` 沙箱时保持默认值即可。<br/><br/>在 `openshell` 后端下，沙箱无法解析 Compose 服务名。需将其设为沙箱可访问、且能路由到 Agent 后端 `/agent-stub` 路径的地址。<br/><br/>5050 端口还提供启动 Agent 运行的 API，因此只对外暴露这一路径，例如通过反向代理。 |
+| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | 沙箱内的 Agent 回调 Agent 后端时使用的地址。[通道模式](#dify_agent_stub_channel_mode) 为 `direct` 时，以及 `auto` 模式下沙箱无法建立隧道时，会用到它。`tunnel` 模式不会调用此地址。使用内置的 `local` 沙箱时保持默认值即可。<br/><br/>`e2b` 和 `openshell` 后端上的沙箱无法解析 Compose 服务名。使用 `direct` 模式，或 `auto` 模式回退到直连时，需将其设为沙箱可访问、且能路由到 Agent 后端 `/agent-stub` 路径的地址。5050 端口还提供启动 Agent 运行的 API，因此只对外暴露这一路径，例如通过反向代理。<br/><br/>无论哪种模式，路径都须为 `/agent-stub` 或留空，留空即视为 `/agent-stub`。路径为其他值时，Agent 后端无法启动。 |
 | `DIFY_AGENT_SANDBOX_FILES_BASE_URL` | `http://api:5001` | 沙箱内 Agent 进行文件传输时使用的 Dify API 地址。Docker Compose 部署保持默认即可；使用远程沙箱后端时，需填写可公网访问的 Dify 地址。 |
 | `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` | `240` | API 从 Agent 沙箱取文件时的等待时长，超时则传输失败。应高于 Agent 侧的 `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS`。 |
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | API 等待 Agent 后端传输 home snapshot（捕获、删除快照，以及启动需要恢复快照的运行）的时长。<br/><br/>如果 home 环境较大的 Agent 在应用构建或启动运行时失败，可调大该值。 |
 | `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` | `210` | 沙箱中负责输出该文件的命令可运行的时长。默认值低于 API 侧超时，以便先呈现 Agent 自身的错误。 |
 | `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` | `50` | 沙箱中的 Agent 向 Dify 回传单个文件的大小上限（MiB），例如它为回复生成的文件。<br/><br/>插件工具以原始文件内容返回给 Agent 的每个文件，也受此上限约束。文件超出上限时，Agent 收到的是一条 `Tool media unavailable` 提示。 |
-| `SHELLCTL_ENABLE_PATH_ISOLATION` | `true` | 通过内核级 Landlock 机制限制沙箱可读写的路径。需要 Linux 5.19 及以上，并已启用 Landlock。<br/><br/>自 1.18.0 起，如果 Landlock 无法生效，沙箱会拒绝执行任何命令。内核版本较低时，可升级内核，或将此变量设为 `false`，不加这些限制运行。<br/><br/>在 `docker/envs/core-services/local-sandbox.env` 中设置；`docker/.env` 中的值不会传给沙箱容器。 |
 | `DIFY_AGENT_SHELL_REDACT_PATTERNS` | （空） | JSON 正则数组，命中的内容会在 Agent 读取命令行输出前被遮盖，用于保护 API 密钥等机密。Agent 的内部令牌始终会被遮盖。 |
 | `LOGFIRE_CONSOLE` | `false` | 调试时设为 `true`，Agent 后端会把自身的请求、对外 HTTP 调用和 Redis 的 span 输出到容器日志。与 [轨迹导出](#agent-轨迹导出) 无关，轨迹导出从不往这里输出。<br/><br/>自 1.18.0 起，Agent 运行的 span 不再出现在此日志中；要跟踪 Agent 运行，请使用轨迹导出。 |
+
+### SHELLCTL_ENABLE_PATH_ISOLATION
+
+默认值：`true`
+
+借助 Linux Landlock 限制内置沙箱可读写的路径。先确认宿主机内核属于以下哪种情况：
+
+- **Linux 版本低于 5.13，或未启用 Landlock**：沙箱拒绝执行所有命令，每条命令都以退出码 125 结束。升级内核或启用 Landlock 后，命令即可在路径限制下运行。
+
+  将此变量设为 `false` 也能让命令运行，但不再有任何路径限制。仅在无法更改内核的宿主机上使用 `false`。
+- **Linux 5.13～5.18**：路径限制生效，但将文件重命名或硬链接到另一个目录会失败，即使在 Agent 的 home 目录和工作目录内也是如此。
+
+  大多数工具会改为复制文件，`mv` 就是这样做的；但必须依赖重命名本身的工具，以及跨目录保留硬链接的复制操作，可能会失败。如果 Agent 需要的某个工具因此失败，升级到 Linux 5.19 或更高版本。
+- **Linux 5.19 或更高版本**：完全支持 Landlock。
+
+此变量和下方的路径列表都在 `docker/envs/core-services/local-sandbox.env` 中设置；`docker/.env` 中的值不会传给沙箱容器。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `SHELLCTL_LANDLOCK_RO_PATHS` | `/usr,/bin,/sbin,/lib,/lib64,/etc,/proc,/opt/dify-agent-tools,/opt/homebrew,/snap` | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，沙箱可只读访问的路径，以逗号分隔。如果 Agent 运行的工具读取此列表以外的路径失败，将该路径加入列表。<br/><br/>只要设置了此变量，即使设为空值，也会整体替换默认列表，因此需保留仍要用到的默认路径。列表为空可能导致所有命令都无法运行。 |
+| `SHELLCTL_LANDLOCK_RW_PATHS` | （空） | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，除 Agent 的 home 目录和工作目录外，沙箱还可读写的路径，以逗号分隔。如果 Agent 运行的工具向这些目录以外的路径写入失败，将该路径加入此变量。<br/><br/>即使在 Linux 5.19 或更高版本上，这些路径中的文件也无法重命名或硬链接到其他目录，因此工具需要移动的文件应放在 Agent 的 home 目录或工作目录中。 |
+| `SHELLCTL_LANDLOCK_RW_DEV_PATHS` | `/dev/null,/dev/zero,/dev/urandom,/dev/random,/dev/tty` | `SHELLCTL_ENABLE_PATH_ISOLATION` 为 `true` 时，沙箱可读写的设备文件，以逗号分隔。如果 Agent 运行的工具需要未列出的设备，将其加入列表。<br/><br/>只要设置了此变量，即使设为空值，也会整体替换默认列表，因此需保留仍要用到的默认设备。 |
 
 ### DIFY_AGENT_RUNTIME_BACKEND
 
@@ -1728,7 +1803,9 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 - `e2b`：每个 Agent 的沙箱运行在一台 [E2B](https://e2b.dev) 云虚拟机中，隔离性比内置容器更强。
 - `openshell`：通过你自行运维的 NVIDIA OpenShell 网关，让沙箱运行在你自己的基础设施上。Agent 不会跨对话保留文件和已安装的工具。不过，在构建对话中点击 **应用** 仍会保存 Agent 的配置，包括在配置面板中添加的文件。
 
-此变量和两个回调地址（`DIFY_AGENT_STUB_API_BASE_URL` 与 `DIFY_AGENT_SANDBOX_FILES_BASE_URL`）都在 `envs/core-services/dify-agent.env` 中设置。
+此变量和远程沙箱回调的两个地址都在 `envs/core-services/dify-agent.env` 中设置。
+
+远程沙箱始终需要能访问 `DIFY_AGENT_SANDBOX_FILES_BASE_URL`。只有在直接回调时，才需要能访问 `DIFY_AGENT_STUB_API_BASE_URL`：[`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) 为 `direct` 时，或为 `auto` 且发生回退时。
 
 每种远程后端各有一组专用变量：
 
@@ -1739,8 +1816,8 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DIFY_AGENT_E2B_API_KEY` | （空；回退到 `E2B_API_KEY`/`E2B_API_TOKEN`） | E2B 账户密钥；`e2b` 后端必填。 |
-| `DIFY_AGENT_E2B_TEMPLATE` | `difys-default-team/dify-agent-local-sandbox` | Agent 运行所用的 E2B 沙箱模板。 |
+| `DIFY_AGENT_E2B_API_KEY` | （空；回退到 `E2B_API_KEY`/`E2B_API_TOKEN`） | E2B 账户密钥；`e2b` 后端必填。密钥须来自位于 `us-east-1` 的 E2B 项目。 |
+| `DIFY_AGENT_E2B_TEMPLATE` | `difys-default-team/dify-agent-local-sandbox` | Agent 运行所用的 E2B 沙箱模板。将默认值换成与你的 Dify 版本对应的 Dify 公共模板，例如 `dify-public-template-space/dify-agent-sandbox:1.21.0`。升级 Dify 时一并更新标签。 |
 | `EXPOSE_AGENT_BACKEND_PORT` | `15050` | `docker-compose.e2b.yaml` 叠加文件将 Agent 后端（容器端口 `5050`）发布到宿主机的端口。宿主机上 15050 已被占用时改用其他端口。 |
 | `DIFY_AGENT_E2B_ACTIVE_TIMEOUT_SECONDS` | `3600` | 单个 E2B 沙箱保持活跃的时长，覆盖一次完整的 Agent 运行。3600 同时是硬上限，更高的值会被拒绝。<br/><br/>应不低于 `DIFY_AGENT_RUN_TIMEOUT_SECONDS`。若沙箱的活跃时长短于运行的允许时长，运行会在未超时的情况下失去沙箱。 |
 | `DIFY_AGENT_E2B_SHELLCTL_PORT` | `5004` | 沙箱控制服务在 E2B 虚拟机内监听的端口。 |
@@ -1759,13 +1836,13 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
   容器必须能直连这些地址：Agent 后端发送这部分流量时会忽略 `HTTP_PROXY` 和 `HTTPS_PROXY`。
 - 网关凭据：Bearer 令牌、mTLS 客户端证书对，或两者兼有。Compose 未内置证书挂载，需自行将证书文件以只读方式挂载到 `agent_backend`，并确保 UID 1001 可读取。
 - 网关可用来启动沙箱的运行时镜像。
-- 沙箱回连 Dify 的网络路径：
-  - 沙箱可访问的回调地址。
-  - 通往 Agent 后端 `/agent-stub` 路径的路由，且不能改用其他路径：`DIFY_AGENT_STUB_API_BASE_URL` 中的路径只要不是 `/agent-stub`，Agent 后端就无法启动。基础 Compose 文件没有发布 Agent 后端的 5050 端口。这个端口同时承载启动 Agent 运行的 API，所以不要整个暴露，可通过反向代理只暴露 `/agent-stub` 路径。
+- 沙箱回连 Dify 的网络路径。使用 1.21.0 或更高版本的运行时镜像时，将 [`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) 设为 `tunnel`，沙箱就只需一条通往 `DIFY_AGENT_SANDBOX_FILES_BASE_URL` 的路由。
+
+  在 `direct` 或 `auto` 模式下，沙箱还需要一条通往 Agent 后端 `/agent-stub` 路径的路由；`auto` 模式在隧道无法建立时会使用这条路由。基础 Compose 文件没有发布这一路径。5050 端口同时承载启动 Agent 运行的 API，因此只暴露 `/agent-stub`，例如通过反向代理。
 
 按以下步骤切换到 OpenShell：
 
-1. 按照 [OpenShell 配置指南](https://github.com/langgenius/dify/blob/1.20.0/dify-agent/docs/dify-agent/guide/openshell.md) 搭建网关并完成上述准备，包括配置服务地址所用的 `https` 服务域名、构建运行时镜像和挂载证书。
+1. 按照 [OpenShell 配置指南](https://github.com/langgenius/dify/blob/1.21.0/dify-agent/docs/dify-agent/guide/openshell.md) 搭建网关并完成上述准备，包括配置服务地址所用的 `https` 服务域名、构建运行时镜像和挂载证书。
 2. 在 `envs/core-services/dify-agent.env` 中将 `DIFY_AGENT_RUNTIME_BACKEND` 设为 `openshell`，并填写下表中的变量。
 3. 运行 `docker compose up -d` 重建 Agent 后端。必填值缺失或格式有误时，Agent 后端会拒绝启动。
 4. 运行一个 Agent，确认配置无误。Agent 后端要等到 Agent 运行时，或在 Agent 的构建对话中点击 **应用** 时，才会首次连接网关。因此，端点、凭据、镜像、网关版本或服务地址出了问题，要到那时才会暴露出来，表现为运行失败或 **应用** 失败。
@@ -1786,13 +1863,29 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 | `DIFY_AGENT_OPENSHELL_SANDBOX_IMAGE` | `docker.io/library/dify-agent-runtime:latest` | 网关为每个沙箱启动的容器镜像。默认值即 OpenShell 配置指南中构建命令生成的标签。<br/><br/>网关的计算驱动必须能取到该镜像，只放在运行 Dify 的 Docker 守护进程上还不够：将镜像加载到网关的 Docker 守护进程中，或推送到网关可拉取的镜像仓库，并在此填写对应的镜像引用。<br/><br/>请显式设置此变量。若没有任何 env 文件设置它，Agent 后端会回退到 `langgenius/dify-agent-local-sandbox:latest`，该镜像可能版本较旧，无法在 OpenShell 下启动。 |
 | `DIFY_AGENT_OPENSHELL_DRIVER_CONFIG` | （空） | 驱动专属的选项（例如额外的挂载），以 JSON 对象填写，网关的计算驱动会把这些选项应用到每个沙箱。具体结构取决于驱动。<br/><br/>JSON 无效或不是对象时，Agent 后端无法启动。 |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_AUTH_TOKEN` | （空） | 使用 `openshell` 后端时必填，未设置时 Agent 后端无法启动。Agent 后端用这个密钥保护它与每个沙箱之间的连接。<br/><br/>设为一个较长的随机值，所有 `agent_backend` 副本使用同一个值。修改后，已在运行的沙箱会拒绝执行命令，需要你将其停止并重新启动。<br/><br/>与保护内置沙箱的 `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN` 相互独立。 |
-| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | 沙箱允许连接的 `host:port` 端点，以逗号分隔，不带协议前缀或路径。留空时不下发网络策略，出站访问遵循网关的默认设置。<br/><br/>设置后，沙箱只能访问列出的端点，除非列出相应主机，否则安装软件包、访问网页都会失败。需包含 `DIFY_AGENT_STUB_API_BASE_URL` 和 `DIFY_AGENT_SANDBOX_FILES_BASE_URL` 的主机，否则 Agent 运行无法回调 Dify。<br/><br/>任一条目格式有误，Agent 后端都无法启动。<br/><br/>示例：`agent.example.com:443,dify.example.com:443` |
+| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | （空） | 沙箱允许连接的 `host:port` 端点，以逗号分隔，不带协议前缀或路径。留空时不下发网络策略，出站访问遵循网关的默认设置。<br/><br/>设置后，沙箱只能访问列出的端点，除非列出相应主机，否则安装软件包、访问网页都会失败。<br/><br/>务必列出 `DIFY_AGENT_SANDBOX_FILES_BASE_URL` 的主机。除非 `DIFY_AGENT_STUB_CHANNEL_MODE` 为 `tunnel`，否则也要列出 `DIFY_AGENT_STUB_API_BASE_URL` 的主机。在 `auto` 模式下，只要隧道无法建立，沙箱就会调用该地址，即使使用 1.21.0 或更高版本的运行时镜像也是如此。缺少所需的主机时，沙箱无法回调 Dify 来上传文件、获取配置或查询知识库。<br/><br/>任一条目格式有误，Agent 后端都无法启动。<br/><br/>示例：`agent.example.com:443,dify.example.com:443` |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_PORT` | `5004` | 命令服务在每个沙箱内监听的回环端口。Agent 后端经由网关访问该端口，无需开放端口。仅当运行时镜像已占用 5004 时才需修改。 |
 | `DIFY_AGENT_OPENSHELL_READY_TIMEOUT_SECONDS` | `300` | 等待新建或重启的沙箱就绪的时长（秒）。如果网关繁忙、沙箱仍在启动时 Agent 运行就已失败，可调高此值。 |
 | `DIFY_AGENT_OPENSHELL_EXEC_TIMEOUT_SECONDS` | `120` | Agent 后端经由网关在沙箱中执行初始化命令（例如启动命令服务）时，每条命令的时限（秒）。不限制 Agent 自身执行的命令。<br/><br/>如果网关较慢，运行或 **应用** 在沙箱初始化阶段失败，可调高此值。 |
 
 </Accordion>
 </AccordionGroup>
+
+### DIFY_AGENT_STUB_CHANNEL_MODE
+
+默认值：`auto`
+
+沙箱内 Agent 回调 Agent 后端的方式。远程沙箱（E2B 或 OpenShell）使用 1.21.0 或更高版本的镜像时，选择 `tunnel`：Agent 后端随即不再对外提供 `/agent-stub`，你也就无需暴露该路径。其他情况保持 `auto` 即可。
+
+- `auto`：通过隧道回调；隧道无法建立时（例如沙箱不支持隧道），直接调用 `DIFY_AGENT_STUB_API_BASE_URL`。
+- `tunnel`：只通过隧道回调。隧道无法建立时，Agent 运行会直接失败，不会回退。
+- `direct`：只直接调用 `DIFY_AGENT_STUB_API_BASE_URL`，即 1.21.0 之前的回调方式。沙箱必须能访问该地址。
+
+隧道是另一条独立的连接，所连地址与 Agent 后端向沙箱发送命令时所用的地址相同。使用 `tunnel` 时，E2B 或 OpenShell 上的远程沙箱无需通往 Agent 后端的回程路由，只需通往 `DIFY_AGENT_SANDBOX_FILES_BASE_URL` 的路由；无论哪种模式，文件传输都使用这个地址。
+
+隧道在所有后端上都需要 1.21.0 或更高版本的沙箱镜像，包括内置沙箱镜像、E2B 模板和 OpenShell 运行时镜像。在 `auto` 模式下，使用旧镜像的沙箱仍会直接回调。
+
+在 `envs/core-services/dify-agent.env` 中设置。
 
 ### Agent 轨迹导出
 
@@ -1829,6 +1922,125 @@ API 访问 Agent 后端所用的地址。在 Docker Compose 中保持默认值�
 | `DIFY_AGENT_TRAJECTORY_MAX_EXPORT_BATCH_SIZE` | `512` | 每次导出请求包含的 span 数量上限。不得超过 `DIFY_AGENT_TRAJECTORY_MAX_QUEUE_SIZE`，否则 Agent 后端无法启动。 |
 | `DIFY_AGENT_TRAJECTORY_SCHEDULE_DELAY_MS` | `5000` | 两次批量导出之间的间隔（毫秒）。 |
 | `DIFY_AGENT_TRAJECTORY_EXPORT_TIMEOUT_MS` | `5000` | 导出单个批次的时限（毫秒）。不影响发往收集器的每个 HTTP 请求的超时，后者固定为 5 秒。 |
+
+## 外部 Agent {#external-agents}
+
+[外部 Agent](/zh/self-host/use-dify/build/new-agent/external-agents) 运行在 Dify 之外，工作流通过 A2A（Agent2Agent）协议调用它们。
+
+外部 Agent 默认关闭。只有 [`NEXT_PUBLIC_ENABLE_AGENT_V2`](#next_public_enable_agent_v2) 为 `true` 时，才能连接外部 Agent 并将其添加到 Agent 节点。按以下步骤开启：
+
+1. 在 `docker/.env` 中，将 `external-agents` 加入 `COMPOSE_PROFILES`，如 `weaviate,postgresql,collaboration,external-agents`。该 profile 会启动 `worker_external_agents`。
+2. 在 `docker/envs/core-services/api-worker.env` 中，将 [`EXTERNAL_AGENTS_ENABLED`](#external_agents_enabled) 设为 `true`。该文件尚不存在时，先从 `api-worker.defaults` 复制创建。
+3. 如果 Agent 运行在你的内网中，需让 SSRF 代理能访问它：在 `docker/envs/infrastructure/ssrf-proxy.env` 中，将其 IP 地址或网段加入 `SSRF_PROXY_ALLOW_PRIVATE_IPS`，或将其主机名加入 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。
+
+    只列出该 Agent 自己的主机：放行的每个地址，HTTP 请求节点和工具也同样能访问。
+
+    如果其证书由私有 CA 签发，还需 [让 Dify 信任该 CA](#网络与超时)。
+4. 按 [设置变量](#设置变量) 中的命令应用修改。
+5. 确认 `docker compose logs worker_external_agents` 的输出中有 `Starting Celery worker with queues: external_agents`，且 **Agents** 页面的 **外部 Agent** 标签页不再显示 `External Agent execution is disabled in this deployment.` 提示。
+
+外部 Agent 用不到新 Agent 的 Agent 后端和沙箱，但不要停止这些服务：API 和 Worker 依赖 Agent 后端。
+
+其他 `EXTERNAL_AGENTS_*` 变量也在 `api-worker.env` 中设置，只有 `EXTERNAL_AGENTS_WORKER_CONCURRENCY` 例外，它写在 `docker/.env` 中。任一值超出其说明中给出的范围，API、Worker 和 Beat 都将无法启动。
+
+### EXTERNAL_AGENTS_ENABLED
+
+默认值：`false`
+
+为整个部署开启外部 Agent。仅在 `COMPOSE_PROFILES` 包含 `external-agents` profile 时生效。
+
+在 `docker/envs/core-services/api-worker.env` 中设置，API、Worker、Beat 和 `worker_external_agents` 都会加载该文件。`docker/.env` 中的值优先于该文件中的值。不要在 `api.env`、`worker.env` 或 `worker-beat.env` 中设置：每个进程各自检查自己读到的值，而这些文件都只能传到其中一部分进程。
+
+为 `false` 时，已有节点发起的新调用会被拒绝，返回 `external_agents_disabled`；工作流的节点选择器中也不再提供已连接的 Agent。连接、验证或测试 Agent 时，返回 HTTP 503。已连接的 Agent 仍保留在列表中。
+
+如果关闭时仍有调用在进行，按 [`EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED`](#external_agents_drain_while_disabled) 中的步骤操作。
+
+### 网络与超时
+
+发往 Agent 的请求，以及通过链接下载文件（如以链接形式粘贴的测试文件，或 Agent 以链接形式返回的文件），都会经过 [SSRF 代理](#ssrf-代理)。
+
+Agent 的地址必须使用 HTTPS 和 443 端口。Dify 不跟随重定向，因此连接每个 Agent 时都要填写其最终地址。其证书必须通过 TLS 验证：自签名证书或由私有证书颁发机构（CA）签发的证书，只有 Dify 信任该 CA 时才能通过。
+
+按以下步骤让 Dify 信任私有 CA：
+
+1. 制作一个 PEM 证书包，包含公共 CA 证书和你自己的证书，例如在 Python 的 `certifi` 证书包末尾追加你的 CA。
+
+    保留其中的公共证书：使用该证书包的容器，其所有 HTTPS 请求（如 HTTP 请求节点发出的请求）都只信任该证书包中的证书。
+
+    你的证书必须带有标准的 X.509 扩展，如 Authority Key Identifier，否则 Python 的严格校验会拒绝它们。
+2. 在 Compose 覆盖文件中，将证书包挂载到 `api` 和 `worker_external_agents` 服务，并在这两个服务的 `environment` 中将 `SSL_CERT_FILE` 设为证书包的路径。
+
+    不要在 `api-worker.env` 等共享 env 文件中设置：这类文件也会传到未挂载证书包的容器，导致它们的 HTTPS 请求失败。
+3. 运行 `docker compose up -d` 使其生效。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS` | `5` | 向 Agent 发送每个请求时建立连接的时限（秒），这些请求包括：验证时获取其 Agent Card、发送任务、查询任务状态和取消任务。通过链接下载文件时也适用。<br/><br/>对上述所有请求，此值取代 `SSRF_DEFAULT_CONNECT_TIME_OUT`。如果在较慢的网络中验证因连接超时而失败，可调高此值。<br/><br/>取值范围为 1～30，且不能超过 `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`。 |
+| `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS` | `30` | 发往 Agent 的单个请求（包括验证请求）最长可用的时间（秒）。对这些请求，此值取代 `SSRF_DEFAULT_TIME_OUT`、`SSRF_DEFAULT_READ_TIME_OUT` 和 `SSRF_DEFAULT_WRITE_TIME_OUT`。<br/><br/>默认值也是上限。调低可更早放弃无响应的 Agent。需要更长时间才能答复的 Agent，应改为立即返回 Task。<br/><br/>取值范围为 1～30，且不能低于 `EXTERNAL_AGENTS_HTTP_CONNECT_SECONDS`。 |
+| `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS` | `30` | Dify 发出任务后监听 Agent 答复的时长（秒）。Agent 以流式返回时，首次答复之后发来的更新也计算在内。等待时间不会超过 `EXTERNAL_AGENTS_HTTP_TIMEOUT_SECONDS`。<br/><br/>如果答复结束时返回的 Task 尚未完成，Dify 随后会查询该 Task 的状态。在此时间内没有收到 Task 或 Message 时，节点会失败。由于 Dify 无法判断 Agent 是否已开始执行，也不会重新发送该任务。<br/><br/>调低可更早释放 `worker_external_agents` 的进程，但答复较慢的 Agent 会因此失败。取值范围为 1～30。 |
+| `EXTERNAL_AGENTS_POLL_SECONDS` | `5` | Dify 等待 Agent 结果期间，两次状态查询之间的间隔（秒），每次另加最多 1 秒的随机延迟。<br/><br/>调高可减少发往 Agent 的请求，代价是更晚发现已完成的任务。取值范围为 1～60。 |
+| `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` | `30` | Dify 等待 Agent 确认取消的时长（秒）。以下情况会请求取消：在 Agent 的概览页停止测试，或 Agent 节点的等待时限耗尽且设置了 **请求取消** 或 **取消并重试**。不会超过本次运行的截止时间。<br/><br/>未能及时收到确认时，调用会以 `Dify could not confirm cancellation. The external task may still be running.` 或 `Cancellation confirmation deadline was reached.` 错误结束。设为取消并重试的节点，要等 Agent 确认取消后才会开始下一次尝试。<br/><br/>如果 Agent 需要更长时间才能正常停止，可调高此值；节点在失败或重试前也会相应多等这么久。取值范围为 1～60。 |
+| `EXTERNAL_AGENTS_TRACKING_SECONDS` | `86400` | Agent 节点停止等待后，Dify 在后台继续查询 Agent 未完成任务的时长（秒），默认 24 小时。查询次数达到 `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` 时也会停止。<br/><br/>如果任务结束前查询就已停止，同一 Chatflow 对话中该节点之后的对话轮次会一直失败。因此，只有在你的 Agent 远早于此时限完成任务时，才调低此值。<br/><br/>此值同时决定 Agent 概览页上的测试结果可查看多久，过期后显示 `The temporary test result has expired.` 提示。取值范围为 60～86400。 |
+| `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS` | `60` | Agent 节点停止等待后，到首次后台查询之前的延迟（秒）。此后每次间隔翻倍，最多翻倍三次，且不超过 `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS`：默认依次为 60、120、240 秒，之后为 300 秒。<br/><br/>调低可让 Chatflow 的对话轮次在超时后更快恢复，代价是向 Agent 发送更多请求。取值范围为 1～300。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_SECONDS` | `300` | 两次后台查询之间的最长间隔（秒）。如果低于 `EXTERNAL_AGENTS_BACKGROUND_INITIAL_SECONDS`，首次之后的每次间隔都取此值。<br/><br/>值越低，越早发现已完成的任务，但也会更快用完 `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES`：查询上限为 300 次时，按 60 秒的间隔约 5 小时后就会停止查询。取值范围为 1～300。 |
+| `EXTERNAL_AGENTS_BACKGROUND_MAX_QUERIES` | `300` | 对单个任务进行后台查询的最大次数。达到此次数或 `EXTERNAL_AGENTS_TRACKING_SECONDS` 时停止查询，以先到者为准。<br/><br/>调低会更早停止查询，对 Chatflow 对话的风险与调低 `EXTERNAL_AGENTS_TRACKING_SECONDS` 相同。取值范围为 1～300。 |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+默认值：`3600`
+
+含外部 Agent 的 Workflow 或 Chatflow 应用每次运行的时间预算（秒）。它按实际时间计算整次运行：从运行开始时起算，覆盖所有节点，因此 Agent 前后耗时较长的步骤也会消耗预算。运行仅因等待人工介入而暂停的时间不计入。
+
+预算耗尽时，整次运行随即结束：节点仍在运行时，运行停止并显示 `Aborted: External workflow logical execution budget exceeded.` 错误；运行正在等待 Agent 时，则失败并显示 `Workflow logical budget expired before external result consumption.` 错误。仍在等待的调用以 `logical_deadline_exceeded` 结束。
+
+运行实际可用的时间取此值与 [`WORKFLOW_MAX_EXECUTION_TIME`](#工作流运行时) 中的较小者，因此要给 Agent 更多时间，需在 `api-worker.env` 中同时调高两者。单次调用如需超过 1 小时，还要关闭其节点的 [等待时限](/zh/self-host/use-dify/nodes/agent#wait-limit)，等待时限最长只能设为 3600 秒。
+
+不能小于 60。
+
+### 文件限制 {#file-limits}
+
+这些限制适用于任务发给 Agent 的文件，以及任务结果返回的文件。文档指 PDF、TXT 和 MD 文件，图片指 PNG 和 JPEG 文件。其他类型的文件无论大小都会被拒绝；超出任一限制的文件同样会被拒绝，节点随即失败，错误码见该限制所在行。
+
+这些限制只能调低：设为更高的值时，API、Worker 和 Beat 将无法启动。
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_MAX_FILES` | `5` | 单个任务或结果中的文件数上限，同时受 `UPLOAD_FILE_BATCH_LIMIT` 限制。文件更多时会被拒绝，报 `too_many_files`。 |
+| `EXTERNAL_AGENTS_DOCUMENT_BYTES` | `15728640` | 单个文档的大小上限，单位为字节（15 MB），同时受 `UPLOAD_FILE_SIZE_LIMIT` 限制。超出的文档会被拒绝，报 `file_too_large`。 |
+| `EXTERNAL_AGENTS_IMAGE_BYTES` | `10485760` | 单张图片的大小上限，单位为字节（10 MB），同时受 `UPLOAD_IMAGE_FILE_SIZE_LIMIT` 限制。超出的图片会被拒绝，报 `file_too_large`。 |
+| `EXTERNAL_AGENTS_TOTAL_FILE_BYTES` | `31457280` | 单个任务或结果中所有文件的总大小上限，单位为字节（30 MB）。任务的文件总大小超出时，该任务会被拒绝，报 `file_total_too_large`；结果中则是使总大小超限的那个文件被拒绝，报 `file_too_large`。 |
+
+### Worker 与并发
+
+`worker_external_agents` 负责向 Agent 发送任务、查询任务状态和取消任务。
+
+<Note>
+如果你自定义了常规 Worker 监听的队列，或将追踪任务交给单独的 Worker 处理，需确保仍有 Worker 监听 [`OPS_TRACE_QUEUE`](#llmops-追踪投递)。没有这样的 Worker 时，外部 Agent 调用的追踪数据既不会发往该 Agent 的追踪供应商，也不会发往发起调用的应用所配置的追踪供应商。
+</Note>
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 承载所有外部 Agent 工作的 Celery 队列。`worker_external_agents` 按此变量确定要监听的队列，不读取 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`。<br/><br/>修改此值时，在 `api-worker.env` 中为 API、Worker 和 Beat 设置相同的值；任务发到没有 Worker 监听的队列，就不会运行。 |
+| `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` 中的进程数，每个进程同一时间处理一项外部 Agent 工作。<br/><br/>发送任务后，Dify 监听答复期间会一直占用一个进程，最长 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`；等待耗时较长的任务完成时，不占用进程。<br/><br/>如果大量任务同时启动，且 Agent 需要数秒才答复，可调高此值。<br/><br/>在 `docker/.env` 中设置，Compose 从这里读取。`CELERY_WORKER_CONCURRENCY` 不影响此 Worker。 |
+| `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 单个工作空间同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行，因此会更晚发现已完成的任务。<br/><br/>如果某个工作空间同时发起大量外部 Agent 调用，可调高此值。不能小于 1。 |
+| `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | 同一工作空间内，发往单个 Agent 地址、同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行。此上限保护每个 Agent 不受突发查询冲击，因此只有在你的 Agent 能承受更多请求时才调高。不能小于 1。 |
+| `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 单个进程同时保持打开的请求数上限，发往 Agent 的请求和通过链接下载文件分别计数。API 中同样适用，API 负责验证 Agent，并从粘贴的链接下载测试文件。<br/><br/>达到上限时，新请求不排队，立即失败：如果是发送任务，所在节点会随之失败，报 `io_capacity_exhausted`；如果是状态查询，则留到下一轮查询时再试。<br/><br/>如果节点因该错误码失败，可调高此值。不能小于 1。 |
+
+### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
+
+默认值：`false`
+
+关闭外部 Agent 后，让 Dify 继续跟踪已在进行中的调用：状态查询、清理和追踪导出照常进行，新调用仍被阻止。
+
+仅在 `EXTERNAL_AGENTS_ENABLED` 为 `false` 时生效，且需要 `worker_external_agents` 保持运行。不开启此变量时，关闭外部 Agent 会同时停止这些查询、清理和导出。
+
+按以下步骤下线外部 Agent：
+
+1. 在 `api-worker.env` 中，同时将 `EXTERNAL_AGENTS_ENABLED` 设为 `false`、将此变量设为 `true`，然后 [应用修改](#设置变量)。
+2. 最后一次调用结束后，让 Beat、`worker_external_agents` 和读取 `OPS_TRACE_QUEUE` 的 Worker 继续运行，至少持续 `EXTERNAL_AGENTS_TRACKING_SECONDS`（默认 24 小时）。
+
+    调用全部结束时，Dify 不会给出任何提示；而且节点停止等待后，后台查询还会持续这么久。
+3. 将此变量改回 `false` 并应用修改，然后停止 `worker_external_agents`，并从 `COMPOSE_PROFILES` 中移除 `external-agents`。
 
 ## 数据库服务
 
@@ -1927,8 +2139,8 @@ Docker Compose 没有发布 API 端口，但同一 Docker 网络中的其他容�
 | `SSRF_COREDUMP_DIR` | `/var/spool/squid` | 核心转储目录。 |
 | `SSRF_SANDBOX_PROXY_PORT` | `8194` | SSRF 代理用于将出站流量反向代理转发到沙箱服务的监听端口。 |
 | `SSRF_SANDBOX_PROXY_HOST` | `sandbox` | SSRF 代理转发到的沙箱服务主机名。 |
-| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | 以逗号分隔的私有 IP 地址或 CIDR 网段，SSRF 代理会放行发往这些地址的请求。所有经过代理的请求都适用，比如 HTTP 请求节点、工具、**同步自 Web 站点**（对接自部署的 Firecrawl 或 WaterCrawl 服务时），以及 [文件安全扫描](#文件安全扫描) 中的 **自定义端点** 扫描服务。如需放行主机名，改用 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。<br/><br/>放行网段内的每个地址同样会向任意 HTTP 请求节点和工具开放，因此只列出 Dify 必须访问的主机，不要放行整个私有网络。<br/><br/>在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`192.168.0.189,10.0.20.0/29` |
-| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | 以逗号分隔的主机名，如 [文件安全扫描](#文件安全扫描) 中 **自定义端点** 扫描服务的主机名。即使这些主机名解析到私有地址，SSRF 代理也会放行。每个名称只匹配该主机本身；以点开头（如 `.corp.internal`）则还会匹配其所有子域名。<br/><br/>与 `SSRF_PROXY_ALLOW_PRIVATE_IPS` 一样尽量缩小范围，并在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`firecrawl.internal` |
+| `SSRF_PROXY_ALLOW_PRIVATE_IPS` | （空） | 以逗号分隔的私有 IP 地址或 CIDR 网段，SSRF 代理会放行发往这些地址的请求。所有经过代理的请求都适用，比如 HTTP 请求节点、工具、外部 Agent、**同步自 Web 站点**（对接自部署的 Firecrawl 或 WaterCrawl 服务时），以及 [文件安全扫描](#文件安全扫描) 中的 **自定义端点** 扫描服务。如需放行主机名，改用 `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS`。<br/><br/>放行网段内的每个地址同样会向任意 HTTP 请求节点和工具开放，因此只列出 Dify 必须访问的主机，不要放行整个私有网络。<br/><br/>在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`192.168.0.189,10.0.20.0/29` |
+| `SSRF_PROXY_ALLOW_PRIVATE_DOMAINS` | （空） | 以逗号分隔的主机名，如外部 Agent 的主机名，或 [文件安全扫描](#文件安全扫描) 中 **自定义端点** 扫描服务的主机名。即使这些主机名解析到私有地址，SSRF 代理也会放行。每个名称只匹配该主机本身；以点开头（如 `.corp.internal`）则还会匹配其所有子域名。<br/><br/>与 `SSRF_PROXY_ALLOW_PRIVATE_IPS` 一样尽量缩小范围，并在 `envs/infrastructure/ssrf-proxy.env` 中设置。<br/><br/>示例：`firecrawl.internal` |
 | `SSRF_DEFAULT_TIME_OUT` | `5` | 代理请求的默认总超时（秒）。 |
 | `SSRF_DEFAULT_CONNECT_TIME_OUT` | `5` | 默认连接超时（秒）。 |
 | `SSRF_DEFAULT_READ_TIME_OUT` | `5` | 默认读取超时（秒）。 |
@@ -1942,7 +2154,7 @@ Docker Compose 没有发布 API 端口，但同一 Docker 网络中的其他容�
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 选择启动哪些自带服务容器。需包含所用自带数据库和向量数据库的 profile，如 `postgresql` 和 `weaviate`；缺少 profile 的自带服务不会启动。<br/><br/>`collaboration` profile 启动专用的 `api_websocket` 容器。只有将 `ENABLE_COLLABORATION_MODE` 设为 `false` 时，才可移除它。 |
+| `COMPOSE_PROFILES` | `weaviate,postgresql,collaboration` | 选择启动哪些自带服务容器。需包含所用自带数据库和向量数据库的 profile，如 `postgresql` 和 `weaviate`；缺少 profile 的自带服务不会启动。<br/><br/>`collaboration` profile 启动专用的 `api_websocket` 容器。只有将 `ENABLE_COLLABORATION_MODE` 设为 `false` 时，才可移除它。<br/><br/>`external-agents` profile 启动 `worker_external_agents`。开启外部 Agent 的步骤详见 [外部 Agent](#external-agents)。 |
 | `EXPOSE_NGINX_PORT` | `80` | 映射到 Nginx HTTP 的宿主机端口。 |
 | `EXPOSE_NGINX_SSL_PORT` | `443` | 映射到 Nginx HTTPS 的宿主机端口。 |
 
@@ -1985,7 +2197,7 @@ Docker Compose 没有发布 API 端口，但同一 Docker 网络中的其他容�
 | `PLUGIN_REMOTE_INSTALL_PORT` | `5003` | 远程调试地址中的端口部分。<br/>必须与守护进程对外发布的调试端口（`EXPOSE_PLUGIN_DEBUGGING_PORT`）一致；Compose 部署中两者由同一变量保持同步。 |
 | `MARKETPLACE_ENABLED` | `true` | 控制 Dify Marketplace 中的插件功能是否启用。禁用后，控制台会隐藏 Marketplace 插件的浏览和安装入口，API 拒绝从 Marketplace 安装和升级插件，周期性升级检查（`ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK`）也会停止。<br/><br/>插件版本也无法切换。控制台还会隐藏其余的 Marketplace 入口：帮助菜单中的 **创作者中心**、主页模板区上方的 **查看更多**，以及 Go to Anything 中的 `@plugin` 搜索范围。<br/><br/>模板导入操作本身不受影响。但如果导入的模板依赖尚未安装的 Marketplace 插件，禁用 Marketplace 时将无法安装这些依赖。已安装的插件仍可正常使用；安装策略允许时，也仍可从 GitHub 或本地包安装插件。 |
 | `MARKETPLACE_API_URL` | `https://marketplace.dify.ai` | 用于浏览和下载插件与模板，以及检查插件升级的 Marketplace API 端点。<br/><br/>Dify API 服务、后台任务进程、Web 服务端和用户浏览器都会使用该 URL，因此每个运行环境都需要能访问它。 |
-| `MARKETPLACE_URL` | （空；Compose 部署回退到 `https://marketplace.dify.ai`） | Marketplace 链接使用的基础 URL，包括插件详情页和「集成」页面的 Marketplace 入口。Dify 还会根据该值生成 Creator Center 指南链接。<br/><br/>与 `MARKETPLACE_API_URL` 不同：后者是提供 Marketplace 数据和安装包的 API 端点。 |
+| `MARKETPLACE_URL` | `https://marketplace.dify.ai` | Marketplace 链接使用的基础 URL，包括插件详情页和「集成」页面的 Marketplace 入口。Dify 还会根据该值生成 Creator Center 指南链接。<br/><br/>与 `MARKETPLACE_API_URL` 不同：后者是提供 Marketplace 数据和安装包的 API 端点。 |
 | `FORCE_VERIFYING_SIGNATURE` | `true` | 安装插件前要求有效签名。防止安装被篡改或未签名的包。 |
 | `PLUGIN_MAX_EXECUTION_TIMEOUT` | `600` | 插件执行超时（秒，插件守护进程侧）。应与 API 侧的 `PLUGIN_DAEMON_TIMEOUT` 匹配。 |
 | `PIP_MIRROR_URL` | （空） | 插件守护进程安装插件依赖时使用的自定义 PyPI 镜像 URL。适用于加速安装或离线环境。 |
@@ -2062,9 +2274,13 @@ Dify 使用 Celery Beat 按可配置的计划运行后台维护任务。
 | `ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK` | `false` | 定期更新 TiDB Serverless 集群状态。 |
 | `ENABLE_HUMAN_INPUT_TIMEOUT_TASK` | `true` | 检查过期的人工介入表单，恢复或停止超时的工作流。关闭后，超时的运行会一直暂停，逾期提交的响应仍会被拒绝。 |
 | `HUMAN_INPUT_TIMEOUT_TASK_INTERVAL` | `1` | 检查过期人工介入表单的频率（分钟）。 |
-| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | 对话删除的兜底清理。对话删除后立即不可见，其消息以及对话中由工具生成的文件由后台任务清除，终端用户上传的文件会保留。<br/><br/>该定时清理会为清理任务丢失的对话重新派发任务，避免数据残留。 |
+| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | 对话删除的兜底清理。对话删除后立即不可见，其消息以及对话中由工具生成的文件由后台任务清除，终端用户上传的文件会保留。<br/><br/>该定时清理会为清理任务丢失的对话重新派发任务，避免数据残留。它还会重新清理新 Agent 为每个已删除对话保留的沙箱数据。 |
 | `CONVERSATION_CLEANUP_TASK_INTERVAL` | `5` | 清理任务的运行频率（分钟）。 |
-| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | 每次最多重新派发的对话数。 |
+| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | 每轮清理最多重新排入清理队列的对话数。新 Agent 为已删除对话保留的沙箱数据也单独受这个上限限制，因此一轮清理最多可排入此值两倍的数量。<br/><br/>如果丢失的清理任务越积越多、定时清理来不及处理，可调高此值。这样每轮清理会给 Worker 排入更多工作。 |
+| `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` | `false` | 设为 `true` 后，匿名 Web 应用用户的第三方连接超过 `GUEST_CONNECTION_INACTIVITY_DAYS` 天未使用，就会被删除。嵌入网站时通过 `sys.user_id` 标识的用户同样算作匿名用户。<br/><br/>连接被删除的 Web 应用用户下次访问时重新连接即可。如果是 OAuth 连接，Dify 还会尝试到服务提供方撤销授权。API 密钥只从 Dify 中删除，在所有者到服务提供方撤销之前仍然有效。<br/><br/>首次运行会删除所有已超出闲置期限的匿名连接，因此开启前先设好 `GUEST_CONNECTION_INACTIVITY_DAYS`。如果你分别升级 `api` 和 `worker` 容器，需等所有容器升级完毕、数据库迁移完成后再开启。<br/><br/>清理任务通过 `retention` 队列运行，自带的 Worker 会监听该队列。如果你自行设置了 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`，需将 `retention` 加入其中。 |
+| `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | 匿名 Web 应用用户的连接最多可闲置的天数，超过后由连接清理任务删除。取值范围为 1～36500。调低可更快清除闲置连接，调高则偶尔使用的用户不必频繁重新连接。<br/><br/>以下情况算作使用连接：创建连接、通过 **重新连接** 或 **替换 API Key** 更新连接，或运行时用该连接调用工具，即使调用失败也算。打开应用、点击 **开始使用应用** 和令牌自动刷新都不算。 |
+| `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | 连接清理任务的运行频率（分钟）。取值范围为 1～1440。 |
+| `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | 清理任务每批从数据库读取的连接数。取值范围为 1～1000。每次运行会持续读取，直到不再有超出闲置期限的连接，因此该值不限制删除的总数。 |
 
 #### 记录保留与清理
 
