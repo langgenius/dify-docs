@@ -404,7 +404,7 @@ Set a custom `DB_PASSWORD` before the first start. To change the password later,
 
 | Variable | Default | Description |
 |---|---|---|
-| `DB_TYPE` | `postgresql` | Database type. Supported values: `postgresql`, `mysql`, `oceanbase`, `seekdb`. MySQL-compatible databases like TiDB can use `mysql`. |
+| `DB_TYPE` | `postgresql` | Database type. Supported values: `postgresql`, `mysql`, `oceanbase`, `seekdb`. MySQL-compatible databases like TiDB can use `mysql`.<br/><br/>On your own MySQL server with binary logging on, set `binlog_format` to `ROW` or `MIXED`. The bundled MySQL needs no change.<br/><br/>From 1.21.0, Dify opens every MySQL session at the `READ COMMITTED` isolation level, and with `binlog_format=STATEMENT`, MySQL rejects writes at that level. |
 | `DB_USERNAME` | `postgres` | Database username. URL-encoded in the connection string, so special characters are safe to use. |
 | `DB_PASSWORD` | `difyai123456` | Database password. URL-encoded in the connection string, so characters like `@`, `:`, `%` are safe to use. |
 | `DB_HOST` | `db_postgres` | Database server hostname. |
@@ -547,6 +547,7 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `CELERY_SENTINEL_MASTER_NAME` | (empty) | Sentinel service name (Master Name). |
 | `CELERY_SENTINEL_PASSWORD` | (empty) | Password for Sentinel authentication. Separate from `REDIS_SENTINEL_PASSWORD`; the two can differ if caching and task queuing use different Sentinel clusters. |
 | `CELERY_SENTINEL_SOCKET_TIMEOUT` | `0.1` | Timeout for connecting to Sentinel in seconds. |
+| `CELERY_BROKER_SOCKET_TIMEOUT` | (empty) | How many seconds a Celery connection to the Redis broker waits to connect, read, or write before giving up, in standalone and Sentinel mode alike.<br/><br/>With no timeout, task publishing can stall for minutes when a firewall, a load balancer, or a Redis failover drops the broker connection without closing it. The request or task that queues the work, such as document indexing or an email, hangs with it. `REDIS_SOCKET_TIMEOUT` doesn't cover these connections.<br/><br/>Set it in `envs/core-services/api-worker.env`, so the API, workers, and Beat share the value.<br/><br/>To keep no timeout, leave it unset: delete the line or comment it out. A blank value such as `CELERY_BROKER_SOCKET_TIMEOUT=` fails config validation, and the API, workers, and Beat don't start. |
 | `CELERY_TASK_ANNOTATIONS` | `null` | Apply runtime settings to specific tasks (e.g., rate limits). Format: JSON dictionary. Example: `{"tasks.add": {"rate_limit": "10/s"}}`. Most users don't need this. |
 
 ### CORS Configuration
@@ -564,7 +565,7 @@ Controls cross-domain access policies for the frontend.
 
 ### Dify CLI and Programmatic API
 
-The [Dify CLI](/en/cli/get-started) (`difyctl`) and [personal access tokens](/en/cli/personal-access-tokens) are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`.
+The [Dify CLI](/en/cli/get-started) (`difyctl`), [personal access tokens](/en/cli/personal-access-tokens), and the [MCP endpoint](/en/cli/connect-over-mcp) that coding agents connect to are on by default. To turn them all off, set `OPENAPI_ENABLED` to `false`.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -573,8 +574,22 @@ The [Dify CLI](/en/cli/get-started) (`difyctl`) and [personal access tokens](/en
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | Comma-separated OAuth client IDs allowed to start a device-flow login.<br/>Add IDs to admit other clients without code changes; removing `difyctl` breaks CLI login with `unsupported_client`. |
 | `OAUTH_TTL_DAYS` | `14` | How many days a `difyctl login` stays valid, counted from the login. Accepts 1–365; values outside that range are clamped to the nearest end.<br/>Changes apply only to new logins. |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | (empty) | Browser origins allowed to call `/openapi/v1/*` cross-origin, comma-separated.<br/>Empty allows none, which is fine for the standard deployment and irrelevant to non-browser clients like the CLI. |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `60` | Requests per minute for each `difyctl` sign-in or personal access token across `/openapi/v1/*`, shared across API replicas via Redis.<br/>Exceeding it returns 429 with a `Retry-After` header. `0` disables the limit. |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | Requests per minute for each `difyctl` sign-in or personal access token across `/openapi/v1/*`, shared across API replicas via Redis. MCP tool calls that run an operation count too.<br/><br/>Exceeding it returns 429 with a `Retry-After` header. If agents or scripts get 429 in normal use, raise it. `0` disables the limit. |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | Device-flow login approvals or denials one browser session can perform per hour.<br/>Beyond that, approvals return 429 until the window passes. Cannot be `0`. |
+| `OPENAPI_MCP_ENABLED` | `true` | Turns on the MCP endpoint, `/openapi/v1/mcp`, along with [file transfers](#file-transfers). Works only while `OPENAPI_ENABLED` is `true`.<br/><br/>Set to `false` to turn off the MCP endpoint and keep the rest of `/openapi/v1/*`. The endpoint then returns 404. File transfers, and operations that ask for a file result as a transfer, return 503 `file_transfers_disabled`. `difyctl` doesn't use file transfers, so it keeps working. |
+| `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | Longest result, in characters, that one MCP tool call returns to a coding agent. A longer result is cut at this limit, with a note telling the agent to narrow its request. Results of the `dify_skill` tool are never cut.<br/><br/>The whole result counts toward the limit, so an app's DSL can be cut even when it's somewhat shorter than the limit. An agent can't safely change an app whose DSL it can't read whole. Raise the limit if agents can't change your larger apps. |
+| `RUN_JOB_TTL_SECONDS` | `86400` | How long, in seconds, Redis keeps a run job's state after its last change (24 hours by default). A run job is an app run started in the background, which the caller later waits on or stops.<br/><br/>The MCP endpoint starts every Workflow and Chatflow run this way, and other `/openapi/v1/*` callers can choose to.<br/><br/>Once the state expires, waiting on or stopping the job returns 404 `job_not_found`. Lower it to free Redis memory sooner, at the cost of a shorter window for the caller to collect a result.<br/><br/>When a start, wait, or stop call finds a run paused on a human input form, the run is kept as long as the form can be answered, which [`HUMAN_INPUT_GLOBAL_TIMEOUT_SECONDS`](#human_input_global_timeout_seconds) sets.<br/><br/>A run that pauses after the caller's last call is kept only this long unless a call finds it paused. |
+
+#### File Transfers
+
+Coding agents and other `/openapi/v1/*` callers use file transfers to upload a file once and pass its ID to an operation, or to receive a file result as a download link. Transfers work only while `OPENAPI_MCP_ENABLED` is `true`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `FILE_TRANSFER_TTL_SECONDS` | `1800` | How long, in seconds, a transfer ID stays valid (30 minutes by default). Expired transfers are deleted along with their files.<br/><br/>A higher value gives agents longer between uploading a file and using it, and keeps files stored longer. |
+| `FILE_TRANSFER_MAX_BYTES` | `33554432` | Largest file, in bytes, that one transfer can hold (32 MiB by default), and the largest unpacked size of a folder. It also caps the total size of the transfers one request uses. Dify refuses a larger upload with 413 `upload_too_large`.<br/><br/>A file gets through only if it fits both this limit and the limit of the operation that uses it. Runs, node tests, file uploads, and human input form submissions apply the upload limit for the file's type, such as `UPLOAD_FILE_SIZE_LIMIT` for documents.<br/><br/>Exporting a skill over MCP fails when the skill's archive is larger than this limit.<br/><br/>To raise it past about 100 MiB, also raise `NGINX_CLIENT_MAX_BODY_SIZE` (`100M` by default), or Nginx refuses the upload with its own 413 before Dify sees it. Each API process can hold up to `FILE_TRANSFER_MAX_ACTIVE` × 3 × this value in memory at once (192 MiB with the defaults). |
+| `FILE_TRANSFER_MAX_PER_OWNER` | `20` | Most live transfers one account or one token can hold at once. At the limit, a new transfer makes room by deleting expired transfers first, then the oldest live ones.<br/><br/>Raise it if agents that work with many files lose transfers they uploaded earlier. |
+| `FILE_TRANSFER_MAX_ACTIVE` | `2` | How many requests in one API process can work with transfer data at once. Each of the `SERVER_WORKER_AMOUNT` processes applies the limit on its own. A request past the limit gets 429 `transfers_busy`.<br/><br/>Raise it if agents often get `transfers_busy` under load. Every admitted request keeps its file in memory and takes one of the process's `SERVER_WORKER_CONNECTIONS`, so a higher limit uses more of both. |
 
 ### File Storage Configuration
 
@@ -1495,6 +1510,19 @@ The API and worker processes apply these limits to the output returned by Code a
 | `WORKFLOW_NODE_EXECUTION_STORAGE` | `rdbms` | Where workflow node execution records are stored. `rdbms` stores everything in the database. `hybrid` stores new data in object storage and reads from both. |
 | `DSL_EXPORT_ENCRYPT_DATASET_ID` | `true` | Encrypt dataset IDs when exporting DSL files. Set to `false` to export plain IDs for easier cross-environment import. |
 
+#### Agent Node Tool Call History
+
+Dify saves the new Agent node's tool calls and shows them in the run's trace. Two limits cap what is saved from one execution of the node, such as one round of a Loop or Iteration. They don't apply to agents run from **Agents** directly or to Agent nodes that run an external agent.
+
+Past a limit, the node's tool calls still run, and only what Dify saves is cut. Raising either limit can make node execution records in the database larger.
+
+Set both in `envs/core-services/api-worker.env`, so the API and the worker apply the same values.
+
+| Variable | Default | Description |
+|---|---|---|
+| `AGENT_V2_ACTION_LOG_MAX_COUNT` | `100` | Maximum number of tool calls saved from one Agent node execution. |
+| `AGENT_V2_ACTION_LOG_MAX_BYTES` | `262144` | Largest size, in bytes, of the tool calls saved from one Agent node execution (256 KiB by default). Most Chinese, Japanese, and other non-ASCII characters count as 6 bytes each.<br/><br/>Each tool input, output, and error message is also cut at 16,384 characters, whatever this value is.<br/><br/>Raise it when the node's tool calls in the run's trace lack inputs or outputs, show shortened error messages, or stop before `AGENT_V2_ACTION_LOG_MAX_COUNT` calls. |
+
 #### Workflow Storage Repository
 
 These select which backend implementation handles workflow execution data. The default `SQLAlchemy` repositories store everything in the database. Alternative implementations (e.g., Celery, Logstore) can be used for different storage strategies.
@@ -1606,15 +1634,17 @@ If you turn it off after the new node is in use, published workflows keep runnin
 
 The new Agent runs as extra services in the Docker Compose deployment: an agent backend, a sandbox, and a dedicated egress proxy for the sandbox. All start with `docker compose up` once you set [`DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`](#dify_agent_local_sandbox_auth_token).
 
+To run commands, the sandbox also needs a host running Linux 5.13 or later with Landlock enabled. For your options on other kernels, see [`SHELLCTL_ENABLE_PATH_ISOLATION`](#shellctl_enable_path_isolation).
+
 The feature is enabled by default, and most of its settings derive from your existing Compose values, so only the variables below usually need attention.
 
 ### DIFY_AGENT_SERVER_SECRET_KEY
 
 Default: (development key in the bundled defaults; must be replaced for production)
 
-Root secret the agent backend uses to derive the keys for its internal tokens, including the bearer tokens that authenticate the sandboxed agent's calls back into the backend. 
+Replace the bundled default before production use. It's a publicly known development key, so anyone can forge the agent's callback tokens.
 
-The bundled default is a publicly known development key. Anyone who knows it can forge those tokens, so replace it before production use.
+The sandboxed agent presents these tokens when it calls the agent backend directly, which it does in `direct` [channel mode](#dify_agent_stub_channel_mode) and whenever `auto` falls back from the tunnel. With `tunnel` mode, the key isn't needed.
 
 The value must be unpadded base64url text that decodes to exactly 32 bytes; the agent backend refuses to start on a malformed value.
 
@@ -1706,7 +1736,7 @@ The remaining variables configure the bundled services or derive from your exist
 
 | Variable | Default | Description |
 |---|---|---|
-| `DIFY_AGENT_REDIS_URL` | (empty; derives from `REDIS_PASSWORD`) | Redis connection for the agent backend's run state; the Compose default points at the bundled `redis` on database 2. |
+| `DIFY_AGENT_REDIS_URL` | `redis://:difyai123456@redis:6379/2` (built from `REDIS_PASSWORD`) | Redis connection for the agent backend's run state. |
 | `DIFY_AGENT_REDIS_PREFIX` | `dify-agent` | Key prefix for the agent backend's Redis entries. |
 | `DIFY_AGENT_SHUTDOWN_GRACE_SECONDS` | `30` | How long a stopping agent backend waits for in-flight runs to finish. |
 | `DIFY_AGENT_RUN_RETENTION_SECONDS` | `7200` | How long to keep each agent run's record and event stream in Redis, in seconds after its last write (2 hours by default). Lower it to free Redis memory sooner, at the cost of a shorter window for replaying events after a dropped connection. |
@@ -1717,28 +1747,49 @@ The remaining variables configure the bundled services or derive from your exist
 | `DIFY_AGENT_RUN_TIMEOUT_SECONDS` | `3600` | Wall-clock deadline for one agent run's model and tool work. A run that exceeds it fails with `agent_run_limit_exceeded`.<br/><br/>The API-side `APP_MAX_EXECUTION_TIME` and `WORKFLOW_MAX_EXECUTION_TIME` (default `3600`) cap runs earlier if set below this. On the `local` backend, values above an hour take effect: to allow longer runs, raise this and both API-side limits. On the `e2b` backend, the sandbox's `DIFY_AGENT_E2B_ACTIVE_TIMEOUT_SECONDS` (ceiling 3600) still applies, so E2B runs stay capped at one hour.<br/><br/>Replaces the former `AGENT_BACKEND_RUN_TIMEOUT_SECONDS`, which is no longer read. |
 | `AGENT_BACKEND_STREAM_READ_TIMEOUT_SECONDS` | `30` | Read timeout for one SSE connection to the agent backend. |
 | `AGENT_BACKEND_STREAM_MAX_RECONNECTS` | `3` | How many times the API reconnects a dropped agent-backend stream before failing the run. |
-| `DIFY_AGENT_PLUGIN_DAEMON_URL` | (empty; derives from `PLUGIN_DAEMON_URL`) | Plugin daemon address the agent backend calls tools through. |
+| `DIFY_AGENT_PLUGIN_DAEMON_URL` | `http://plugin_daemon:5002` (from `PLUGIN_DAEMON_URL`) | Plugin daemon address the agent backend calls tools through. |
 | `DIFY_AGENT_PLUGIN_DAEMON_API_KEY` | (empty; derives from `PLUGIN_DAEMON_KEY`) | Credential for the plugin daemon. With Docker Compose, set `PLUGIN_DAEMON_KEY` in `docker/.env` instead. |
 | `DIFY_AGENT_OUTBOUND_HTTP_CONNECT_TIMEOUT` | `10` | Connect timeout in seconds for the agent service's outbound HTTP calls, such as tool and plugin traffic. |
 | `DIFY_AGENT_OUTBOUND_HTTP_READ_TIMEOUT` | `600` | Read timeout in seconds; generous by default so slow tool responses and large downloads can finish. |
 | `DIFY_AGENT_OUTBOUND_HTTP_WRITE_TIMEOUT` | `30` | Write timeout in seconds for outbound requests. |
 | `DIFY_AGENT_OUTBOUND_HTTP_POOL_TIMEOUT` | `10` | How long in seconds a request waits for a free connection from the pool. |
 | `DIFY_AGENT_OUTBOUND_HTTP_MAX_CONNECTIONS` | `100` | Connection pool size for the agent service's outbound HTTP. |
-| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `20` | How many idle connections stay pooled for reuse. |
-| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `30` | Seconds an idle pooled connection is kept before it closes. |
-| `DIFY_AGENT_INNER_API_URL` | (empty; derives from `PLUGIN_DIFY_INNER_API_URL`) | Dify API address for the agent backend's internal calls. |
+| `DIFY_AGENT_OUTBOUND_HTTP_MAX_KEEPALIVE_CONNECTIONS` | `4` | How many idle connections stay pooled for reuse. |
+| `DIFY_AGENT_OUTBOUND_HTTP_KEEPALIVE_EXPIRY` | `5` | Seconds an idle pooled connection is kept before it closes. |
+| `DIFY_AGENT_INNER_API_URL` | `http://api:5001` (from `PLUGIN_DIFY_INNER_API_URL`) | Dify API address for the agent backend's internal calls. |
 | `DIFY_AGENT_INNER_API_KEY` | (empty; derives from `PLUGIN_DIFY_INNER_API_KEY`) | Credential for the Dify API's plugin callbacks. Must match the API service's `INNER_API_KEY_FOR_PLUGIN`, not `INNER_API_KEY`.<br/><br/>With Docker Compose, set `PLUGIN_DIFY_INNER_API_KEY` in `docker/.env` instead. |
 | `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` | `http://local_sandbox:5004` | Address of the bundled sandbox service. Replaces the former `DIFY_AGENT_SHELLCTL_ENTRYPOINT`, which Compose still reads when this variable is unset or empty. |
 | `EXPOSE_LOCAL_SANDBOX_PORT` | `5004` | Host port at which the middleware stack for [source-code deployments](/en/self-host/deploy/advanced-deployments/local-source-code) publishes the agent sandbox, so an agent backend run from source reaches it at `http://localhost:5004`. Set it in that stack's `middleware.env`; if you change it, point `DIFY_AGENT_LOCAL_SANDBOX_ENDPOINT` in the agent backend's `.env` at the new port.<br/><br/>Middleware stack only: the full Compose stack keeps the sandbox on an internal network. |
-| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | Callback address the sandboxed agent uses to reach the agent backend. Keep the default with the bundled `local` sandbox.<br/><br/>On the `openshell` backend, sandboxes can't resolve Compose service names. Set this to an address they can reach that routes to the agent backend's `/agent-stub` path.<br/><br/>Expose only that path, for example through a reverse proxy: port 5050 also serves the API that starts agent runs. |
+| `DIFY_AGENT_STUB_API_BASE_URL` | `http://agent_backend:5050/agent-stub` | Callback address the sandboxed agent uses to reach the agent backend in `direct` [channel mode](#dify_agent_stub_channel_mode), and under `auto` when the sandbox can't open a tunnel. `tunnel` mode doesn't call it. Keep the default with the bundled `local` sandbox.<br/><br/>Sandboxes on the `e2b` and `openshell` backends can't resolve Compose service names. For `direct` mode or the `auto` fallback, set this to an address they can reach that routes to the agent backend's `/agent-stub` path. Expose only that path, for example through a reverse proxy: port 5050 also serves the API that starts agent runs.<br/><br/>In every mode, keep the path at `/agent-stub` or leave it empty, which counts as `/agent-stub`. Any other path stops the agent backend from starting. |
 | `DIFY_AGENT_SANDBOX_FILES_BASE_URL` | `http://api:5001` | Dify API address the sandboxed agent uses for file transfers. Keep the default on Docker Compose. A remote sandbox backend needs your publicly reachable Dify address here. |
 | `AGENT_BACKEND_BINDING_FILE_DOWNLOAD_TIMEOUT_SECONDS` | `240` | How long the API waits when fetching a file from an agent's sandbox before failing the transfer. Keep it above the agent-side `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS`. |
 | `AGENT_BACKEND_HOME_SNAPSHOT_TIMEOUT_SECONDS` | `45` | How long the API waits on agent backend calls that transfer a home snapshot: capturing or deleting one, and starting a run that restores one.<br/><br/>If applying a build or starting runs fails for agents with large home environments, increase this. |
 | `DIFY_AGENT_BINDING_FILE_DOWNLOAD_COMMAND_TIMEOUT_SECONDS` | `210` | How long the sandbox command serving that file may run. The default stays below the API's timeout so the agent's own error surfaces first. |
 | `DIFY_AGENT_STUB_UPLOAD_FILE_SIZE_LIMIT` | `50` | Maximum size in MiB for one file the sandboxed agent uploads back to Dify, such as the files it generates for a reply.<br/><br/>The same limit applies to each file a plugin tool returns to the agent as raw file content. For a larger file, the agent receives a `Tool media unavailable` note instead. |
-| `SHELLCTL_ENABLE_PATH_ISOLATION` | `true` | Kernel-enforced (Landlock) limits on which paths the sandbox can read and write. Requires Linux 5.19 or later with Landlock enabled.<br/><br/>Since 1.18.0, if the sandbox can't apply Landlock, it refuses to run any command. On an older kernel, upgrade the kernel, or set this to `false` to run without these limits.<br/><br/>Set in `docker/envs/core-services/local-sandbox.env`; values in `docker/.env` don't reach the sandbox container. |
 | `DIFY_AGENT_SHELL_REDACT_PATTERNS` | (empty) | JSON array of regex patterns masked out of shell output before the agent reads it, for secrets like API keys. The agent's internal bearer token is always masked. |
 | `LOGFIRE_CONSOLE` | `false` | Set to `true` while debugging to have the agent backend print its own request, outbound HTTP, and Redis spans to its container log. Unrelated to [trajectory export](#agent-trajectory-export), which never prints there.<br/><br/>Since 1.18.0, agent-run spans no longer appear in this log. To follow agent runs, use trajectory export. |
+
+### SHELLCTL_ENABLE_PATH_ISOLATION
+
+Default: `true`
+
+Uses Linux Landlock to limit which paths the bundled sandbox can read and write. Check which case the host's kernel fits:
+
+- **Linux older than 5.13, or Landlock disabled**: the sandbox refuses every command, and each one exits with code 125. Upgrade the kernel or enable Landlock, and commands run with the limits in place.
+
+  Setting this to `false` also lets commands run, but without any path limits. Use `false` only on a host whose kernel you can't change.
+- **Linux 5.13–5.18**: the path limits apply, but renaming or hard-linking a file into another directory fails, even inside the agent's home and working directories.
+
+  Most tools copy the file instead, as `mv` does, but tools that need the rename itself, and copies that keep hard links across directories, can fail. If a tool the agent needs fails this way, upgrade to Linux 5.19 or later.
+- **Linux 5.19 or later**: Landlock is fully supported.
+
+Set this variable and the path lists below in `docker/envs/core-services/local-sandbox.env`; values in `docker/.env` don't reach the sandbox container.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SHELLCTL_LANDLOCK_RO_PATHS` | `/usr,/bin,/sbin,/lib,/lib64,/etc,/proc,/opt/dify-agent-tools,/opt/homebrew,/snap` | Comma-separated paths the sandbox gets read-only access to while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`. If a tool the agent runs fails to read a path outside this list, add that path.<br/><br/>Setting it, even to an empty value, replaces the whole default list, so include the defaults you still need. An empty list can stop every command from running. |
+| `SHELLCTL_LANDLOCK_RW_PATHS` | (empty) | Comma-separated paths the sandbox can read and write while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`, in addition to the agent's home and working directories. If a tool the agent runs fails to write to a path outside them, add that path.<br/><br/>Even on Linux 5.19 or later, files in these paths can't be renamed or hard-linked into another directory, so keep files a tool needs to move inside the agent's home or working directory. |
+| `SHELLCTL_LANDLOCK_RW_DEV_PATHS` | `/dev/null,/dev/zero,/dev/urandom,/dev/random,/dev/tty` | Comma-separated device files the sandbox can read and write while `SHELLCTL_ENABLE_PATH_ISOLATION` is `true`. If a tool the agent runs needs a device that isn't listed, add it.<br/><br/>Setting it, even to an empty value, replaces the whole default list, so include the defaults you still need. |
 
 ### DIFY_AGENT_RUNTIME_BACKEND
 
@@ -1750,7 +1801,9 @@ Selects where agent sandboxes run:
 - `e2b`: an [E2B](https://e2b.dev) cloud VM for each agent's sandbox, for stronger isolation than the bundled container provides.
 - `openshell`: an NVIDIA OpenShell gateway you operate, so sandboxes run on your own infrastructure. Agents don't keep files or installed tools across conversations. **Apply** in a build chat still saves the agent's configuration, including files added in the configuration panel.
 
-Set this and the two callback addresses, `DIFY_AGENT_STUB_API_BASE_URL` and `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, in `envs/core-services/dify-agent.env`.
+Set this in `envs/core-services/dify-agent.env`, along with the two addresses remote sandboxes call back to.
+
+Remote sandboxes always need a route to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`. They need one to `DIFY_AGENT_STUB_API_BASE_URL` only when they call back directly: in `direct` mode, or as the `auto` fallback of [`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode).
 
 Each remote backend reads its own group of variables:
 
@@ -1781,9 +1834,9 @@ Before switching to `openshell`, have these in place:
   The container must reach these addresses directly: the agent backend ignores `HTTP_PROXY` and `HTTPS_PROXY` for this traffic.
 - Gateway credentials: a bearer token, an mTLS client certificate pair, or both. Compose ships no certificate mount, so mount the files into `agent_backend` yourself, read-only and readable by UID 1001.
 - A runtime image that the gateway can start sandboxes from.
-- A network path from the sandboxes back to Dify:
-  - Callback addresses the sandboxes can reach.
-  - A route to the agent backend's `/agent-stub` path, kept at that path: if `DIFY_AGENT_STUB_API_BASE_URL` has any other path, the agent backend won't start. The base Compose file doesn't publish the agent backend's port 5050, and that port also serves the API that starts agent runs, so expose only `/agent-stub`, for example through a reverse proxy.
+- A network path from the sandboxes back to Dify. With a runtime image from 1.21.0 or later, set [`DIFY_AGENT_STUB_CHANNEL_MODE`](#dify_agent_stub_channel_mode) to `tunnel`, and sandboxes need only a route to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`.
+
+  In `direct` or `auto` mode, sandboxes also need a route to the agent backend's `/agent-stub` path, which `auto` uses whenever a tunnel can't open. The base Compose file doesn't publish that path. Expose only `/agent-stub`, for example through a reverse proxy, because port 5050 also serves the API that starts agent runs.
 
 To switch to OpenShell:
 
@@ -1808,13 +1861,29 @@ The bundled sandbox's egress proxy doesn't cover OpenShell sandboxes. To restric
 | `DIFY_AGENT_OPENSHELL_SANDBOX_IMAGE` | `docker.io/library/dify-agent-runtime:latest` | Container image the gateway starts for each sandbox. The default is the tag that the build command in the OpenShell setup guide produces.<br/><br/>The image must be available to the gateway's compute driver, not only to the Docker daemon running Dify: load it into the gateway's Docker daemon, or push it to a registry the gateway pulls from and use that reference.<br/><br/>Set it explicitly. If no env file sets it, the agent backend falls back to `langgenius/dify-agent-local-sandbox:latest`, which may be an older image that can't start under OpenShell. |
 | `DIFY_AGENT_OPENSHELL_DRIVER_CONFIG` | (empty) | JSON object of driver-specific options, such as extra mounts, that the gateway's compute driver applies to every sandbox. Its shape depends on the driver.<br/><br/>Invalid JSON, or JSON that isn't an object, stops the agent backend from starting. |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_AUTH_TOKEN` | (empty) | Required for the `openshell` backend; the agent backend won't start without it. A secret the agent backend uses to secure its connection to each sandbox.<br/><br/>Set a long random value, the same on every `agent_backend` replica. After you change it, sandboxes that are already running reject commands until you stop and start them.<br/><br/>Separate from `DIFY_AGENT_LOCAL_SANDBOX_AUTH_TOKEN`, which secures the bundled sandbox. |
-| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | (empty) | Comma-separated `host:port` endpoints that sandboxes may connect to, with no scheme or path. Empty sends no network policy, so egress follows the gateway's default.<br/><br/>When set, sandboxes reach only the listed endpoints, so package installs and web access stop working unless their hosts are listed. Include the hosts of `DIFY_AGENT_STUB_API_BASE_URL` and `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, or agent runs can't call back into Dify.<br/><br/>A malformed entry stops the agent backend from starting.<br/><br/>Example: `agent.example.com:443,dify.example.com:443` |
+| `DIFY_AGENT_OPENSHELL_EGRESS_ALLOW` | (empty) | Comma-separated `host:port` endpoints that sandboxes may connect to, with no scheme or path. Empty sends no network policy, so egress follows the gateway's default.<br/><br/>When set, sandboxes reach only the listed endpoints, so package installs and web access stop working unless their hosts are listed.<br/><br/>Always list the host of `DIFY_AGENT_SANDBOX_FILES_BASE_URL`. List the host of `DIFY_AGENT_STUB_API_BASE_URL` too, unless `DIFY_AGENT_STUB_CHANNEL_MODE` is `tunnel`. Under `auto`, sandboxes call that address whenever a tunnel can't open, even with a runtime image from 1.21.0 or later. Without the hosts they need, sandboxes can't call back into Dify to upload files, fetch their configuration, or look up knowledge bases.<br/><br/>A malformed entry stops the agent backend from starting.<br/><br/>Example: `agent.example.com:443,dify.example.com:443` |
 | `DIFY_AGENT_OPENSHELL_SHELLCTL_PORT` | `5004` | Loopback port the command service listens on inside each sandbox. The agent backend reaches it through the gateway, so no port needs opening. Change it only if your runtime image already uses 5004. |
 | `DIFY_AGENT_OPENSHELL_READY_TIMEOUT_SECONDS` | `300` | How long in seconds to wait for a new or restarted sandbox to become ready. If agent runs fail while sandboxes are still starting on a busy gateway, raise it. |
 | `DIFY_AGENT_OPENSHELL_EXEC_TIMEOUT_SECONDS` | `120` | Time limit in seconds for each setup command the agent backend runs in a sandbox through the gateway, such as starting the command service. Doesn't limit the commands the agent itself runs.<br/><br/>If runs or **Apply** fail while sandboxes are being set up on a slow gateway, raise it. |
 
 </Accordion>
 </AccordionGroup>
+
+### DIFY_AGENT_STUB_CHANNEL_MODE
+
+Default: `auto`
+
+How the sandboxed agent calls back into the agent backend. For remote sandboxes (E2B or OpenShell) on images from 1.21.0 or later, choose `tunnel`: the agent backend then stops serving `/agent-stub` to the network, so you don't need to expose that path. Otherwise, keep `auto`.
+
+- `auto`: through a tunnel, or directly at `DIFY_AGENT_STUB_API_BASE_URL` whenever a tunnel can't open, such as on a sandbox that doesn't support one.
+- `tunnel`: through the tunnel only. If no tunnel can open, agent runs fail instead of falling back.
+- `direct`: directly at `DIFY_AGENT_STUB_API_BASE_URL` only, as agents did before 1.21.0. Sandboxes must be able to reach that address.
+
+The tunnel is a separate connection to the same address the agent backend already uses to send the sandbox its commands. With `tunnel`, a remote sandbox on E2B or OpenShell needs no route back to the agent backend, only to `DIFY_AGENT_SANDBOX_FILES_BASE_URL`, which file transfers use in every mode.
+
+The tunnel needs a sandbox image from 1.21.0 or later on every backend: the bundled sandbox image, the E2B template, or the OpenShell runtime image. Under `auto`, a sandbox on an older image keeps calling back directly.
+
+Set it in `envs/core-services/dify-agent.env`.
 
 ### Agent Trajectory Export
 
@@ -2126,7 +2195,7 @@ The plugin daemon is a separate service that manages plugin lifecycle (installat
 | `PLUGIN_REMOTE_INSTALL_PORT` | `5003` | Port half of the advertised debugging address.<br/>Must match the published daemon debugging port (`EXPOSE_PLUGIN_DEBUGGING_PORT`); the Compose stack keeps the two in sync from that one knob. |
 | `MARKETPLACE_ENABLED` | `true` | Controls whether Dify Marketplace is available for plugins. When disabled, the console hides the entry points for Marketplace plugin browsing and installation, the API rejects Marketplace plugin installs and upgrades, and the periodic upgrade check (`ENABLE_CHECK_UPGRADABLE_PLUGIN_TASK`) stops.<br/><br/>You also can't switch plugin versions. The console drops the remaining Marketplace entry points too: **Creator Center** in the help menu, **View more** above the home page's templates, and the `@plugin` scope in Go to Anything.<br/><br/>Template import itself is unaffected. However, if an imported template requires Marketplace plugins that are not already installed, those dependencies cannot be installed while Marketplace is disabled. Already-installed plugins keep working, and installing from GitHub or a local package stays available when permitted by the installation policy. |
 | `MARKETPLACE_API_URL` | `https://marketplace.dify.ai` | Marketplace API endpoint for browsing and downloading plugins and templates, and checking plugin upgrades.<br/><br/>The Dify API service, background workers, web service, and users' browsers use this URL, so it must be reachable from each environment. |
-| `MARKETPLACE_URL` | (empty; the Compose stack falls back to `https://marketplace.dify.ai`) | Base URL for Marketplace links, including plugin detail pages and the Integrations page's Marketplace entry. Dify also uses it to generate Creator Center guide links.<br/><br/>Distinct from `MARKETPLACE_API_URL`, the endpoint for Marketplace data and packages. |
+| `MARKETPLACE_URL` | `https://marketplace.dify.ai` | Base URL for Marketplace links, including plugin detail pages and the Integrations page's Marketplace entry. Dify also uses it to generate Creator Center guide links.<br/><br/>Distinct from `MARKETPLACE_API_URL`, the endpoint for Marketplace data and packages. |
 | `FORCE_VERIFYING_SIGNATURE` | `true` | Require valid signatures before installing plugins. Prevents installing tampered or unsigned packages. |
 | `PLUGIN_MAX_EXECUTION_TIMEOUT` | `600` | Plugin execution timeout in seconds (plugin daemon side). Should match `PLUGIN_DAEMON_TIMEOUT` on the API side. |
 | `PIP_MIRROR_URL` | (empty) | Custom PyPI mirror URL used by the plugin daemon when installing plugin dependencies. Useful for faster installs or air-gapped environments. |
@@ -2203,9 +2272,9 @@ Dify uses Celery Beat to run background maintenance tasks on configurable schedu
 | `ENABLE_UPDATE_TIDB_SERVERLESS_STATUS_TASK` | `false` | Update TiDB Serverless cluster status periodically. |
 | `ENABLE_HUMAN_INPUT_TIMEOUT_TASK` | `true` | Check for expired Human Input forms and resume or stop timed-out workflows. When it's off, timed-out runs stay paused, and late responses are still refused. |
 | `HUMAN_INPUT_TIMEOUT_TASK_INTERVAL` | `1` | How often to check for expired Human Input forms (in minutes). |
-| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | Safety net for conversation deletion. A deleted conversation disappears instantly while a background job removes its messages and the files generated by tools during the conversation. Files end users uploaded are kept.<br/><br/>This sweep re-runs that job for conversations whose cleanup was lost, so their data does not linger. |
+| `ENABLE_CONVERSATION_CLEANUP_TASK` | `true` | Safety net for conversation deletion. A deleted conversation disappears instantly while a background job removes its messages and the files generated by tools during the conversation. Files end users uploaded are kept.<br/><br/>This sweep re-runs that job for conversations whose cleanup was lost, so their data does not linger. It also re-runs the cleanup of the sandbox data a new Agent kept for each deleted conversation. |
 | `CONVERSATION_CLEANUP_TASK_INTERVAL` | `5` | How often the sweep runs (in minutes). |
-| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | Maximum conversations re-dispatched per sweep. |
+| `CONVERSATION_CLEANUP_BATCH_SIZE` | `100` | Most conversations one sweep queues for cleanup again. The same limit applies separately to the new Agent's sandbox data for deleted conversations, so one sweep can queue up to twice this number.<br/><br/>If lost cleanups pile up faster than the sweeps clear them, raise it. Each sweep then queues more work for the workers. |
 | `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` | `false` | Set to `true` to delete anonymous web app users' third-party connections that haven't been used for `GUEST_CONNECTION_INACTIVITY_DAYS`. Embedded-app users identified by `sys.user_id` count as anonymous too.<br/><br/>A web app user whose connection was deleted connects again on their next visit. For an OAuth connection, Dify also tries to revoke the grant at the provider. An API key is deleted only in Dify and stays valid at the provider until its owner revokes it there.<br/><br/>The first run deletes every anonymous connection already past the cutoff, so choose `GUEST_CONNECTION_INACTIVITY_DAYS` before turning this on. If you upgrade the `api` and `worker` containers separately, turn it on only after all of them are upgraded and the database migration has run.<br/><br/>Cleanup runs go through the `retention` queue, which the bundled worker listens on. If you set `CELERY_QUEUES` or `CELERY_WORKER_QUEUES` yourself, include `retention`. |
 | `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | Days an anonymous web app user's connection can go unused before the connection cleanup deletes it. Must be between 1 and 36500. Lower it to clear idle connections sooner, or raise it so occasional users reconnect less often.<br/><br/>A connection counts as used when it's created, renewed with **Reconnect** or **Replace API Key**, or when a run calls a tool with it, even if that call fails. Opening the app, clicking **Start using App**, and automatic token refreshes don't count. |
 | `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | How often the connection cleanup runs (in minutes). Must be between 1 and 1440. |
