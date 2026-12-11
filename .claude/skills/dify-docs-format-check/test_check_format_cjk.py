@@ -9,6 +9,7 @@ CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-cjk.py')))
 check_latin_spacing = CHECKER['check_cjk_latin_spacing']
 check_bold_spacing = CHECKER['check_cjk_bold_spacing']
 check_range_hyphen = CHECKER['check_zh_range_hyphen']
+check_ja_sentence_length = CHECKER['check_ja_sentence_length']
 
 
 class CjkLatinSpacingTests(unittest.TestCase):
@@ -62,6 +63,14 @@ class CjkLatinSpacingTests(unittest.TestCase):
     def test_masking_does_not_join_surrounding_prose(self):
         self.assertEqual(check_latin_spacing(['日本語**Skillを表示**API']), [])
 
+    def test_bold_code_span_does_not_shift_the_mask(self):
+        # Stripping code leaves ****. Paired with the next bold's opening **,
+        # it would hide the prose between and expose the bold label instead.
+        self.assertEqual([v.line for v in check_latin_spacing([
+            '- **`X.`**：在设置API后，再在 **编辑连接** 中填入。',
+            '- **`X.`**：在设置 API 后，再在 **编辑Agent** 中填入。',
+        ])], [1])
+
     def test_outer_bold_spacing_still_checked(self):
         line = '点击**管理MCP**按钮'
         self.assertEqual(check_latin_spacing([line]), [])
@@ -89,6 +98,28 @@ class CjkLatinSpacingTests(unittest.TestCase):
             '「ライセンスID」を入力します。',
         ])
         self.assertEqual([v.line for v in violations], [1, 2, 3])
+
+
+class CjkBoldSpacingTests(unittest.TestCase):
+    def test_bold_code_span_does_not_pair_with_next_bold(self):
+        # The test-failure list in new-agent/external-agents.mdx.
+        # Deleting the code left ****, so the closing ** paired with the
+        # opening ** of **编辑连接** and 编 was read as an outside neighbor.
+        self.assertEqual(check_bold_spacing([
+            ('- **`The external service rejected access.`**：令牌缺失、无效，'
+             '或无权运行该任务。向维护该 Agent 的人要一个可用的令牌，'
+             '再由所有者或管理员在 **编辑连接** 中填入。'),
+            '- **`A.`**、**`B.`** 或 **`C.`**：Dify 没能拿到可用的回复。',
+            '使用`code`**粗体** 和 **粗体**`code`的写法。',
+            '*`code`* 和 **粗体** 中。',
+        ]), [])
+
+    def test_bold_code_span_touching_cjk_still_flagged(self):
+        self.assertEqual([v.line for v in check_bold_spacing([
+            '点击**`Save`** 按钮。',
+            '点击 **`Save`**按钮。',
+            '- **`A.`**：在**编辑连接** 中填入。',
+        ])], [1, 2, 3])
 
 
 class ZhRangeHyphenTests(unittest.TestCase):
@@ -123,6 +154,26 @@ class ZhRangeHyphenTests(unittest.TestCase):
         violations = check_range_hyphen(['使用 SHA3-256 哈希，最多 1-5 个。'])
         self.assertEqual(len(violations), 1)
         self.assertIn("'1-5'", violations[0].message)
+
+
+class JaSentenceLengthTests(unittest.TestCase):
+    def test_tags_are_not_measured_as_prose(self):
+        for line in (
+            '    <img src="/images/administer/authentication/members-auth-email-password-enabled.png" alt="メールアドレス・パスワード認証の設定画面" />',
+            '  <a href="/ja/3.14.x/develop/plugins/getting-started/getting-started-dify-plugin" className="text-primary">詳細を見る</a>',
+            '<Card title="プラグインの開発" icon="code" href="/ja/3.14.x/develop/plugins/getting-started/cli">',
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check_ja_sentence_length([line]), [])
+
+    def test_long_text_inside_tags_is_still_measured(self):
+        sentence = 'このテキストは' + 'とても長い文章' * 12 + 'です'
+        violations = check_ja_sentence_length([f'<p>{sentence}</p>'])
+        self.assertEqual([v.rule for v in violations], ['JA-sentence-too-long'])
+
+    def test_br_still_splits_sentences(self):
+        half = 'あ' * 50
+        self.assertEqual(check_ja_sentence_length([f'{half}<br/>{half}']), [])
 
 if __name__ == '__main__':
     unittest.main()

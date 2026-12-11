@@ -187,7 +187,9 @@ Captions are visible to every reader; alt text is a fallback for screen readers 
 
 ### Storage
 
-All new images go in `/images/`, organized by **content domain**, not by where the image is referenced from. A content domain is a stable topical area that outlives nav reshuffles and physical folder refactors.
+Every image and video a page shows is a file in this repo under `/images/`, referenced by its path, such as `/images/use-dify/workflow/llm-node-overview.png`. Never embed one from a URL, whether a CDN, an image host, or another site: the page would then depend on a host the docs don't control, and Mintlify optimizes only the images it serves from the repo.
+
+Files are organized by **content domain**, not by where the image is referenced from. A content domain is a stable topical area that outlives nav reshuffles and physical folder refactors.
 
 ### Tier 1: top-level dropdown
 
@@ -244,10 +246,6 @@ When an image lives inside a descriptive subfolder, the filename should not dupl
 
 This applies most strongly to tier-3 tutorial folders where the folder name encodes the tutorial identity. In tier-2 folders where the subfolder is a broad domain like `workflow/`, filenames may still need a domain-specific prefix for grep-friendliness.
 
-### Legacy CDN images
-
-Do not commit new images from external CDNs to the repo. Existing CDN-hosted images (`assets-docs.dify.ai`) remain as legacy; all new images are local.
-
 ### Naming
 
 Format: `[descriptive-name].[extension]`, optionally with a module prefix and a two-digit sequence suffix.
@@ -280,7 +278,7 @@ Rename default tool outputs (`CleanShot*`, `Screenshot*`, `IMG_*`) before commit
 - **MP4 or WebP** for motion. Avoid GIF for static images; use GIF only when you need autoplay in contexts that do not support video.
 - Avoid JPEG for documentation screenshots. JPEG compression artifacts degrade UI detail.
 - Capture screenshots at **2x resolution** (Retina) so they render sharply on high-DPI displays.
-- Compress before committing (TinyPNG, squoosh, or equivalent). Target under 500 KB per image where feasible.
+- Compress before committing (TinyPNG, squoosh, or equivalent). Target under 500 KB per image where feasible. Every file, videos included, must stay under 20 MB, the largest file Mintlify serves.
 
 ---
 
@@ -449,7 +447,7 @@ Before submitting, verify:
 - [ ] Internal links use absolute paths (`/en/...`)
 - [ ] Headings the product UI deep-links to carry stable anchor IDs; links to a heading with an ID use the ID
 - [ ] Images use `<Frame>` wrapping markdown `![]()`; alt text is in title case and under 125 characters
-- [ ] Image files are stored under the correct `images/<section>/` subfolder
+- [ ] Images and videos are repo files under the correct `images/<section>/` subfolder, never embedded from a URL
 - [ ] Image filenames use kebab-case, are descriptive, and contain no default tool names
 - [ ] Comparison images (two or more shown together) each have a caption
 - [ ] No double blank lines

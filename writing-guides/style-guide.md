@@ -171,7 +171,7 @@ Express ideas clearly and concisely. Every sentence should add value. Cut unnece
 
 Choose precision when it prevents confusion. A specific, descriptive term is better than a shorthand that assumes shared context with the reader.
 
-A paragraph carries one idea. Mintlify's content column is narrow, so a paragraph that runs past a few lines renders as a block readers skip; break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
+A paragraph carries one idea. Mintlify's content column is narrow, about 75 characters a line, so a paragraph that runs past three lines renders as a block readers skip; four lines is the most a paragraph should take. Break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
 
 ## Images
 
@@ -194,7 +194,7 @@ For the mechanics of image syntax, alt text, captions, and storage, see the [For
 
 ## Paid Feature Callouts
 
-Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). The Enterprise `<Tip>` appears on self-host pages, and on Cloud pages where Dify Enterprise goes beyond what Cloud offers. A Cloud page can carry both: plan badges for what a plan gates, the Enterprise Tip for what only Enterprise adds.
+Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). On self-host pages, the Enterprise and Cloud Tip names Dify Enterprise, Dify Cloud, or both; on Cloud pages it names Enterprise, where Enterprise goes beyond what Cloud offers. A Cloud page can carry both: plan badges for what a plan gates, the Tip for what only Enterprise adds.
 
 ### Cloud pages: plan badges
 
@@ -235,11 +235,17 @@ Adding chunks is available on <Badge color="blue" size="sm">Professional</Badge>
 Unlimited log retention is available on <Badge color="blue">Professional</Badge> and <Badge color="blue">Team</Badge> for the duration of the active subscription. [Learn more](https://dify.ai/pricing).
 ```
 
-### Enterprise Tip
+### Enterprise and Cloud Tips
 
-Where a Community Edition or Cloud capability ends and Dify Enterprise extends it, add a `<Tip>` at that point. It names a different product, not the reader's own, so it is not an audience restatement. Link **Contact sales** to the sales form for the page's language, never to the pricing page, the Enterprise docs, or a webapp. Do not add Enterprise mentions where the reader's edition isn't restricted, and no orphan headings for Enterprise-only features.
+Add a `<Tip>` where the reader would want to know that a product they aren't using does more: where a Community Edition or Cloud capability ends and Dify Enterprise extends it, or where the reader's task has a better way in Dify Enterprise or Dify Cloud. Weigh each case on its own. The Tip names a different product, not the reader's own, so it is not an audience restatement. Don't add one where the reader's own edition already does the job, and no orphan headings for features only another product has.
+
+Name only the products that ship the capability: Dify Enterprise, Dify Cloud, or both. Put the link on the words that name the capability, not in a sentence of its own, and point it to the Enterprise docs page for the capability, in the page's language and without its version folder, as in `https://enterprise-docs.dify.ai/en/administer/sso/introduction`: the site redirects that address to the current version, so the link follows each Enterprise release. Don't link a Cloud docs page from a self-host page, because navigation stays within the reader's product. Where the Enterprise docs have no page for the capability, leave the words unlinked.
+
+Close with a way on for each product the Tip names. For Dify Enterprise, **Contact sales**, linked to the sales form for the page's language, never to the pricing page or a webapp. For Dify Cloud, a free trial at `https://cloud.dify.ai` when the Sandbox plan includes the capability, or the pricing page when only paid plans do.
 
 On a Cloud page, add the Tip only where Enterprise does something no Cloud plan does, such as running an app in separate environments. Where a paid Cloud plan covers it, the plan badges are enough.
+
+Outside these Tips, Enterprise appears in one place: its card in the home page's **Choose How You Run Dify** section, because that section is where the reader picks how to run Dify, and Enterprise is one of the answers.
 
 | Language | Sales form link |
 |:---------|:----------------|
@@ -249,7 +255,13 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 ```mdx
 <Tip>
-  On Dify Enterprise, you can sign in with OAuth or SAML single sign-on instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+  On Dify Enterprise, you can sign in with [OAuth or SAML single sign-on](https://enterprise-docs.dify.ai/en/administer/sso/introduction) instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+</Tip>
+```
+
+```mdx
+<Tip>
+  On Dify Cloud (Professional and Team plans) and Dify Enterprise, you can [publish a knowledge pipeline as a template](https://enterprise-docs.dify.ai/en/use/knowledge/knowledge-pipeline/publish-knowledge-pipeline) for others in your workspace to reuse. See [Dify Cloud pricing](https://dify.ai/pricing), or [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) about Dify Enterprise.
 </Tip>
 ```
 
@@ -277,7 +289,7 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 **Adjustable parameter guidance.** When documenting parameters users can tune (thresholds, limits, intervals), describe the trade-off direction—not a recommended value. Tell users what happens when they go higher vs. lower so they can decide based on their own context. For example: "Higher thresholds return fewer, more relevant results; lower thresholds include broader matches."
 
-**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do.
+**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
 
 **Limits and quotas.** Match the claim to what the reader can change. A hardcoded product limit gets a plain number ("up to 50 MB") — on Cloud pages every limit reads this way, since readers there have no deployment configuration to change. On self-host pages, a deployment-configurable limit states the default and names the environment variable, linked to the environment variable reference ("up to 15 MB by default; adjust with `UPLOAD_FILE_SIZE_LIMIT`"); presenting a configurable default as a fixed rule breaks on any deployment that changed it.
 
@@ -306,6 +318,8 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 **Navigation hand-holding.** State where a surface lives once; don't re-explain routes to standard chrome (the avatar menu, **Settings**). Location-first instructions cover the step being performed, not repeated wayfinding.
 
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
+
+**Contrasts with pages the reader hasn't read.** A page for one surface among several, such as the setup page for one messaging platform, is read by someone who came for that surface and hasn't seen the others. A sentence that exists because a sibling page differs ("file fields work too", "no event subscription is needed") answers a question only someone holding the whole doc set would ask. Keep the fact only if this page's reader would ask for it on their own.
 
 **Information noise.** If content doesn't provide value beyond what the reader already knows or can see, it hinders rather than helps. Before including a detail, ask: does the reader need this to accomplish their goal? If it repeats the UI (see above) or restates what the previous sentence implied, cut it.
 

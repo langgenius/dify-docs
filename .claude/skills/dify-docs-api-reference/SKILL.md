@@ -2,8 +2,10 @@
 name: dify-docs-api-reference
 description: >
   Rule pack for the Service API specs
-  ({en,zh,ja}/api-reference/openapi_service.json): spec conventions,
-  app-type scoping, code-verification rules, and the audit machinery.
+  ({en,zh,ja}/api-reference/openapi_service.json) and the API guides
+  beside them (api-reference/guides/): spec conventions, what a guide
+  carries, app-type scoping, code-verification rules, and the audit
+  machinery.
   Writing and editing run under dify-docs-write; the standalone audit of an
   existing spec ("audit the API spec") runs directly from this pack.
 ---
@@ -22,13 +24,19 @@ All five are non-negotiable.
 
 1. **S1 — scope.** Identify which app types the operation serves from the AppMode table in `references/codebase-paths.md`; every later check is filtered through that app-type lens (see [App-Type Scoping](#app-type-scoping)). Read code at the ref pinned in S1 per `writing-guides/index.md` § "Syncing the Dify codebase safely"; never `git checkout` or `git pull` in a tree you have not confirmed is clean.
 2. **S3 — the developer's task.** For each changed tag group, run the pipeline's task analysis at the depth its change sets: what the developer is building (a sync script, a chat client, a pagination loop) and what the change does to it. Those questions decide what a description says beyond the schema, such as telling the reader that a 404 now replaces a 204, and they go into the S4 scope report.
-3. **S5 — write or edit to the conventions.** Apply `references/spec-conventions.md` for every element: summaries, operationId, descriptions, parameters, responses, error format, schemas, examples, tags, ordering. That file is the single source for formatting rules; do not reinvent them here. This pack folds S6 into S5: all three language specs are edited at S5 (see [Spec Structure](#spec-structure)), the owner reviews all three when the pipeline freezes the English, and `parity_check` replaces the translation pass.
+3. **S5 — write or edit to the conventions.** Apply `references/spec-conventions.md` for every element: summaries, operationId, descriptions, parameters, responses, error format, schemas, examples, tags, ordering. That file is the single source for formatting rules; do not reinvent them here. This pack folds S6 into S5: all three language specs are edited at S5 (see [Spec Structure](#spec-structure)), the owner reviews all three when the pipeline freezes the English, and `parity_check` replaces the translation pass. A task guide is written to [Guide Pages](#guide-pages) instead.
 4. **S2/S7 — verify every detail against the code.** Nothing ships unverified (see [Verifying Against Code](#verifying-against-code)). Use `references/codebase-paths.md` to locate controllers, error definitions, and global handlers. Flag suspected code bugs; never silently document them (see [Flagging Suspected Bugs](#flagging-suspected-bugs)).
 5. **S7 verifiers** (in the pipeline's S7, after the format and terminology checks): the independent subagent audit — required for new or **substantially changed** endpoints — and the example/schema consistency pass (both under [S7 Verifiers](#s7-verifiers)). **Substantially changed** = any change to paths, methods, parameters, schema fields or constraints, status codes, error codes, example values, or availability; only pure prose rewording (summaries, descriptions, translations) is exempt.
 
 ## Reader Persona
 
 Backend developers integrating Dify apps or knowledge bases via REST. Strong coding ability; familiar with HTTP, authentication patterns, and JSON. Be precise about parameter types, required vs optional, error codes, and realistic examples. Do not explain what a REST API is.
+
+## Guide Pages
+
+A task guide in `api-reference/guides/` walks a developer through work that spans several operations, such as the Human Input integration flow or a knowledge base guide, and it divides one job with the spec. The spec carries every field, error code, limit, pagination default, and per-operation edge case. A task guide carries the call order, which ID goes where, the traps, and how to recover at each step, each stated once. A guide that restates the spec buries those among things the developer can look up, so remove that noise before adding anything. Before leaving a fact to the spec, check that the operation's spec entry carries it. The app-type overview pages and the concept guides that operations link to, for errors, streaming, and end-user identity, are not task guides: they hold the shared material the operations point to.
+
+The dify-docs spec and guides serve CE and Cloud readers alike, so neither offers Cloud-only recourse such as contacting Dify support. Where the product offers no recovery, state the limit and stop.
 
 ## Spec Structure
 

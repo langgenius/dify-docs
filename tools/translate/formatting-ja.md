@@ -181,15 +181,27 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 **Exception:** Pages whose frontmatter sets `mode: "custom"` or `mode: "frame"` (the chrome-less landing pages: `home.mdx`, the two `use-dify/getting-started/introduction.mdx` pages, and `self-host/deploy/overview.mdx`) carry no disclaimer. Do not add one when creating or updating these pages.
 
-## Enterprise Tip Callouts
+## Plan Badge Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+A plan-badge `<Tip>` on a Cloud page (`writing-guides/style-guide.md` § Paid Feature Callouts) ends with a sentence that points to the pricing page, not a bare 詳細 link, which reads as a word-for-word "Learn more." Keep the plan names in English:
 
 ```mdx
 <Tip>
-Dify Enterprise では、…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
+…は <Badge color="blue" size="sm">Professional</Badge> と <Badge color="blue" size="sm">Team</Badge> で利用できます。詳しくは [料金プラン](https://dify.ai/jp/pricing) を参照してください。
 </Tip>
 ```
+
+## Enterprise Tip Callouts
+
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/ja/`:
+
+```mdx
+<Tip>
+Dify Enterprise では、[…](https://enterprise-docs.dify.ai/ja/…)…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
+</Tip>
+```
+
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: [Dify Cloud の料金](https://dify.ai/ja/pricing) を確認するか、Dify Enterprise については [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。 When the Sandbox plan includes the capability: [Dify Cloud で無料で試せます](https://cloud.dify.ai)。
 
 ## Translatable Elements
 

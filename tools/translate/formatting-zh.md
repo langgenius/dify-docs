@@ -147,13 +147,15 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 ## Enterprise Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/zh/`:
 
 ```mdx
 <Tip>
-在 Dify Enterprise 中，你可以…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
+在 Dify Enterprise 中，你可以 [某项能力](https://enterprise-docs.dify.ai/zh/…)…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
 </Tip>
 ```
+
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: 可查看 [Dify Cloud 价格](https://dify.ai/zh/pricing)，或 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk) 了解 Dify Enterprise。 When the Sandbox plan includes the capability: 可 [在 Dify Cloud 上免费试用](https://cloud.dify.ai)。
 
 ## Translatable Elements
 
@@ -253,7 +255,7 @@ Chinese that reads as translated from English loses the reader's trust before th
 - Essay scaffolding carried over from English connectives (换言之、值得注意的是、综上所述、不仅…而且): cut them, because Chinese prose moves without announcing its moves.
 - Rigid 不是…而是… stacks used to contrast every pair of ideas. One is fine; a series reads as a template.
 - Nominalized abstractions (单位生产时间、结构性超出) in place of a plain verb: say what happens, with a concrete verb.
-- 破折号 (——) as sentence punctuation. Use a full-width comma, colon, or parentheses; en dashes stay only in number and date ranges (140–205).
+- 破折号 (——) as sentence punctuation. Use a full-width comma, colon, or parentheses. Number and date ranges take 「～」, as [Numbers](#numbers) says.
 - Sentence after sentence in the same parallel shape. Vary the rhythm.
 
 Full-width punctuation between Chinese clauses (，。：；！？（）「」) is covered under Punctuation above.

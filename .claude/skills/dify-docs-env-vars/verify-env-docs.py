@@ -18,7 +18,8 @@ copied to `.env`, nothing else changed):
 A commented line (`# FOO=bar`) in any of these files names a documentable variable but sets
 nothing, so its value is never used as the default. A variable that only commented lines or
 templates name has no default in these files; its default is the application's, which the
-script does not resolve.
+script does not resolve. `--compare-rev` still compares the values that commented and template
+lines give, marked `commented` or `template`, because they often mirror the application default.
 
 Usage:
     # Verify mode: docs vs the env files on disk (a directory is globbed recursively for
@@ -169,6 +170,24 @@ def order_env_paths(paths: List[str]) -> List[str]:
 _ACTIVE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*)=(.*)$")
 _COMMENTED_RE = re.compile(r"^#\s*([A-Z][A-Z0-9_]+)=(.*)$")
 _VAR_NAME_RE = re.compile(r"[A-Z][A-Z0-9_]+\Z")
+_INLINE_COMMENT_RE = re.compile(r"\s+#.*\Z")
+
+
+def unset_value(value: str, commented: bool) -> Optional[str]:
+    """The value a line that sets nothing (commented, or in an optional template) gives, or
+    None when the line is prose. A quoted value ends at its closing quote, and an unquoted one
+    at an inline comment (`FOO=1 # note` gives `1`). A commented value that still holds
+    whitespace is a sentence that starts like an assignment (`# FOO=true in root docker/.env,
+    plus the`), so it gives none. An active template line keeps its whitespace, because
+    there it is part of the value (`NGINX_SSL_PROTOCOLS=TLSv1.2 TLSv1.3`)."""
+    v = value.strip()
+    if v[:1] in ("'", '"'):
+        end = v.find(v[0], 1)
+        return v[:end + 1] if end > 0 else v
+    v = _INLINE_COMMENT_RE.sub("", v)
+    if commented and re.search(r"\s", v):
+        return None
+    return v
 
 
 def classify_env_line(line: str) -> Optional[Tuple[str, str, str]]:
@@ -206,6 +225,9 @@ class EnvSurface:
         self.tracked: Dict[str, List[Tuple[str, str]]] = {}  # variable -> [(value, file)]
         self.fallbacks: Dict[str, str] = {}           # variable -> fallback of a ${...} ref
         self.mapped: Dict[str, List[Tuple[str, str]]] = {}   # container variable -> [(expr, file)]
+        # variable -> [(source, value, file)] from lines that set nothing; source is
+        # "commented" or "template". Only --compare-rev reads these.
+        self.unset_lines: Dict[str, List[Tuple[str, str, str]]] = {}
 
     def _name(self, name: str, label: str, role: str) -> None:
         """Record a variable, pointing at the most authoritative file that names it."""
@@ -213,6 +235,11 @@ class EnvSurface:
         if name not in self.names or rank > self._rank[name]:
             self.names[name] = label
             self._rank[name] = rank
+
+    def _unset(self, name: str, source: str, value: str, label: str) -> None:
+        v = unset_value(value, source == "commented")
+        if v is not None:
+            self.unset_lines.setdefault(name, []).append((source, v, label))
 
     def add_text(self, lines, label: str, role: str) -> None:
         refs: Dict[str, str] = {}
@@ -224,11 +251,13 @@ class EnvSurface:
             is_var = bool(_VAR_NAME_RE.match(name))
             if kind == "commented":
                 self._name(name, label, role)
+                self._unset(name, "commented", value, label)
                 continue
             if role == ROLE_TEMPLATE:
                 # Nothing in a template takes effect, but every variable it names exists.
                 if is_var:
                     self._name(name, label, role)
+                    self._unset(name, "template", value, label)
                 for ref in iter_expansions(value):
                     if _REF_NAME_RE.match(ref[0]):
                         self._name(ref[0], label, role)
@@ -647,17 +676,52 @@ def _show_default(entry) -> str:
     return " | ".join(repr(v) for v in entry[0])
 
 
-def default_changes(old: EnvSurface, new: EnvSurface) -> List[Tuple[str, str, str]]:
+SETS_NOTHING_NOTE = "  (commented and template lines set nothing; the application default may differ)"
+
+
+def _default_states(surface: EnvSurface) -> Dict[str, Tuple[bool, List[Tuple[str, str]]]]:
+    """variable -> (sets, [(source, value)]). sets is True for the default the files set
+    (`defaults()`; source is empty). Otherwise the values come from lines that set nothing,
+    with source "commented" or "template". Variables with neither are absent."""
+    states = {name: (True, [("", v) for v in entry[0]])
+              for name, entry in surface.defaults().items()}
+    for name, lines in surface.unset_lines.items():
+        if name not in states:
+            pairs: List[Tuple[str, str]] = []
+            for source, value, _ in lines:
+                if (source, value) not in pairs:
+                    pairs.append((source, value))
+            states[name] = (False, pairs)
+    return states
+
+
+def _show_state(state) -> str:
+    if state is None:
+        return NO_DEFAULT
+    sets, pairs = state
+    return " | ".join(repr(v) if sets else f"{source} {v!r}" for source, v in pairs)
+
+
+def default_changes(old: EnvSurface, new: EnvSurface) -> List[Tuple[str, str, str, bool]]:
     """Variables present at both refs whose stock default changed, including a default
-    that appeared or disappeared (a line commented out or uncommented)."""
-    old_d, new_d = old.defaults(), new.defaults()
+    that appeared or disappeared (a line commented out or uncommented).
+
+    Where the files set no default, the values that commented and template lines give are
+    compared as one kind, shown as `commented '<value>'` or `template '<value>'`: such a line
+    sets nothing, but it often mirrors the application default, so a change there is worth
+    tracing, while a move between the two kinds with the same value is not reported.
+    Returns (name, old, new, sets_nothing), where sets_nothing is True when either side
+    comes only from such lines."""
+    old_s, new_s = _default_states(old), _default_states(new)
     changed = []
     for name in sorted(set(old.names) & set(new.names)):
-        a, b = old_d.get(name), new_d.get(name)
+        a, b = old_s.get(name), new_s.get(name)
         if a is None and b is None:
             continue
-        if a is None or b is None or {normalize(v) for v in a[0]} != {normalize(v) for v in b[0]}:
-            changed.append((name, _show_default(a), _show_default(b)))
+        if (a is None or b is None or a[0] != b[0]
+                or {normalize(v) for _, v in a[1]} != {normalize(v) for _, v in b[1]}):
+            sets_nothing = any(s is not None and not s[0] for s in (a, b))
+            changed.append((name, _show_state(a), _show_state(b), sets_nothing))
     return changed
 
 
@@ -694,8 +758,8 @@ def run_compare_rev(repo: str, old_ref: str, new_ref: str, docs_path, ignored_pa
         tag = "  (now only a container mapping)" if n in new.mapped else ""
         print(f"  - {n} (was {_show_default(old_d.get(n))}){tag}")
     print(f"DEFAULT CHANGED ({len(changed)}):")
-    for n, a, b in changed:
-        print(f"  ~ {n}: {a} -> {b}")
+    for n, a, b, sets_nothing in changed:
+        print(f"  ~ {n}: {a} -> {b}{SETS_NOTHING_NOTE if sets_nothing else ''}")
 
     if docs_path:
         doc_vars = parse_mdx_docs(docs_path)

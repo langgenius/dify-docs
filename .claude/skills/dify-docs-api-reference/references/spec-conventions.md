@@ -68,7 +68,7 @@ A developer arrives with a task; each operation answers, in order: what does thi
 - **Nullable/conditional fields.** Explain when the field is present or `null`.
 - **Backtick all values**: literal values, field names, code references.
 - **Space between numbers and units**: `100 s`, `15 MB`, not `100s`, `15MB`.
-- **One concern per paragraph.** Split multi-concern text with `\n\n`, and turn enumerations (operator sets, event lists, mode choices) into bullets. Inline code renders as chips wider than its character count, so code-dense text crowds a paragraph sooner than prose does. This holds for every `description`: endpoint, parameter, response, schema field, and shared components (`securitySchemes` renders on every page).
+- **One concern per paragraph.** Split multi-concern text with `\n\n`, and turn enumerations (operator sets, event lists, mode choices) into bullets. A paragraph or list item keeps to the style guide's limit of about three rendered lines, four at most. Inline code renders as chips wider than its character count, so count a code span at about one and a half times its length; code-dense text reaches the limit sooner than prose does. This holds for every `description`: endpoint, parameter, response, schema field, and shared components (`securitySchemes` renders on every page).
 - **No spaces around em dashes** (`early—HTTP`, never `early — HTTP`); choose other marks as formatting guide § Punctuation says.
 
 ### Endpoint vs parameter descriptions
