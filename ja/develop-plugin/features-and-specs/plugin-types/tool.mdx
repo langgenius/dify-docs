@@ -289,16 +289,18 @@ output_schema:
 
 <CodeGroup>
 ```python Basic Variable Example
-def run(self, inputs):
+# Inside your Tool subclass
+def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
     # Process inputs and generate a name
     generated_name = "Alice"
     
     # Return the name as a variable that matches the output_schema
-    return self.create_variable_message("name", generated_name)
+    yield self.create_variable_message("name", generated_name)
 ```
 
 ```python Complex Structure Example
-def run(self, inputs):
+# Inside your Tool subclass
+def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
     # Generate complex structured data
     user_data = {
         "name": "Bob",
@@ -310,12 +312,12 @@ def run(self, inputs):
     }
     
     # Return individual variables
-    self.create_variable_message("name", user_data["name"])
-    self.create_variable_message("age", user_data["age"])
-    self.create_variable_message("profile", user_data["profile"])
+    yield self.create_variable_message("name", user_data["name"])
+    yield self.create_variable_message("age", user_data["age"])
+    yield self.create_variable_message("profile", user_data["profile"])
     
     # Also return a text message for display
-    return self.create_text_message(f"User {user_data['name']} processed successfully")
+    yield self.create_text_message(f"User {user_data['name']} processed successfully")
 ```
 </CodeGroup>
 
@@ -329,38 +331,41 @@ def run(self, inputs):
 
 <CodeGroup>
 ```python Weather Forecast Tool
-import requests
+from collections.abc import Generator
 from typing import Any
 
-class WeatherForecastTool:
-    def run(self, inputs: dict) -> Any:
+from dify_plugin import Tool
+from dify_plugin.entities.tool import ToolInvokeMessage
+
+class WeatherForecastTool(Tool):
+    def _invoke(self, tool_parameters: dict[str, Any]) -> Generator[ToolInvokeMessage, None, None]:
         # Get location from inputs
-        location = inputs.get("location", "London")
+        location = tool_parameters.get("location", "London")
         
         try:
             # Call weather API (example only)
             weather_data = self._get_weather_data(location)
             
             # Create variables for workflow use
-            self.create_variable_message("temperature", weather_data["temperature"])
-            self.create_variable_message("conditions", weather_data["conditions"])
-            self.create_variable_message("forecast", weather_data["forecast"])
+            yield self.create_variable_message("temperature", weather_data["temperature"])
+            yield self.create_variable_message("conditions", weather_data["conditions"])
+            yield self.create_variable_message("forecast", weather_data["forecast"])
             
             # Create a JSON message for data transmission
-            self.create_json_message(weather_data)
+            yield self.create_json_message(weather_data)
             
             # Create an image message for the weather map
-            self.create_image_message(weather_data["map_url"])
+            yield self.create_image_message(weather_data["map_url"])
             
             # Return a formatted text response
-            return self.create_text_message(
+            yield self.create_text_message(
                 f"Weather in {location}: {weather_data['temperature']}°C, {weather_data['conditions']}. "
                 f"Forecast: {weather_data['forecast']}"
             )
             
         except Exception as e:
             # Handle errors gracefully
-            return self.create_text_message(f"Error retrieving weather data: {str(e)}")
+            yield self.create_text_message(f"Error retrieving weather data: {str(e)}")
     
     def _get_weather_data(self, location: str) -> dict:
         # Mock implementation - in a real tool, this would call a weather API
