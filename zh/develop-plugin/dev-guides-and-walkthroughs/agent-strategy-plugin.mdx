@@ -279,7 +279,7 @@ for tool_call_id, tool_call_name, tool_call_args in tool_calls:
 model_log = self.create_log_message(
             label=f"{params.model.model} Thought",
             data={},
-            metadata={"start_at": model_started_at, "provider": params.model.provider},
+            metadata={"started_at": model_started_at, "provider": params.model.provider},
             status=ToolInvokeMessage.LogMessage.LogStatus.START,
         )
 yield model_log
@@ -319,7 +319,7 @@ yield function_call_round_log
 model_log = self.create_log_message(
     label=f"{params.model.model} Thought",
     data={},
-    metadata={"start_at": model_started_at, "provider": params.model.provider},
+    metadata={"started_at": model_started_at, "provider": params.model.provider},
     status=ToolInvokeMessage.LogMessage.LogStatus.START,
     # add parent log
     parent=function_call_round_log,
@@ -409,21 +409,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -467,12 +457,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity
@@ -633,21 +626,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -691,12 +674,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity
@@ -779,7 +765,7 @@ class BasicAgentAgentStrategy(AgentStrategy):
 ```
   </Tab>
   <Tab title="完整功能代码示例">
-    一个完整示例，涵盖模型调用、工具处理和多轮日志记录：
+    一个完整示例，涵盖模型调用、工具处理和嵌套日志记录。示例只运行一轮：调用一次模型，再执行该次调用请求的工具，不会按 `maximum_iterations` 循环。
 
 ```python
 import json
@@ -816,7 +802,7 @@ class BasicAgentAgentStrategy(AgentStrategy):
         model_log = self.create_log_message(
             label=f"{params.model.model} Thought",
             data={},
-            metadata={"start_at": model_started_at, "provider": params.model.provider},
+            metadata={"started_at": model_started_at, "provider": params.model.provider},
             status=ToolInvokeMessage.LogMessage.LogStatus.START,
             parent=function_call_round_log,
         )
@@ -888,21 +874,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -946,12 +922,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity

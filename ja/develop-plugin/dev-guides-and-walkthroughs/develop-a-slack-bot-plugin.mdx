@@ -177,12 +177,17 @@ extra:
 
 ```python
 import json
-import traceback
+import logging
 from typing import Mapping
 from werkzeug import Request, Response
 from dify_plugin import Endpoint
+from dify_plugin.config.logger_format import plugin_logger_handler
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+logger.addHandler(plugin_logger_handler)
 
 
 class SlackEndpoint(Endpoint):
@@ -210,8 +215,6 @@ class SlackEndpoint(Endpoint):
                 if message.startswith("<@"):
                     message = message.split("> ", 1)[1] if "> " in message else message
                     channel = event.get("channel", "")
-                    blocks = event.get("blocks", [])
-                    blocks[0]["elements"][0]["elements"] = blocks[0].get("elements")[0].get("elements")[1:]
                     token = settings.get("bot_token")
                     client = WebClient(token=token)
                     try:
@@ -222,24 +225,24 @@ class SlackEndpoint(Endpoint):
                             response_mode="blocking",
                         )
                         try:
-                            blocks[0]["elements"][0]["elements"][0]["text"] = response.get("answer")
+                            # Post the answer as plain text instead of rewriting the incoming blocks
                             result = client.chat_postMessage(
                                 channel=channel,
                                 text=response.get("answer"),
-                                blocks=blocks
                             )
                             return Response(
                                 status=200,
-                                response=json.dumps(result),
+                                response=json.dumps(result.data),
                                 content_type="application/json"
                             )
                         except SlackApiError as e:
                             raise e
-                    except Exception as e:
-                        err = traceback.format_exc()
+                    except Exception:
+                        # Log the details for debugging; don't send them back to the caller
+                        logger.exception("Failed to process the Slack event")
                         return Response(
                             status=200,
-                            response="Sorry, I'm having trouble processing your request. Please try again later." + str(err),
+                            response="Sorry, I'm having trouble processing your request. Please try again later.",
                             content_type="text/plain",
                         )
                 else:
