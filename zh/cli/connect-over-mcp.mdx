@@ -1,0 +1,148 @@
+---
+title: 通过 MCP 连接编码 Agent
+sidebarTitle: 通过 MCP 连接
+tag: 1.21.0
+description: 让编码 Agent 通过 MCP 运行、构建和修改你的 Dify 应用
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/cli/connect-over-mcp)。
+
+编码 Agent 可通过模型上下文协议（MCP）操作你的 Dify 应用。只需用 [个人访问令牌](/zh/cli/personal-access-tokens) 把 Dify 服务器添加到 Agent 一次，本机无需安装任何东西。
+
+<Info>
+  通过 MCP，Agent 只能运行 Workflow 和 Chatflow 应用。其他类型的应用，或者脚本和 CI 任务，改用 [CLI](/zh/cli/overview#选择连接方式)。
+</Info>
+
+## 连接编码 Agent
+
+<Steps>
+  <Step title="创建个人访问令牌">
+    在你的 [账户页面](/zh/self-host/use-dify/workspace/personal-account-management#个人访问令牌) 创建令牌，按你要让 Agent 做的事设置访问范围：
+
+    - 只运行和测试应用：把 **资源** 设为这些应用，**管理工作空间** 设为 **无**。
+    - 还要构建和修改应用：把 **资源** 设为 **全部**，**管理工作空间** 设为 Agent 要操作的工作空间。
+
+        <Note>
+        不管 **资源** 选了哪些应用，令牌都能修改 **管理工作空间** 中所选工作空间里的每个应用。
+        </Note>
+
+    [选择访问范围](/zh/cli/personal-access-tokens#选择访问范围) 列出了每种访问范围允许的全部操作。
+  </Step>
+  <Step title="将 Dify 添加到 Agent">
+    在 Agent 的 MCP 设置中添加一个服务器，配置如下：
+
+    - **URL**：你打开 Dify 时用的地址，后接 `/openapi/v1/mcp`，例如 `https://dify.example.com/openapi/v1/mcp`。
+    - **传输方式**：HTTP，部分 Agent 称之为 Streamable HTTP。
+    - **请求头**：`Authorization`，值为 `Bearer` 加上你的令牌。
+
+    以 Claude Code 为例，令牌存放在环境变量 `DIFY_TOKEN` 里时，运行：
+
+    ```bash
+    claude mcp add --transport http dify https://dify.example.com/openapi/v1/mcp \
+      --header "Authorization: Bearer $DIFY_TOKEN"
+    ```
+
+    不要把令牌直接发到对话中：[你在对话中输入的任何内容都会经过 Agent 所用的模型](/zh/cli/get-started#掌控命令和密钥)。
+  </Step>
+  <Step title="检查连接">
+    让 Agent 列出你的 Dify 应用。只要返回了列表，哪怕是空列表，就说明已连接成功。如果缺少你预期的应用，确认令牌的 **资源** 包含这些应用，且它们已开启服务 API 访问。
+
+    如果 Agent 完全无法连接 Dify，详见 [故障排查](#故障排查)。
+  </Step>
+</Steps>
+
+## Agent 能做什么
+
+用日常语言提出要求即可，Agent 会自行找到所需的 Dify 操作。
+
+### 运行应用
+
+<Info>
+应用必须已发布，并已开启服务 API 访问。
+</Info>
+
+让 Agent 用你提供的输入运行 Workflow 或 Chatflow 应用。例如：
+
+```text wrap
+用主题「Q4 销售」运行「每日报告」Workflow 应用，并把摘要给我看。
+```
+
+要把电脑上的文件用作输入，Agent 必须能在你的电脑上运行命令。你也可以给它一个文件的在线链接。
+
+### 构建和修改应用
+
+<Info>
+构建和修改应用需要编辑者及以上角色。
+</Info>
+
+提出要求之前，先在 Dify 中为应用要用的模型配好 API 密钥。如果要修改现有应用，还要开启它的服务 API 访问。
+
+然后描述你想要的新应用，或者指明一个现有应用，说清要改什么。Agent 会和你一起理清应用该做什么、怎么测试，再动手构建和测试，并且只在你同意后才发布。例如：
+
+```text wrap
+构建一个 Workflow 应用，读取客服工单，按紧急程度分级，再起草一份回复。
+```
+
+你还可以让它：
+
+- **验证应用**：测试单个节点或整个草稿，或者排查失败的运行，看是哪个节点出了错、原因是什么。
+- **发布或回滚**：查看与上次发布的版本相比改了什么，然后发布；或者恢复之前的某个版本，再重新发布。
+- **备好应用所需**：从 Marketplace 安装集成（需工作空间允许），并设置应用的环境变量。
+- **管理应用**：导出应用的 DSL，开启或关闭它的 Web 应用，修改它的名称、图标或描述。如果令牌所属的账户是管理员或所有者，它还能开启或关闭应用的服务 API 访问。
+
+## Agent 不能做什么
+
+Agent 只能构建、修改和运行 Workflow 与 Chatflow 应用。
+
+<Info>
+以触发器开头的工作流，Agent 可以构建和测试，但发布后无法运行。
+</Info>
+
+通过 MCP 返回的结果超过 40,000 个字符时会被截断。应用较大时，Agent 无法完整读取它的 DSL，也就无法安全地修改它。这类应用可改用 [CLI](/zh/cli/build-apps) 修改；在自部署的服务器上，也可用 `OPENAPI_MCP_RESULT_MAX_CHARS` 调高上限。
+
+应用用到以下几项时，需要你亲自在 Dify 中完成：
+
+- 为应用用到的工具配置凭据，例如 API 密钥。
+- 为通过 OAuth 登录的工具授权。
+- 从 GitHub 或包文件安装集成。
+- 向知识库上传文件。
+
+## Agent 工作期间
+
+在 Agent 完成之前，不要在工作室中编辑这个应用，也别让团队成员改动它。只要有人在那里保存了更改，Agent 的下一次更新就会受阻。
+
+Agent 为每个应用单独建一个文件夹，存放它的笔记和应用的 DSL。这些文件夹都在 `difyctl/` 下，而 `difyctl/` 位于你启动 Agent 时所在的目录。保留这个文件夹，下次也从同一位置启动 Agent。这样它就能接着完成未完成的构建；你要求修改时，它也能在之前工作的基础上继续。
+
+## 选择 Agent 无需询问就能运行的工具
+
+Agent 通过 5 个工具访问 Dify，区别在于一次调用能改动什么。在 Agent 的设置中，可以放行其中一部分，让它们不必每次都先征求你的同意：
+
+| 工具 | 一次调用会做什么 | 是否放行 |
+|:--|:--|:--|
+| `dify_find` | 查找操作，并显示某个操作的调用方式 | 是 |
+| `dify_skill` | 返回 Dify 为编码 Agent 准备的使用说明 | 是 |
+| `dify_read` | 读取数据，例如应用、运行记录和设置 | 由你决定 |
+| `dify_write` | 创建或更新数据、运行应用以及发布应用 | 否 |
+| `dify_destructive` | 删除或覆盖数据，或者停止运行，且无法撤销 | 否 |
+
+Agent 会频繁调用 `dify_read`，放行它能省去很多次审批。但它也会读取机密信息：每个应用的完整 API 密钥，以及导出的 DSL 中 Secret 类型环境变量的值。一旦放行，Agent 就能在你看不到的情况下把这些信息传给它所用的模型。
+
+服务器会要求 Agent 每次调用 `dify_destructive` 前先征求你的同意，但是否照做，要看你用的是哪个 Agent。构建应用时，Agent 会分几步导入应用，每次导入都是一次 `dify_destructive` 调用，因此开启审批后，每次导入都要你确认。
+
+## 故障排查
+
+| 错误信息 | 处理方法 |
+|:--|:--|
+| `invalid bearer`，或 Agent 报告 Dify 未授权 | 确认 `Authorization` 请求头中是 `Bearer` 加上完整的令牌。如果确认无误，令牌可能已过期或已删除。[新建一个令牌](/zh/self-host/use-dify/workspace/personal-account-management#个人访问令牌)，填入 Agent 的设置。 |
+| Agent 连接时出现 `404 Not Found` | 确认地址以 `/openapi/v1/mcp` 结尾，且服务器运行的是 Dify 1.21.0 或更高版本。使用自部署的服务器时，还要确认 `OPENAPI_ENABLED` 和 `OPENAPI_MCP_ENABLED` 都已设为 `true`。 |
+| `bearer_auth_disabled` | 使用自部署的服务器时，确认 `ENABLE_OAUTH_BEARER` 已设为 `true`。 |
+| `App is outside the PAT scope.` | 把这个应用加入令牌的 **资源**，或把 **资源** 设为 **全部**。 |
+| `Workspace is outside the PAT scope.` | 把应用所在的工作空间加入令牌的 **管理工作空间**。 |
+| `insufficient workspace role` | 你在应用所在工作空间中的角色不允许执行此操作。构建和修改应用需要编辑者及以上角色，开启或关闭服务 API 访问需要管理员或所有者角色。 |
+| `This app's Service API is turned off.` | 开启应用的服务 API 访问。如果你的角色是管理员或所有者，Agent 可以替你开启。 |
+| `invalid run input` | 确认应用已发布。Agent 可以测试未发布应用的草稿，但无法运行它。如果应用已发布，检查 Agent 传入的输入。 |
+| `Plugin install is limited to admins in this workspace.` | 联系工作空间的所有者或管理员安装该集成。 |
+| `Plugin install is turned off in this workspace.` | 在所有者或管理员修改集成的安装权限之前，这个工作空间中任何人都无法安装集成。 |
+| `Nothing ran: the input is not usable (…: may not contain '/', '?' or '#')` | Agent 尝试操作模型供应商、工具供应商或其他集成，但这类操作无法通过 MCP 完成，例如配置凭据或移除集成。改由你在 Dify 中亲自操作。 |
+| `The result was cut at 40,000 of … characters` | 应用太大，Agent 无法通过 MCP 完整读取。改用 [CLI](/zh/cli/build-apps) 修改它；在自部署的服务器上，也可调高 `OPENAPI_MCP_RESULT_MAX_CHARS`。 |
+| `too_many_requests` 或 `Retry after … seconds.` | Agent 调用 Dify 的频率超过了服务器允许的上限：每个令牌在自部署的服务器上默认为每分钟 500 次，在 Dify Cloud 上为每分钟 60 次。服务器会告诉 Agent 要等多久再重试。<br/><br/>在自部署的服务器上，可用 `OPENAPI_RATE_LIMIT_PER_TOKEN` 调高上限。 |

@@ -1,7 +1,7 @@
 ---
 title: 在 CI 和自动化中使用 `difyctl`
 sidebarTitle: CI 和脚本
-description: 在 CI 任务中安装 difyctl、配置登录，并让任务在该停下时停下，另附合并时更新应用的示例
+description: 在 CI 任务中安装 difyctl，选好并配置它登录所用的令牌，并让任务在出现真正的错误时停下
 ---
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/cli/scripts-and-ci)。
@@ -16,15 +16,52 @@ description: 在 CI 任务中安装 difyctl、配置登录，并让任务在该�
 
 ## 登录
 
+任务用你放进 `DIFY_TOKEN` 的令牌登录：可以是个人访问令牌，也可以是你自己运行 `difyctl login` 得到的 **登录令牌**。
+
 <Tip>
-如果任务只运行应用或配置集成，可改用 [个人访问令牌](/zh/cli/personal-access-tokens)，不用再有人续期登录。
+  对于无人值守的任务，个人访问令牌更省心：有效期由你决定，你自己登录也不会让它失效。
 </Tip>
 
-任务无人值守时，由你自己登录，再把令牌交给任务。如果每次都有人能批准验证码，脚本也可自行登录。
+| | 个人访问令牌 | 登录令牌 |
+|:--|:--|:--|
+| 有效期 | 创建时选定的期限 | 14 天；在自部署的服务器上，以 [`OAUTH_TTL_DAYS`](/zh/self-host/deploy/configuration/environments#dify-cli-与编程-api) 设定的天数为准 |
+| 续期 | 到期前 [替换令牌](/zh/self-host/use-dify/workspace/personal-account-management#修改、替换或删除令牌) | 需要有人在浏览器中批准新的登录 |
+| 提前失效 | 你删除令牌时 | 同一账户在这台机器上再次登录时，即使换了配置目录也一样 |
+| 能运行 | 你的角色允许、令牌访问范围也涵盖的所有命令，但列出或结束登录会话、列出或管理工作空间成员的命令除外 | 你的角色允许的所有命令 |
 
-### 把令牌交给任务
+如果每次都有人能批准验证码，脚本也可 [自行登录](#在脚本中登录)。
 
-用 CI 专用的账户获取令牌，或者在一台平时不运行 `difyctl` 的机器上获取。账户需具备编辑及以上角色，才能导入、测试和发布。如果同一账户在那台机器上再次登录，任务的登录就会失效。
+### 把个人访问令牌交给任务
+
+在你的 [账户页面](/zh/self-host/use-dify/workspace/personal-account-management#个人访问令牌) 创建令牌。如果任务要检查、导入、测试和发布应用，用编辑者及以上角色的账户创建令牌，并把应用加入 **资源**，把应用所在的工作空间加入 **管理工作空间**。
+
+该用哪个账户创建令牌，以及其他任务需要哪些访问范围，详见 [使用个人访问令牌](/zh/cli/personal-access-tokens)。
+
+把令牌存为 CI Secret，并在任务中设置以下 [环境变量](/zh/cli/reference/configuration#环境变量)：
+
+- `DIFY_SERVER`：你打开 Dify 时用的地址，例如 `https://dify.example.com`。
+- `DIFY_TOKEN`：令牌，从 Secret 中读取。
+- `DIFY_WORKSPACE_ID`：工作空间的 `id`，可在 `difyctl get workspace` 的结果中查到。令牌有 **管理工作空间** 范围时设置。
+
+  如果任务要操作多个工作空间，改为给每条命令传入 `--workspace-id`。
+
+在任务正式使用令牌之前，先在设置了这些变量的 Shell 中试一试。设置了 `DIFY_TOKEN` 时，`difyctl` 会改用这些变量，不再使用你已保存的登录信息。令牌有哪些访问范围，就逐一检查：
+
+- **资源**：按 ID 查看任务用到的一个应用。
+
+  ```bash
+  difyctl describe console_app --app-id 9b4d2e7c-1a6f-4c8e-b3d5-7e2a9f1c4b6d
+  ```
+
+  要查到 ID，运行 `difyctl get console_app`，或从应用在工作室中的地址（`/app/<app-id>/…`）复制。
+
+- **管理工作空间**：运行 `difyctl describe account`，在令牌可管理的工作空间中找到任务所在的那个。
+
+如果检查失败，到 [个人访问令牌页面的故障排查表](/zh/cli/personal-access-tokens#故障排查) 中查找对应的错误信息。
+
+### 把登录令牌交给任务 {#pass-a-token-to-the-job}
+
+用 CI 专用的账户获取令牌，或者在一台平时不运行 `difyctl` 的机器上获取。账户需具备编辑者及以上角色，才能导入、测试和发布。如果同一账户在那台机器上再次登录，任务的登录就会失效。
 
 登录时加上 `--no-keyring`，这样就能从文件中复制令牌：
 
@@ -56,7 +93,7 @@ tokens:
 
 以下情况会让登录失效：
 
-- 登录到期：有效期为 14 天；在自部署的服务器上，如果设置了 [`OAUTH_TTL_DAYS`](/zh/self-host/deploy/configuration/environments#dify-cli-与编程-api)，则以它设定的天数为准。
+- 登录到期：14 天后到期；在自部署的服务器上，以 [`OAUTH_TTL_DAYS`](/zh/self-host/deploy/configuration/environments#dify-cli-与编程-api) 设定的天数为准。
 - 同一账户在那台机器上再次登录，即使换了配置目录也一样。
 
 想赶在任务失败前续期，在任务中运行 `difyctl get account session`，找到 `device_label` 为你登录所用机器的那个会话，查看它的 `expires_at`。
@@ -111,7 +148,7 @@ difyctl login --resume
 每次导入都会替换应用的草稿，有人在工作室中做的改动也会一并丢失，所以只通过仓库修改这个应用。导入还会立即应用文件中的名称、描述、图标和 Web 应用设置。如果后续某一步失败，线上的工作流保持不变。
 </Warning>
 
-使用前，在仓库的 **Settings** > **Secrets and variables** > **Actions** 中添加 Secret `DIFY_TOKEN` 和变量 `DIFY_WORKSPACE_ID`。这个 Secret 要存 [登录令牌](#把令牌交给任务)：个人访问令牌无法导入、检查或发布应用。然后把示例值换成你自己的：服务器地址、应用的 ID 和名称（两者都可通过 `difyctl get console_app` 查到）、文件路径、Dify 版本号和测试输入。
+使用前，在仓库的 **Settings** > **Secrets and variables** > **Actions** 中添加 Secret `DIFY_TOKEN` 和变量 `DIFY_WORKSPACE_ID`。这个 Secret 可以存覆盖该应用及其工作空间的 [个人访问令牌](#把个人访问令牌交给任务)，也可以存 [登录令牌](#pass-a-token-to-the-job)。然后把示例值换成你自己的：服务器地址、应用的 ID 和名称（两者都可通过 `difyctl get console_app` 查到）、文件路径、Dify 版本号和测试输入。
 
 ```yaml .github/workflows/update-order-status.yml
 name: Update Order Status
