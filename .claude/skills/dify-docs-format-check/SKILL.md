@@ -51,6 +51,14 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
 
    Success signal: `PARITY OK: {n} pages`; otherwise one line per new mismatch and `PARITY ISSUES: {n}`, exit 1. The check compares each English page with its twins by path: heading count and level, then per section the paragraphs, list items, code blocks, table rows, the sequence of components, and anchor ids. Heading text is not compared, and the translation disclaimer is skipped. Mismatches already present at the base ref are listed under `pre-existing` and do not fail the run, because much of the corpus predates this check; report them to the owner with the other pre-existing findings. Skip this check on English still awaiting translation: every mismatch it would report there is one the translation clears.
 
+   Then check that Mintlify can build the site, which neither linter does: an unclosed component, a stray `{` or `<`, or broken frontmatter fails the build. From the repository root:
+
+   ```bash
+   mint validate
+   ```
+
+   Success signal: `success build validation passed`, exit 0. Anything else exits 1. Most problems print one `warning -` line each, then `Build validation failed`: broken MDX reads `parsing error ./<path>:<line>:<column> - <message>`, and a navigation entry without its file names the page. It builds the whole site, so it runs once per pass, not per file. If `mint` isn't found, install the version CI runs: `npm i -g mint@4.2.917`.
+
    The scripts are the authoritative deterministic rule list. Violation lines print as `line [rule-id] message` and the messages are self-describing, so do not re-summarize each rule. Rule-ID families: `F-` frontmatter, `H-` headings, `B-` bold/italic, `L-` lists, `C-` code, `Li-` links, `I-` images, `M-` Mintlify components, `U-` UI element references (en only), `S-` spacing, `P-` punctuation, `CJK-` both CJK languages, `ZH-` Chinese only, `JA-` Japanese only.
 
    Five IDs need context the message alone does not give:
@@ -81,7 +89,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
    - **Chinese style** (`formatting-zh.md`): enumeration comma `、` for parallel items within a sentence (§Enumeration Comma); ellipsis `……` used correctly and not combined with `等` in one phrase (§Ellipsis); Arabic numerals for technical content (`3 种`, not `三种`) with idiomatic expressions as the judgment call (§Numbers); translationese — redundant `你的`, unnecessary `会`, `当...时` wrappers, `能够` for `能`, `可以` where `可` suffices (§Translation Quality → Patterns to Eliminate).
    - **Japanese style** (`formatting-ja.md`): `です/ます` maintained in body text (§Writing Style, §Honorifics); headings are noun phrases, not sentences (§Headings); short loanwords (3 morae or fewer) keep the trailing `ー`, longer ones drop it, and established compounds (ワークフロー, ナレッジベース) match the glossary (§Katakana Conventions); middle dot `・` only where readability needs it, none inside established compounds (§Middle Dot); translationese — redundant `あなたの`, `〜することができます` for `〜できます`, `〜とき/〜場合` wrappers, stacked `の` (§Translation Quality → Patterns to Eliminate).
 
-6. **Report.** A judgment finding cites a formatting-guide rule or a difference a reader of the rendered page would see; source-only variation that no rule covers is left out. Paste the raw linter output first, then append judgment findings per file:
+6. **Report.** A judgment finding cites a formatting-guide rule or a difference a reader of the rendered page would see; source-only variation that no rule covers is left out. Paste the raw linter output and the `mint validate` result lines first, then append judgment findings per file:
 
    ```
    [linter output, verbatim — per file: "### {path}" (the cjk script adds
