@@ -57,7 +57,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
    mint validate
    ```
 
-   Success signal: `success build validation passed`, exit 0. Anything else exits 1. Most problems print one `warning -` line each, then `Build validation failed`: broken MDX reads `parsing error ./<path>:<line>:<column> - <message>`, and a navigation entry without its file names the page. It builds the whole site, so it runs once per pass, not per file. If `mint` isn't found, install the version CI runs: `npm i -g mint@4.2.917`.
+   Success signal: `success build validation passed`, exit 0. Anything else exits 1. Most problems print one `warning -` line each, then `Build validation failed`: broken MDX reads `parsing error ./<path>:<line>:<column> - <message>`, and a navigation entry without its file names the page. It builds the whole site, so it runs once per pass, not per file. If `mint` isn't found, install the version CI runs: `npm i -g mint@4.2.917`. An `ENOENT` error naming a file under `src/_props/` is not a docs problem: every run on a machine builds in one shared directory, so two runs at the same time collide. Run it again.
 
    The scripts are the authoritative deterministic rule list. Violation lines print as `line [rule-id] message` and the messages are self-describing, so do not re-summarize each rule. Rule-ID families: `F-` frontmatter, `H-` headings, `B-` bold/italic, `L-` lists, `C-` code, `Li-` links, `I-` images, `M-` Mintlify components, `U-` UI element references (en only), `S-` spacing, `P-` punctuation, `CJK-` both CJK languages, `ZH-` Chinese only, `JA-` Japanese only.
 
