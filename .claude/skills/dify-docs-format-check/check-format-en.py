@@ -2,7 +2,9 @@
 """English documentation format linter for Dify docs.
 
 Checks a list of .mdx or .md files against the deterministic rules in
-writing-guides/formatting-guide.md. Prints a grouped report to stdout.
+writing-guides/formatting-guide.md, plus one rule from the user-guide rule
+pack (Li-envvar-no-reference, on en/self-host/use-dify/ pages). Prints a
+grouped report to stdout.
 
 Usage:
     python3 check-format-en.py <file> [<file> ...]
@@ -405,6 +407,237 @@ def check_links(lines: list[str]) -> list[Violation]:
     return vs
 
 
+# ---------- environment variables (self-host user guides) ----------
+#
+# Source: the user-guide rule pack (.claude/skills/dify-docs-guides/SKILL.md,
+# Environment Variables in User Guides, rule 5), not the formatting guide. This
+# check flags a unit on an en/self-host/use-dify/ page that names a variable
+# from the reference and has no link to it; what form the link takes is rule
+# 5's call, not this script's.
+#
+# A unit is a paragraph, a callout, or a list or table together with a lead-in
+# ending in ":" and a "See [...]" paragraph right after it. Headings and lines
+# that hold only a component tag (<Tab>, </Accordion>, ...) end a unit, so one
+# accordion's link can't cover a sibling's variable.
+
+ENV_SCOPE = 'en/self-host/use-dify/'
+ENV_REF_REL = 'en/self-host/deploy/configuration/environments.mdx'
+ENV_REF_LINK_RE = re.compile(
+    r'\]\((?:https://docs\.dify\.ai)?/'
+    + re.escape(ENV_REF_REL[:-len('.mdx')]) + r'(?:[#)])')
+ENV_TABLE_RE = re.compile(r'^\s*\|\s*`([A-Z][A-Z0-9_]{2,})`\s*\|')
+ENV_HEADING_RE = re.compile(
+    r'^#{2,6}\s+`?([A-Z][A-Z0-9_]{2,})`?\s*(?:\{#[^}]*\})?\s*$')
+ENV_NAME_RE = re.compile(r'`([A-Z][A-Z0-9_]{2,})(?:=[^`]*)?`')
+CALLOUT_RE = re.compile(r'^\s*<(Note|Info|Tip|Warning|Check|Danger)\b')
+COMPONENT_TAG_RE = re.compile(r'^\s*</?[A-Z][A-Za-z]*(?:\s[^>]*)?/?>\s*$')
+LIST_ITEM_RE = re.compile(r'^(\s*)(?:[-*+]|\d+[.)])\s+')
+UNIT_LABELS = {'para': 'paragraph', 'list': 'list', 'table': 'table',
+               'callout': 'callout'}
+
+_env_names_cache: dict[Path, frozenset[str]] = {}
+_env_skip_noted = False
+
+
+def _env_var_names(page: Path) -> frozenset[str] | None:
+    """Variable names the reference documents, or None if it can't be found."""
+    for parent in page.resolve().parents:
+        if (parent / 'docs.json').is_file():
+            ref = parent / ENV_REF_REL
+            break
+    else:
+        return None
+    if not ref.is_file():
+        return None
+    if ref not in _env_names_cache:
+        names: set[str] = set()
+        for line in ref.read_text().split('\n'):
+            m = ENV_TABLE_RE.match(line) or ENV_HEADING_RE.match(line)
+            if m:
+                names.add(m.group(1))
+        _env_names_cache[ref] = frozenset(names)
+    return _env_names_cache[ref]
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(' '))
+
+
+def _unscanned_lines(lines: list[str]) -> list[bool]:
+    """Fenced code, frontmatter, and MDX comments: never scanned for names or
+    links, and never read as callouts or list items."""
+    out = [False] * len(lines)
+    if lines and lines[0].strip() == '---':
+        for j in range(1, len(lines)):
+            if lines[j].strip() == '---':
+                for k in range(j + 1):
+                    out[k] = True
+                break
+    fence = comment = False
+    for i, line in enumerate(lines):
+        if FENCE_RE.match(line):
+            out[i] = True
+            fence = not fence
+            continue
+        if fence:
+            out[i] = True
+            continue
+        if '{/*' in line:
+            comment = True
+        if comment:
+            out[i] = True
+            if '*/}' in line:
+                comment = False
+    return out
+
+
+def _env_blocks(lines: list[str], unscanned: list[bool]
+                ) -> list[tuple[str, list[int]]]:
+    """Split a page into callouts, outermost list items (with nested items and
+    indented continuation), paragraphs, and boundaries (headings and lines that
+    hold only a component tag)."""
+    blocks: list[tuple[str, list[int]]] = []
+    cur: list[int] | None = None
+    item_indent: int | None = None  # marker indent when cur is a list item
+    prev_blank = True
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        if unscanned[i]:
+            end = i
+            while end + 1 < n and unscanned[end + 1]:
+                end += 1
+            attach = cur is not None and (
+                (item_indent is not None and _indent(line) > item_indent)
+                or (item_indent is None and not prev_blank))
+            if attach:
+                cur.extend(range(i, end + 1))
+                prev_blank = False
+            else:
+                cur, item_indent, prev_blank = None, None, True
+            i = end + 1
+            continue
+        if not line.strip():
+            if item_indent is None:
+                cur = None
+            prev_blank = True
+            i += 1
+            continue
+        ind = _indent(line)
+        in_item = (cur is not None and item_indent is not None
+                   and ind > item_indent)
+        m_callout = CALLOUT_RE.match(line)
+        if m_callout:
+            close = f'</{m_callout.group(1)}>'
+            end = i
+            while end < n and close not in lines[end]:
+                end += 1
+            if end == n:  # never closed: don't swallow the rest of the page
+                end = i
+            span = list(range(i, end + 1))
+            if in_item:  # a callout under a bullet stays in its list item
+                cur.extend(span)
+                prev_blank = False
+            else:
+                blocks.append(('callout', span))
+                cur, item_indent, prev_blank = None, None, True
+            i = end + 1
+            continue
+        if HEADING_RE.match(line.lstrip()) or COMPONENT_TAG_RE.match(line):
+            if in_item and not HEADING_RE.match(line.lstrip()):
+                cur.append(i)  # e.g. a <Frame> under a bullet
+                prev_blank = False
+            else:
+                blocks.append(('boundary', [i]))
+                cur, item_indent, prev_blank = None, None, True
+            i += 1
+            continue
+        if LIST_ITEM_RE.match(line):
+            if in_item:
+                cur.append(i)
+            else:
+                cur = [i]
+                item_indent = ind
+                blocks.append(('item', cur))
+        elif cur is not None and item_indent is not None \
+                and (ind > item_indent or not prev_blank):
+            cur.append(i)
+        elif cur is not None and item_indent is None and not prev_blank:
+            cur.append(i)
+        else:
+            cur = [i]
+            item_indent = None
+            blocks.append(('para', cur))
+        prev_blank = False
+        i += 1
+    return blocks
+
+
+def _env_units(lines: list[str], unscanned: list[bool]
+               ) -> list[tuple[str, list[int]]]:
+    """Group blocks into reading units (see the section comment)."""
+    merged: list[tuple[str, list[int]]] = []
+    for kind, idxs in _env_blocks(lines, unscanned):
+        if kind == 'para' and lines[idxs[0]].lstrip().startswith('|'):
+            kind = 'table'
+        if kind == 'item' and merged and merged[-1][0] == 'list':
+            merged[-1][1].extend(idxs)
+        else:
+            merged.append(('list' if kind == 'item' else kind, list(idxs)))
+    units: list[tuple[str, list[int]]] = []
+    k = 0
+    while k < len(merged):
+        kind, idxs = merged[k]
+        if kind in ('list', 'table'):
+            if units and units[-1][0] == 'para' \
+                    and lines[units[-1][1][-1]].rstrip().endswith(':'):
+                idxs = units.pop()[1] + idxs
+            if k + 1 < len(merged) and merged[k + 1][0] == 'para' \
+                    and lines[merged[k + 1][1][0]].lstrip().startswith('See ['):
+                idxs = idxs + merged[k + 1][1]
+                k += 1
+        units.append((kind, idxs))
+        k += 1
+    return [u for u in units if u[0] != 'boundary']
+
+
+def check_env_var_references(path: Path, lines: list[str]) -> list[Violation]:
+    global _env_skip_noted
+    if ENV_SCOPE not in path.as_posix():
+        return []
+    names = _env_var_names(path)
+    if not names:
+        if not _env_skip_noted:
+            print(f'note: Li-envvar-no-reference skipped: no variables read '
+                  f'from {ENV_REF_REL}', file=sys.stderr)
+            _env_skip_noted = True
+        return []
+    unscanned = _unscanned_lines(lines)
+    vs: list[Violation] = []
+    for kind, unit in _env_units(lines, unscanned):
+        scanned = [j for j in unit if not unscanned[j]]
+        if ENV_REF_LINK_RE.search('\n'.join(lines[j] for j in scanned)):
+            continue
+        found: list[str] = []
+        first: int | None = None
+        for j in scanned:
+            for name in ENV_NAME_RE.findall(lines[j]):
+                if name in names and name not in found:
+                    found.append(name)
+                    if first is None:
+                        first = j
+        if first is not None:
+            listed = ', '.join(f'`{n}`' for n in found)
+            vs.append(Violation(
+                first + 1, 'Li-envvar-no-reference',
+                f'Names {listed} from the Environment Variables reference, '
+                f'but this {UNIT_LABELS[kind]} has no link to it. Link the '
+                'reference inside it, in the form `dify-docs-guides` rule 5 '
+                'gives.'))
+    return vs
+
+
 # ---------- images ----------
 
 def check_images(lines: list[str]) -> list[Violation]:
@@ -619,6 +852,7 @@ ALL_CHECKS = [
     ('lists', check_lists),
     ('code', check_code_blocks),
     ('links', check_links),
+    ('env_vars', check_env_var_references),
     ('images', check_images),
     ('mintlify', check_mintlify_components),
     ('ui', check_ui_elements),
@@ -635,6 +869,8 @@ def lint_file(path: Path) -> dict[str, list[Violation]]:
         # frontmatter needs text for regex; others only need lines
         if name == 'frontmatter':
             results[name] = fn(text, lines)
+        elif name == 'env_vars':
+            results[name] = fn(path, lines)
         else:
             results[name] = fn(lines)
     return results
