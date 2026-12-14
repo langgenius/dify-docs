@@ -1,87 +1,110 @@
 ---
-title: Tool Node Authorization
+title: Authorize Tool Nodes
 sidebarTitle: Authorization
-description: Choose which account a tool node uses to access a third-party service and configure how web app users authorize access
+description: Choose whether a tool uses one shared workspace account or each web app user's own account
 ---
 
-## What Is Tool Node Authorization?
+A tool that connects to a third-party service, such as Gmail or GitHub, needs an account on that service. Which account fits depends on whose data the tool works with:
 
-Tool node authorization determines which account a tool uses to access a third-party service. When the node runs, Dify calls the service with the credentials configured for that node. The account's permissions determine what data the tool can access and which actions it can perform.
+- **Shared data**, such as a team wiki or web search results: choose **Workspace**. The tool uses one account saved in your workspace for everyone who runs your app.
 
-## Set Up Tool Node Authorization
+- **Each person's own data**, such as their inbox or calendar: choose **App user**. Everyone who opens your web app connects their own account before using the app, and the tool works with that account. 
 
-Built-in and plugin tools that require authorization support the three credential sources below in Workflows and Chatflows. These options are unavailable for custom OpenAPI tools, tools published from Workflows, and MCP tools. Other app types currently support only **Workspace** credentials.
+    A calendar assistant, for example, shows each person their own meetings rather than one shared calendar.
+
+    <Info>
+    The **App user** option works only in Workflow and Chatflow apps. It doesn't work:
+
+    - For custom tools, MCP tools, workflow tools, or tools in Agent nodes
+    - In a workflow that starts with a Schedule Trigger, Webhook Trigger, or Integration Trigger
+    - In a workflow you want to publish as a tool
+    - When the app is run through the Service API, its MCP server, the Dify CLI, or a coding agent connected to Dify over MCP
+
+    It's hidden by default. Enable it by setting `CONSOLE_END_USER_AUTH_ENABLED` to `true`. See [Environment Variables](/en/self-host/deploy/configuration/environments#app-user-authorization) for details.
+    </Info>
+
+## Set Up Authorization
+
+In the Tool node's **Settings**, go to **Authorization**.
+
+<Tabs>
+  <Tab title="Workspace" id="workspace">
+    Choose **Workspace Default** to use the integration's default credential, set under **Integrations** > **Tools** > **Tool Plugin**. If the default changes later, the node switches with it. To keep the node on one credential whatever the default is, select that credential instead.
+
+    To add an OAuth credential, the integration first needs an [OAuth client](#set-up-an-oauth-client).
+
+    When you add a credential, set **Who can use** to decide whether teammates can also use it in their own apps. It doesn't affect who can run your app.
+
+    <Tip>
+    If another Tool node in the workflow should use the same account, set it to **Reuse from node** and select this one. Changing this node's credential then changes both.
+
+    **Reuse from node** is hidden by default. Enable it by setting `CONSOLE_END_USER_AUTH_ENABLED` to `true`. See [Environment Variables](/en/self-host/deploy/configuration/environments#app-user-authorization) for details.
+    </Tip>
+  </Tab>
+  <Tab title="App user" id="app-user">
+    #### Configure
+
+    1. Choose how your app users connect. You can offer both when the integration supports them:
+        - **Authorize with OAuth**: users click **Connect**, sign in to the service, and allow access. It's easier for them, but the integration needs an [OAuth client](#set-up-an-oauth-client).
+        - **API key**: users paste their own key for the service. There's nothing for you to set up, but each user has to get that key themselves.
+    2. In **Connection description**, tell users what the tool will do with their account, such as "Reads your calendar to list today's meetings." They see it next to the service when they connect.
+
+    <Frame>
+    ![Connection Screen Showing the Google Calendar Connection Description](/images/use-dify/publish/web-app-connection-screen.png)
+    </Frame>
+
+    <Tip>
+    If another Tool node in the workflow should use the same account, set it to **Reuse from node** and select this one. Users then choose a connection once for both.
+    </Tip>
+
+    #### Test and Publish
+
+    Under **Test run connection**, select or add the workspace credential the tool uses in test runs of your draft. Your users never use it.
+
+    If teammates will test this app too, choose a credential set to **All team members** under **Who can use**. One set to **Only me** works only in your own test runs.
+
+    To see what your users go through, publish the app, then click **Publish** > **Open web app** and use it as a user would.
+
+    <Info>
+    Opening the app from **Published apps** in the workspace sidebar works differently. There, workspace members pick or add a workspace credential instead of connecting a personal account.
+    </Info>
+
+    #### How App Users Connect
+
+    Your users use the app without signing in. Dify tells them apart by their browser, separately for each app.
+
+    Before they start, users connect every service the app asks for. Once users choose a connection, it's used by default from then on, and they can change it anytime. In another browser, or after clearing their browser data, they start over and connect again. 
+    
+    On a shared computer, the next person in the same browser gets the previous person's connections, so ask users to remove theirs in **Connections** when they finish.
+
+    <Info>
+    Connections that go unused are kept by default. To limit how long users' credentials stay stored, set `ENABLE_GUEST_CONNECTION_CLEANUP_TASK` to `true`. Connections unused for a set period are then deleted, and a user who comes back connects again. See [Environment Variables](/en/self-host/deploy/configuration/environments#scheduled-tasks-configuration) for details.
+    </Info>
+
+    If you [embed the app](/en/self-host/use-dify/publish/webapp/embedding-in-websites) and pass a user ID as `sys.user_id`, Dify tells users apart by that ID instead. Their connections then follow them to any browser.
+
+    <Warning>
+    Anyone who opens the app with the same `sys.user_id` value can use the connections tied to it. Use a value no one else can guess, such as a random ID from your own system, rather than an email address or an employee number.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Set Up an OAuth Client
+
+When someone connects an account with OAuth, the service asks them whether a certain app may access their account. That app is the OAuth client. Once they agree, the tool can use their account through that app.
+
+The app has to be registered with the service first. If a default client is offered, one is already registered for your deployment. You can use it and skip the steps below. Otherwise, register your own:
+
+1. Under **Authorization**, click **Configure OAuth Client**, or **Add OAuth** if the integration already has a workspace credential.
+2. Copy the redirect URI the settings show, and register an OAuth app with it on the service's developer site.
+3. Enter the app's client ID and client secret, then save:
+    - **Save only** saves the client.
+    - **Save and Authorize** also connects your own account right away. If you're setting up **App user**, that account becomes the test run connection.
+
+The integration decides which permissions people are asked to grant, and you can't change them here. To see what your app users will be asked to approve, open your web app and click **Connect** yourself.
 
 <Note>
-**App user** and **Reuse from node** are off by default. Enable them by setting `CONSOLE_END_USER_AUTH_ENABLED` to `true`. See [Environment Variables](/en/self-host/deploy/configuration/environments#app-user-authorization) for details.
+An integration has only one OAuth client per workspace, whether you set it up in **App user**, in the **Workspace** tab, or under **Integrations** > **Tools** > **Tool Plugin**. 
+
+After app users connect with OAuth, changing it, switching to another, or disabling it from any of these places makes those users reconnect their account.
 </Note>
-
-In **Studio**, open a Workflow or Chatflow, select a tool node that requires authorization, and go to **Settings** > **Authorization**.
-
-| Credential source | When to use it |
-| :--- | :--- |
-| Workspace | All web app users should use the tool with the same credentials from the app's workspace. |
-| App user | Each web app user needs to authorize the tool to access their own data with their own credentials. |
-| Reuse from node | Use credentials already configured for another node from the same tool provider. |
-
-### Workspace
-
-Select **Workspace**, then choose credentials from the app's workspace. The tool uses those credentials regardless of who runs the app.
-
-<Frame>
-
-![Workspace selected with an OAuth connection from the workspace](/images/use-dify/workflow/tool-node-workspace-authorization.jpg)
-
-</Frame>
-
-### App user
-
-Select **App user**, then configure the following settings.
-
-1. **Choose how web app users connect.** Select **Authorize with OAuth** to let web app users sign in to the third-party service and grant access, or **API key** to let them enter their own keys. The available methods depend on the plugin. If you enable both, web app users can choose either one. If prompted, configure an OAuth client.
-2. Under **Test run connection**, select workspace credentials for Studio to use during testing. A test connection is required for a test run and optional for publication. The published tool uses each web app user’s own connection.
-
-   <Frame>
-
-   ![App user selected with OAuth, API key, and test run connection settings](/images/use-dify/workflow/tool-node-app-user-authorization.jpg)
-
-   </Frame>
-
-3. Enter a **Connection description** (required, up to 50 characters). Web app users see this text when they connect an account. Explain what the tool will read or do. For example, “Connect to read today’s meeting times and titles.”
-
-   <Frame>
-
-   ![Required Connection description field with a meeting access example and a character count of 49/50](/images/use-dify/workflow/tool-node-connection-description.png)
-
-   </Frame>
-
-### Reuse from node
-
-Select **Reuse from node** and choose another node from the same tool provider. The source node must use **Workspace** or **App user** credentials directly. A node configured to reuse credentials cannot serve as a source.
-
-<Frame>
-
-![Source node selector in the Reuse from node settings](/images/use-dify/workflow/tool-node-reuse-authorization.jpg)
-
-</Frame>
-
-## Publish and Access the Web App
-
-Enter the tool parameters and click **Test Run** in a Workflow or **Preview** in a Chatflow. Once you have verified the result, click **Publish** and share the web app link.
-
-By default, web app users can open the link anonymously. The tool node’s credential source determines whether they need to connect a third-party account before running the app.
-
-- **Workspace**. The tool uses the workspace credentials you selected. Web app users can run the app directly.
-- **App user**. For each required service, web app users select a saved connection to their own account or connect that account using OAuth or an API key. They can run the app once all required connections are set up.
-- **Reuse from node**. The node uses the source node’s credentials. If the source uses **App user**, web app users connect their account once for both nodes.
-
-By default, anonymous visitors can connect their own third-party accounts. See [Connect a third-party account in a web app](/en/self-host/use-dify/publish/webapp/web-app-authorization).
-
-## Limitations
-
-The following limits apply to apps that use **App user** authorization.
-
-- You cannot publish a Workflow as a tool (Workflow as Tool).
-- The Service API and the app's [MCP server](/en/self-host/use-dify/publish/publish-mcp) reject calls to these apps.
-- When you run a published app from the CLI or from a coding agent connected [over MCP](/en/cli/connect-over-mcp), the run fails when it reaches a tool node that requires the web app user to connect their own third-party account. When testing a draft from either, you can use the test run connection configured for that node in Studio.
-- If web app users need to connect their own third-party accounts, start the Workflow with a User Input node. A Workflow that uses **App user** authorization cannot be published with a Schedule Trigger, Webhook Trigger, or Integration Trigger.
