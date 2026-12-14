@@ -32,6 +32,7 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | template | 模板 | テンプレート | Published app that others can download from Dify Marketplace and use |
 | web app | Web 应用 | Web アプリ | The published app interface end users see; lowercase in English body text. When naming a UI element rather than the concept, use the on-screen label verbatim instead; see the UI Labels section. |
 | end user | 终端用户 | エンドユーザー | Person interacting with a published web app; not a workspace member |
+| app user | 应用用户 | アプリユーザー | A web app user whose own third-party account a tool uses under **App user** authorization; the UI's term on that surface. Elsewhere, use "end user" or "web app user". Lowercase in English prose. |
 
 ### Models
 
@@ -478,6 +479,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Run Batch | 批量运行 | 一括実行 | share.generation.tabs.batch | Web app tab in Workflow and Completion apps |
 | Saved | 已保存 | 保存済み | share.generation.tabs.saved | Web app tab in Workflow and Completion apps |
 | More like this | 更多类似的 | これに似たもの | app-debug.feature.moreLikeThis.title | Feature toggle in app settings; button on web app results |
+| Connect | 连接 | 接続 | share.connections.setup.connect | Button on a web app's connection screen (App user authorization) |
+| Connections | 连接 | 接続 | share.connections.configure.title | Web app header button that opens the connection dialog |
+| Add API Key | 添加 API Key | API キーを追加 | share.connections.setup.addApiKey | Button on a web app's connection screen; distinct from plugin.auth.addApi |
 
 ### Workflow Node Names
 
@@ -530,6 +534,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Open web app | 打开 Web 应用 | Web アプリを開く | workflow.common.openWebApp | Publish-panel action; replaced "Run App" in v1.16.2 |
 | Preview | 预览 | プレビュー | workflow.common.debugAndPreview | Debug & preview button |
 | Test Run | 测试运行 | テスト実行 | workflow.common.run | |
+| Add Node | 添加节点 | ブロックを追加 | workflow.common.addBlock | Canvas control that opens the node picker; the ja UI says ブロック, not ノード |
 | Features | 功能 | 機能 | workflow.common.features | Panel for web app features |
 | Version History | 版本历史 | バージョン履歴 | workflow.common.versionHistory | |
 | Workflow as Tool | 工作流作为工具 | ワークフローをツールとして利用 | navigation.common.workflowAsTool | Publish-menu action that turns a Workflow into a tool |
@@ -624,6 +629,28 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Show advanced options | 显示高级选项 | 詳細オプションを表示 | workflow-agent.nodes.agent.outputVars.showAdvancedOptions | Output variable editor |
 | Default | 默认值 | 既定値 | workflow-agent.nodes.agent.outputVars.defaultValueLabel | Output variable setting, under Show advanced options |
 | Save to Agents | 保存到 Agents | Agents に保存 | agent-roster.roster.saveToRoster | Menu item that saves a one-time agent to Agents |
+
+### Tool Node Authorization
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Settings | 设置 | 設定 | workflow-debug.debug.settingsTab | Node panel tab that holds the Authorization section |
+| Authorization | 凭据 | 認証 | plugin.auth.authorization | Tool node section with the Workspace / App user / Reuse from node tabs; the zh UI says 凭据, not 授权 |
+| Workspace | 工作空间 | ワークスペース | plugin.auth.workspaceAuth | Authorization tab: one workspace credential for everyone who runs the app |
+| App user | 应用用户 | アプリユーザー | plugin.auth.appUserAuth | Authorization tab: each web app user's own account |
+| Reuse from node | 从节点复用 | ノードから再利用 | plugin.auth.reuseFromNode | Authorization tab: the same account as another Tool node |
+| Workspace Default | 工作区默认 | ワークスペースのデフォルト | plugin.auth.workspaceDefault | Credential picker option that follows the integration's default credential. REVIEW: the zh UI writes 工作区, not 工作空间 |
+| Who can use | 谁可以使用 | 誰が使えるのか | plugin.auth.whoCanUse | Credential visibility setting. REVIEW: the ja UI is a question |
+| Only me | 只有我 | 自分のみ | dataset-settings.form.permissionsOnlyMe | Who can use option for tool credentials; key shared with knowledge base permissions |
+| All team members | 所有团队成员 | すべてのチームメンバー | dataset-settings.form.permissionsAllMember | Who can use option for tool credentials; key shared with knowledge base permissions |
+| Authorize with OAuth | 通过 OAuth 授权 | OAuth で認証 | plugin.auth.appUser.oauth | App user connection method checkbox |
+| API key | API 密钥 | APIキー | plugin.auth.connection.apiKey | App user connection method checkbox; not the Add API Key buttons |
+| Test run connection | 测试运行连接 | テスト実行用の接続 | plugin.auth.appUser.testConnection | |
+| Connection description | 连接说明 | 接続の説明 | plugin.auth.appUser.connectionDescription | |
+| Configure OAuth Client | 配置 OAuth 客户端 | OAuth クライアントを設定 | plugin.auth.common.configureClient | |
+| Add OAuth | 添加 OAuth | OAuthを追加する | plugin.auth.addOAuth | Button in the workspace credential picker. REVIEW: the ja UI is a request form |
+| Save only | 仅保存 | 保存のみ | plugin.auth.saveOnly | OAuth client settings dialog button |
+| Save and Authorize | 保存并授权 | 保存と承認 | plugin.auth.saveAndAuth | OAuth client settings dialog button |
 
 ### Human Input Node Config
 

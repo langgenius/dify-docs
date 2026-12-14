@@ -26,6 +26,7 @@
 | template | 模板 | テンプレート |
 | web app | Web 应用 | Web アプリ |
 | end user | 终端用户 | エンドユーザー |
+| app user | 应用用户 | アプリユーザー |
 
 ### Models
 
@@ -466,6 +467,9 @@
 | Run Batch | 批量运行 | 一括実行 |
 | Saved | 已保存 | 保存済み |
 | More like this | 更多类似的 | これに似たもの |
+| Connect | 连接 | 接続 |
+| Connections | 连接 | 接続 |
+| Add API Key | 添加 API Key | API キーを追加 |
 
 ### Workflow Node Names
 
@@ -516,6 +520,7 @@
 | Open web app | 打开 Web 应用 | Web アプリを開く |
 | Preview | 预览 | プレビュー |
 | Test Run | 测试运行 | テスト実行 |
+| Add Node | 添加节点 | ブロックを追加 |
 | Features | 功能 | 機能 |
 | Version History | 版本历史 | バージョン履歴 |
 | Workflow as Tool | 工作流作为工具 | ワークフローをツールとして利用 |
@@ -610,6 +615,28 @@
 | Show advanced options | 显示高级选项 | 詳細オプションを表示 |
 | Default | 默认值 | 既定値 |
 | Save to Agents | 保存到 Agents | Agents に保存 |
+
+### Tool Node Authorization
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Settings | 设置 | 設定 |
+| Authorization | 凭据 | 認証 |
+| Workspace | 工作空间 | ワークスペース |
+| App user | 应用用户 | アプリユーザー |
+| Reuse from node | 从节点复用 | ノードから再利用 |
+| Workspace Default | 工作区默认 | ワークスペースのデフォルト |
+| Who can use | 谁可以使用 | 誰が使えるのか |
+| Only me | 只有我 | 自分のみ |
+| All team members | 所有团队成员 | すべてのチームメンバー |
+| Authorize with OAuth | 通过 OAuth 授权 | OAuth で認証 |
+| API key | API 密钥 | APIキー |
+| Test run connection | 测试运行连接 | テスト実行用の接続 |
+| Connection description | 连接说明 | 接続の説明 |
+| Configure OAuth Client | 配置 OAuth 客户端 | OAuth クライアントを設定 |
+| Add OAuth | 添加 OAuth | OAuthを追加する |
+| Save only | 仅保存 | 保存のみ |
+| Save and Authorize | 保存并授权 | 保存と承認 |
 
 ### Human Input Node Config
 
