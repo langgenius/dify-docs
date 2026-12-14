@@ -248,7 +248,6 @@
 | Agents | Agents | Agents |
 | Dify agents | Dify Agent | Dify エージェント |
 | External agents | 外部 Agent | 外部エージェント |
-| Web apps | WEB APPS | Webアプリ |
 | Published apps | 已发布应用 | 公開済みアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
@@ -683,6 +682,7 @@
 | Bearer token | Bearer token | Bearer トークン |
 | Token | Token | トークン |
 | Verify connection | 验证连接 | 接続を検証 |
+| Continue | 继续 | 続行 |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 |
 | Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 |
 | Save | 保存 | 保存 |
