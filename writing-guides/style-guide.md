@@ -323,7 +323,7 @@ Outside these Tips, Enterprise appears in one place: its card in the home page's
 
 **Information noise.** If content doesn't provide value beyond what the reader already knows or can see, it hinders rather than helps. Before including a detail, ask: does the reader need this to accomplish their goal? If it repeats the UI (see above) or restates what the previous sentence implied, cut it.
 
-**Sentences that add nothing.** Cut a sentence when the reader learns nothing from it: a "how it works" the "what it does" already implies, or a restatement of the line before. Keep a sentence that carries its own claim, however short; folding it into its neighbor trades a clear sentence for a crowded one.
+**Sentences that add nothing.** Cut a sentence when the reader learns nothing from it: a "how it works" the "what it does" already implies, or a restatement of the line before. The same goes for a lead-in inside a sentence that the words after it make plain, such as "leave it unset" in "To keep no timeout, leave it unset: delete the line or comment it out". Keep a sentence that carries its own claim, however short; folding it into its neighbor trades a clear sentence for a crowded one.
 
 **Repetitive structures.** Vary sentence patterns across related sections to avoid a mechanical feel.
 
