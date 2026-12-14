@@ -261,7 +261,6 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Agents | Agents | Agents | — | Main nav item. Hard-coded in `web/app/components/main-nav/routes.ts`, so English in every locale. |
 | Dify agents | Dify Agent | Dify エージェント | agent-roster.roster.tabs.dify | Tab on the Agents page for agents built in Dify |
 | External agents | 外部 Agent | 外部エージェント | agent-roster.roster.tabs.external | Tab on the Agents page for connected external agents |
-| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0. Removed in v1.21.0 in favor of Published apps; kept for the Cloud docs until Cloud runs v1.21.0, then delete |
 | Published apps | 已发布应用 | 公開済みアプリ | navigation.mainNav.publishedApps | Main nav item and the title of the page it opens, where members open the workspace's published apps. Replaced Web apps in v1.21.0 |
 | Integrations | 集成 | 連携 | navigation.mainNav.integrations | Main nav label; the hub for model providers, tools, triggers, and other extensions. Renamed from "Plugins" in v1.15.0. A click path that starts from the main nav uses this label (ja 連携, not the hub header's 統合). |
 | Tools | 工具 | ツール | navigation.menus.tools | Integrations hub sidebar group that holds Tool Plugin, MCP, Workflow as Tool, and Swagger API as Tool; not a main nav item |
@@ -481,6 +480,8 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | More like this | 更多类似的 | これに似たもの | app-debug.feature.moreLikeThis.title | Feature toggle in app settings; button on web app results |
 | Connect | 连接 | 接続 | share.connections.setup.connect | Button on a web app's connection screen (App user authorization) |
 | Connections | 连接 | 接続 | share.connections.configure.title | Web app header button that opens the connection dialog |
+| My apps | 我的应用 | マイアプリ | app.endUser.myApps | Link that signed-in users see in a web app; opens their portal of apps and connections |
+| Connections | 连接 | 接続 | app.endUser.connections | Portal nav item and page where signed-in users review and remove their connections; distinct from the web app header button above |
 | Add API Key | 添加 API Key | API キーを追加 | share.connections.setup.addApiKey | Button on a web app's connection screen; distinct from plugin.auth.addApi |
 
 ### Workflow Node Names

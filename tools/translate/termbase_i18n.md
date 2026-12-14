@@ -249,7 +249,6 @@
 | Agents | Agents | Agents |
 | Dify agents | Dify Agent | Dify エージェント |
 | External agents | 外部 Agent | 外部エージェント |
-| Web apps | WEB APPS | Webアプリ |
 | Published apps | 已发布应用 | 公開済みアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
@@ -468,6 +467,8 @@
 | Saved | 已保存 | 保存済み |
 | More like this | 更多类似的 | これに似たもの |
 | Connect | 连接 | 接続 |
+| Connections | 连接 | 接続 |
+| My apps | 我的应用 | マイアプリ |
 | Connections | 连接 | 接続 |
 | Add API Key | 添加 API Key | API キーを追加 |
 
