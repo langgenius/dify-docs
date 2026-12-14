@@ -260,7 +260,6 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Agents | Agents | Agents | — | Main nav item. Hard-coded in `web/app/components/main-nav/routes.ts`, so English in every locale. |
 | Dify agents | Dify Agent | Dify エージェント | agent-roster.roster.tabs.dify | Tab on the Agents page for agents built in Dify |
 | External agents | 外部 Agent | 外部エージェント | agent-roster.roster.tabs.external | Tab on the Agents page for connected external agents |
-| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0. Removed in v1.21.0 in favor of Published apps; kept for the Cloud docs until Cloud runs v1.21.0, then delete |
 | Published apps | 已发布应用 | 公開済みアプリ | navigation.mainNav.publishedApps | Main nav item and the title of the page it opens, where members open the workspace's published apps. Replaced Web apps in v1.21.0 |
 | Integrations | 集成 | 連携 | navigation.mainNav.integrations | Main nav label; the hub for model providers, tools, triggers, and other extensions. Renamed from "Plugins" in v1.15.0. A click path that starts from the main nav uses this label (ja 連携, not the hub header's 統合). |
 | Tools | 工具 | ツール | navigation.menus.tools | Integrations hub sidebar group that holds Tool Plugin, MCP, Workflow as Tool, and Swagger API as Tool; not a main nav item |
@@ -697,6 +696,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Bearer token | Bearer token | Bearer トークン | agent-roster.external.connection.bearerToken | Authentication option; zh keeps English |
 | Token | Token | トークン | agent-roster.external.connection.token | |
 | Verify connection | 验证连接 | 接続を検証 | agent-roster.external.connection.verify | |
+| Continue | 继续 | 続行 | agent-roster.external.connection.continue | Takes the place of Verify connection once verification passes, and leads to the step with Save |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 | agent-roster.external.connection.authNotExercised | Shown when verification passes without checking the token |
 | Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 | agent-roster.external.connection.errors.invalidAgentCard | Shown when Verify connection fails on the Card, including a missing or invalid extended Card. A console message: zh and ja pages quote this value, while errors the API returns stay in English |
 | Save | 保存 | 保存 | common.operation.save | Shared key; the last step of Connect external agent |
