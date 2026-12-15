@@ -55,6 +55,8 @@ The backend is split across two repos. Built-in workflow nodes, the graph engine
 
 Record the SHA you verified against (`$REF`) in your report.
 
+To tell whether an upstream PR has reached a branch, read its merge commit (`gh pr view <n> --repo langgenius/dify --json mergeCommit`) and test that SHA. A backport's message lists the PR's own commits, which a squash merge never puts on `main`.
+
 ## Reference Files
 
 - **style-guide.md** — Voice, tone, organizing and presenting content (components, callouts), writing patterns
