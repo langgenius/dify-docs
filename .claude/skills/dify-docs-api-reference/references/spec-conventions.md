@@ -65,6 +65,7 @@ A developer arrives with a task; each operation answers, in order: what does thi
 - **Must add value.** `"Session identifier."` is a label, not a description. Write `"The \`user\` identifier provided in API requests."`
 - **Concepts live in guides; operations link.** Never re-explain auth, SSE parsing, or end-user identity inline — one clause plus the guide link: [Get Started](/en/api-reference/guides/get-started), [SSE Streaming](/en/api-reference/guides/streaming), [End User Identity](/en/api-reference/guides/end-user-identity), [Human Input Flow](/en/api-reference/guides/human-input-flow), [Errors](/en/api-reference/guides/errors).
 - **Terminology consistency.** All user-facing text within a spec uses one term per concept: "chunk" not "segment", "knowledge base" not "dataset". Code-derived names (paths, field names, schema names) stay as-is.
+- **No release numbers.** The spec describes the current release for Community Edition and Dify Cloud readers alike. Where the two behave differently, name the product (Dify Cloud, self-hosted Dify), never a version, and remove the difference once the next Community Edition release closes it.
 - **Nullable/conditional fields.** Explain when the field is present or `null`.
 - **Backtick all values**: literal values, field names, code references.
 - **Space between numbers and units**: `100 s`, `15 MB`, not `100s`, `15MB`.

@@ -35,7 +35,7 @@ Dify pins a flask-restx fork; its `handle_error` ends with `data = getattr(e, "d
 | `BaseHTTPException` subclass (`.data` set in `api/libs/exception.py`) | its `error_code` | its `description` (class default, or the constructor argument when passed) |
 | Plain werkzeug / custom `HTTPException` without `.data` | `snake_case(type(e).__name__)` via `handle_http_exception` | `e.description` — a bare `InternalServerError()` emits werkzeug's long default paragraph, never "Internal server error." |
 | Bare `ValueError` (pydantic `ValidationError` included) | 400 `invalid_param` | `str(e)` |
-| `AppInvokeQuotaExceededError` | 429 `too_many_requests` | `str(e)` |
+| `AppInvokeQuotaExceededError` | 400 `invalid_param`: it subclasses `ValueError`, and flask-restx uses the first registered handler that matches, which is `ValueError`'s (pinned by `test_resolves_errors_in_flask_restx_dispatch_order` in `api/tests/unit_tests/libs/test_external_api.py`) | `str(e)` |
 | Unhandled `Exception` | 500 | werkzeug default |
 
 ### AppMode ↔ app-type names
