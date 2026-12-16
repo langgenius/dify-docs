@@ -201,7 +201,7 @@ Each product copy has its own pattern. Plan badges appear only in the Cloud copy
 - `<Badge color="blue">Professional</Badge>`
 - `<Badge color="blue">Team</Badge>`
 
-Inside a callout, add `size="sm"` so the badges match the callout's smaller text. In a heading or a sentence, keep the default size.
+In a heading or a sentence, use the badges. Inside a callout, name the plans in plain text: the callout already sets the sentence apart, and badges inside it only add visual noise.
 
 Pick one of four placements based on the scope of the gated feature.
 
@@ -209,7 +209,7 @@ Pick one of four placements based on the scope of the gated feature.
 
 ```mdx
 <Tip>
-Evaluations are available on <Badge color="blue" size="sm">Professional</Badge> and <Badge color="blue" size="sm">Team</Badge>. [Learn more](https://dify.ai/pricing).
+Evaluations are available on Professional and Team. [Learn more](https://dify.ai/pricing).
 </Tip>
 ```
 
@@ -225,7 +225,7 @@ Evaluations are available on <Badge color="blue" size="sm">Professional</Badge> 
 Add one chunk or batch-add several. For documents chunked in Parent-child mode, both parent and child chunks can be added.
 
 <Tip>
-Adding chunks is available on <Badge color="blue" size="sm">Professional</Badge> and <Badge color="blue" size="sm">Team</Badge>. [Learn more](https://dify.ai/pricing).
+Adding chunks is available on Professional and Team. [Learn more](https://dify.ai/pricing).
 </Tip>
 ```
 
