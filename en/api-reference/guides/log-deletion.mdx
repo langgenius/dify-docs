@@ -1,0 +1,122 @@
+---
+title: Delete App Logs
+sidebarTitle: Log Deletion
+description: Turn on log deletion, choose which conversations or runs to delete, and confirm what each task deleted and what it kept
+---
+
+Through the Service API, you can delete an app's logs from a time range, either everyone's or only those of specific end users and workspace members.
+
+Deletion is permanent. To keep a copy, [export the logs](/en/cloud/use-dify/monitor/logs#export-logs-professional-team) before you delete them.
+
+## Before You Start
+
+Log deletion is off for every app by default. On the app's **Access Point** page, turn on the **Backend Service API** card and then the log deletion setting at the bottom of the card.
+
+<Info>
+Only the workspace owner sees the setting and can turn it on. Once it's on, every API key of the app can delete its logs. On Dify Cloud, log deletion also needs the Professional or Team plan.
+</Info>
+
+Each app type has its own endpoints and time range fields:
+
+| App type | Endpoints under | Time range fields | Extra filter |
+|:--|:--|:--|:--|
+| Chatbot, Chatflow, Text Generator, legacy Agent | `/conversation-log-deletions` | `start`, `end` | `annotation_status` |
+| Workflow | `/workflow-log-deletions` | `created_at__after`, `created_at__before` | `status` |
+| Agent | `/agent-log-deletions` | `start`, `end` | None |
+
+## What Gets Deleted
+
+Each matching conversation or run is deleted whole, with its messages, feedback, and the details you see when you open it on the **Logs** page. Its files are deleted too, both the ones end users uploaded and the ones tools created during conversations.
+
+Some related data isn't deleted, including:
+
+- **Annotations**: their questions and answers stay. To remove them, use [Delete Annotation](/en/api-reference/annotations/delete-annotation).
+- **Archived workflow runs**: on Dify Cloud, Workflow app runs older than about three months move to monthly archives, which log deletion doesn't reach. [Deleting an archive](/en/cloud/use-dify/monitor/logs#manage-archived-logs-professional-team) removes that month's runs for every app in the workspace.
+- **Some generated files**: files that tools create in Workflow apps stay, and so do images an LLM creates in Chatbot, legacy Agent, and Text Generator apps.
+
+## Choose What to Delete
+
+The request body sets a time range, the people whose logs to delete, and one extra filter (except for Agent apps). To delete one end user's logs from a Chatbot app, for example, use this body:
+
+```json
+{
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-15T09:00:00Z",
+  "annotation_status": "all",
+  "end_user_session_ids": ["user-4821"],
+  "account_ids": []
+}
+```
+
+To delete all of this end user's conversations, set `start` to a time before the app existed and `end` to the current time or later.
+
+Every field is required, so send `[]` for an empty list. Leave out `user`, which these endpoints don't accept.
+
+### Time Range
+
+Conversations and runs match by when they started. Write each timestamp with its time zone, such as `2026-06-30T23:59:59+08:00`.
+
+A conversation that started in the range but has messages after the end time is kept whole.
+
+### End Users and Members
+
+`end_user_session_ids` lists the end users whose logs to delete:
+
+- **End users of your integration**: the exact [`user`](/en/api-reference/guides/end-user-identity) value you sent.
+- **Web app visitors**: an ID Dify generated. In apps other than Agent, copy it from the **End user or account** column on the app's **Logs** page.
+
+`account_ids` lists workspace members by account ID, to delete the conversations they had inside Dify.
+
+The two lists combine like this:
+
+- **Both empty**: everyone, so everything in the time range.
+- **Only `end_user_session_ids`**: those end users only.
+- **Only `account_ids`**: those members only.
+- **Both filled**: everyone listed in either.
+
+<Warning>
+Before you submit a deletion meant for specific people, check that the lists aren't empty, and [preview](#preview-then-submit) the count.
+</Warning>
+
+Each list takes up to 100 IDs. For more people, submit several tasks, each after the previous one ends.
+
+### Extra Filter
+
+- **`annotation_status`** (Chatbot, Chatflow, Text Generator, and legacy Agent apps): `all` for every conversation, or `not_annotated` to keep the ones your team annotated.
+- **`status`** (Workflow apps): `null` for all runs, or one status, such as `failed`, to delete only those runs.
+
+## Preview, Then Submit
+
+To see how many logs the body would delete, send it first to your app type's Preview endpoint, such as [Preview Conversation Log Deletion](/en/api-reference/log-deletions/preview-conversation-log-deletion). Preview deletes nothing.
+
+If Preview returns `null` instead of counts, it couldn't finish counting in time, which can happen over a long time range. Narrow the range until it returns a count.
+
+To start the deletion, send the same body to your app type's Create endpoint, such as [Create Conversation Log Deletion Task](/en/api-reference/log-deletions/create-conversation-log-deletion-task). Keep the returned `task_id`, which you need to track or cancel the task.
+
+Only one deletion task runs at a time in a workspace. For the same app, wait for the current task to end before you submit the next. A task for another app is accepted and waits as `pending` until its turn.
+
+## Track the Task
+
+Poll your app type's Get endpoint, such as [Get Conversation Log Deletion Task](/en/api-reference/log-deletions/get-conversation-log-deletion-task), with the `task_id` until `status` is `completed`, `failed`, or `canceled`. The task's counts show how many conversations or runs it deleted and how many it skipped.
+
+If you lose the `task_id`, find it with the List endpoint, such as [List Conversation Log Deletion Tasks](/en/api-reference/log-deletions/list-conversation-log-deletion-tasks).
+
+A `completed` task can still leave matching logs behind, counted as skipped:
+
+- Conversations and runs still running or paused, such as a run waiting for human input.
+- Conversations with messages after your end time.
+- Workflow runs an evaluation made, which stay as long as the app exists.
+
+To delete one person's remaining logs, submit another task once those conversations and runs have finished.
+
+If a task fails, what it deleted before failing stays deleted. To finish the job, submit a new task with the same body. Only what remains gets deleted.
+
+## Stop a Task
+
+Call your app type's Cancel endpoint, such as [Cancel Conversation Log Deletion Task](/en/api-reference/log-deletions/cancel-conversation-log-deletion-task), with the `task_id`. A task that hasn't started yet is canceled before it deletes anything. A running task stops partway, and what it deleted by then stays deleted.
+
+<Note>
+Turning off log deletion doesn't stop a task you've already submitted, and once it's off, you can't cancel the task either.
+
+To cancel the task, call Cancel while log deletion is still on, and turn the setting off only after its status is `canceled`.
+</Note>
