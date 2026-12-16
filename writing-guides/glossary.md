@@ -428,6 +428,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Team | Team | Team | billing.plans.team.name | Paid tier; kept English in all locales |
 | Upgrade | 升级 | アップグレード | billing.upgradeBtn.encourageShort | Short variant; "Upgrade Now" is the full label (`encourage` key) |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ | billing.usagePage.vectorSpace | Usage row in **Settings** > **Billing**; consumed by High Quality-indexed documents |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 | billing.usagePage.knowledgeDocuments | Usage row in **Settings** > **Billing** for the document quota. Replaced Documents Upload Quota in v1.21.0 |
+| App Runs | 应用运行次数 | アプリ実行回数 | billing.usagePage.appRuns | Usage row in **Settings** > **Billing** for monthly app runs (Dify Cloud). Shows usage only on plans with a monthly limit |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 | billing.usagePage.appRequestRateLimit | Plan row in **Settings** > **Billing** (Dify Cloud). Shows the plan's per-minute limit, not usage |
 
 ### App Type Selectors
 
