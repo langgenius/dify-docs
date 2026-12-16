@@ -29,12 +29,14 @@ Imperative verb, Title Case, verb-object order (`Upload File`, not `File Upload`
 | `List` | GET | Collection (paginated array) |
 | `Download` | GET | Binary file content |
 | `Create` | POST | New persistent resource |
+| `Preview` | POST | Show what an operation would do, changing nothing |
 | `Send` | POST | Message or request dispatch |
 | `Submit` | POST | Feedback or input on existing resource |
 | `Upload` | POST | File upload |
 | `Convert` | POST | Format transformation |
 | `Run` | POST | Execute workflow or process |
 | `Stop` | POST | Halt running task |
+| `Cancel` | POST/DELETE | Withdraw a background task or job, pending or running |
 | `Configure` | POST | Enable/disable setting |
 | `Rename` | POST | Rename existing resource |
 | `Update` | PUT/PATCH | Modify fields on existing resource |
