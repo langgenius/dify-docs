@@ -1,0 +1,124 @@
+---
+title: 删除应用日志
+sidebarTitle: 日志删除
+description: 开启日志删除、选择要删除的会话或运行，并核对每个任务删除和保留了哪些内容
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/api-reference/guides/log-deletion)。
+
+通过服务 API，可删除应用在某个时间范围内的日志，既可删除所有人的，也可只删除指定终端用户和工作空间成员的。
+
+删除无法撤销。如需保留副本，删除前先 [导出日志](/zh/cloud/use-dify/monitor/logs#导出日志-professional-team)。
+
+## 开始之前
+
+所有应用默认关闭日志删除。在应用的 **访问入口** 页面中，先开启 **后端服务 API** 卡片，再开启卡片底部的日志删除设置。
+
+<Info>
+只有工作空间所有者能看到并开启此设置。开启后，应用的任一 API 密钥都可用于删除其日志。在 Dify Cloud 上，日志删除还需要 Professional 或 Team 套餐。
+</Info>
+
+不同应用类型使用各自的接口和时间范围字段：
+
+| 应用类型 | 接口路径前缀 | 时间范围字段 | 额外筛选条件 |
+|:--|:--|:--|:--|
+| 聊天助手、Chatflow、旧版 Agent、文本生成应用 | `/conversation-log-deletions` | `start`、`end` | `annotation_status` |
+| Workflow | `/workflow-log-deletions` | `created_at__after`、`created_at__before` | `status` |
+| Agent | `/agent-log-deletions` | `start`、`end` | 无 |
+
+## 会删除哪些内容
+
+符合条件的每个会话或运行都会整体删除，包括其消息、反馈，以及在 **日志** 页面中打开时看到的详情。其中的文件也会删除，终端用户上传的和工具在会话中生成的都包括在内。
+
+部分相关数据不会删除，包括：
+
+- **标注**：问题和答案都会保留。如需删除，使用 [删除标注](/zh/api-reference/annotations/delete-annotation)。
+- **已归档的工作流运行**：在 Dify Cloud 上，Workflow 应用中超过约 3 个月的运行会转入按月归档，这些归档不在日志删除的范围内。[删除归档](/zh/cloud/use-dify/monitor/logs#管理归档日志-professional-team) 会删除工作空间内所有应用当月的运行。
+- **Workflow 应用中生成的文件**：Workflow 运行时由工具或 LLM 生成的文件会保留。
+
+## 选择要删除的内容
+
+请求体指定三项内容：时间范围、要删除哪些人的日志，以及一个额外筛选条件（Agent 应用没有这一项）。例如，删除聊天助手应用中某位终端用户的日志时，请求体如下：
+
+```json
+{
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-15T09:00:00Z",
+  "annotation_status": "all",
+  "end_user_session_ids": ["user-4821"],
+  "account_ids": []
+}
+```
+
+要删除该终端用户的全部会话，将 `start` 设为应用创建之前的某个时间，将 `end` 设为当前时间或更晚。
+
+所有字段均为必填，空列表需传 `[]`。不要传 `user`，这些接口不接受该字段。
+
+### 时间范围
+
+会话和运行按开始时间匹配。每个时间戳都要带上时区，例如 `2026-06-30T23:59:59+08:00`。
+
+如果会话在时间范围内开始，但在结束时间之后还有消息，整个会话都会保留。
+
+### 终端用户与成员
+
+`end_user_session_ids` 用于列出要删除日志的终端用户：
+
+- **通过 API 接入的终端用户**：原样填写你发送的 [`user`](/zh/api-reference/guides/end-user-identity) 值。
+- **Web 应用访客**：填写 Dify 生成的 ID。除 Agent 应用外，可在应用 **日志** 页面的 **用户或账户** 列中复制该 ID。
+
+`account_ids` 按账户 ID 列出工作空间成员，用于删除他们在 Dify 内发起的会话。
+
+两个列表的组合效果如下：
+
+- **都为空**：匹配所有人，即删除时间范围内的全部日志。
+- **只填 `end_user_session_ids`**：只匹配这些终端用户。
+- **只填 `account_ids`**：只匹配这些成员。
+- **都填写**：匹配任一列表中的所有人。
+
+<Warning>
+提交针对特定人员的删除任务前，先确认列表不为空，并 [预览](#先预览再提交) 删除数量。
+</Warning>
+
+每个列表最多 100 个 ID。人数更多时，分多次提交任务，每次等上一个任务结束后再提交。
+
+### 额外筛选条件
+
+- **`annotation_status`**（聊天助手、Chatflow、旧版 Agent 和文本生成应用）：`all` 删除所有会话，`not_annotated` 则保留团队标注过的会话。
+- **`status`**（Workflow 应用）：`null` 删除所有运行；传入某个状态（如 `failed`）则只删除该状态的运行。
+
+## 先预览再提交
+
+要了解该请求体会删除多少日志，先将其发送到对应应用类型的预览接口，例如 [预览会话日志删除](/zh/api-reference/log-deletions/preview-conversation-log-deletion)。预览不会删除任何数据。
+
+如果预览接口返回 `null` 而不是计数，说明它没能及时完成统计，时间范围较长时可能出现这种情况。缩小时间范围，直到返回计数为止。
+
+要开始删除，将同一请求体发送到对应应用类型的创建接口，例如 [创建会话日志删除任务](/zh/api-reference/log-deletions/create-conversation-log-deletion-task)。保存返回的 `task_id`，跟踪或取消任务时都要用到。
+
+同一工作空间内一次只运行一个删除任务。同一个应用要等当前任务结束，才能提交下一个。其他应用的任务可以提交，会以 `pending` 状态排队，轮到时再开始。
+
+## 跟踪任务
+
+使用 `task_id` 轮询对应应用类型的获取接口，例如 [获取会话日志删除任务](/zh/api-reference/log-deletions/get-conversation-log-deletion-task)，直到 `status` 变为 `completed`、`failed` 或 `canceled`。从任务的计数可以看出删除了多少会话或运行，又跳过了多少。
+
+如果丢失了 `task_id`，可通过列表接口找回，例如 [获取会话日志删除任务列表](/zh/api-reference/log-deletions/list-conversation-log-deletion-tasks)。
+
+状态为 `completed` 的任务仍可能留下一些匹配的日志，这些日志计为跳过：
+
+- 仍在运行或已暂停的会话和运行，例如等待人工介入的运行。
+- 在结束时间之后仍有消息的会话。
+- Workflow 应用中由评测产生的运行，只要应用还在就会一直保留。
+
+要删除某个人剩余的日志，等这些会话和运行结束后再提交一个任务。
+
+任务失败时，失败前已删除的内容不会恢复。要完成删除，用同一请求体提交新任务，它只会删除剩下的部分。
+
+## 停止任务
+
+使用 `task_id` 调用对应应用类型的取消接口，例如 [取消会话日志删除任务](/zh/api-reference/log-deletions/cancel-conversation-log-deletion-task)。尚未开始的任务会直接取消，不会删除任何内容。正在运行的任务会中途停止，已删除的内容不会恢复。
+
+<Note>
+关闭日志删除不会停止已提交的任务，而且关闭后也无法再取消该任务。
+
+如需取消任务，在日志删除仍开启时调用取消接口，待任务状态变为 `canceled` 后再关闭该设置。
+</Note>
