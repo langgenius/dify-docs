@@ -6,7 +6,7 @@ description: 错误响应的统一结构、各状态码类别的含义，以及�
 
 > 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/api-reference/guides/errors)。
 
-应用和经典知识库的接口都以同一种三字段 JSON 结构返回错误：
+应用和经典知识库的接口都以同一种 JSON 结构返回错误，其中始终包含这三个字段：
 
 ```json
 {
@@ -31,7 +31,7 @@ Agent 知识库 API 同样使用这三个字段，并会在很多错误中附带
 | 403 | 不允许执行此操作，或受到套餐限制 | `forbidden`；应用本身无法使用时，部分应用接口会改为返回 `app_not_found`、`app_abnormal_status`、`app_api_disabled` 或 `workspace_archived` |
 | 404 | 资源不存在，或对该密钥或 `user` 不可见 | `not_found`；会话接口则改为返回 `conversation_not_found`、`conversation_cursor_not_found`、`conversation_variable_not_found` 或 `conversation_first_message_not_found` |
 | 413 / 415 | 文件过大或类型不受支持 | `file_too_large`、`unsupported_file_type` |
-| 429 | 当前请求过多，或配额已用尽 | `too_many_requests`、`rate_limit_error` |
+| 429 | 当前请求过多，或配额已用尽 | `too_many_requests`、`rate_limit_error`；在 Dify Cloud 上，运行应用的接口还会返回 `workspace_rpm_limit_exceeded` 和 `app_runs_limit_exceeded` |
 | 500 | Dify 侧出现故障 | `internal_server_error` |
 
 <Note>
@@ -51,9 +51,9 @@ Agent 知识库 API 同样使用这三个字段，并会在很多错误中附带
 
 ## 速率限制与配额
 
-两个 429 `code` 的含义并不相同：
-
 - `too_many_requests` 是并发上限：应用此刻的同时请求过多。退避后重试即可。
+- `workspace_rpm_limit_exceeded` 表示工作空间在过去一分钟内发出的应用请求数超过了 Dify Cloud 套餐的上限。等 `Retry-After` 响应头给出的秒数过后再重试。
+- `app_runs_limit_exceeded` 表示工作空间已用完 Dify Cloud 上本月的 [应用运行次数](/zh/cloud/use-dify/workspace/app-run-limits)。在每月 1 日（UTC）配额重置或套餐变更之前，重试也没有用。
 - `rate_limit_error` 是 Dify Cloud 的套餐配额（如工作流执行次数）。重试无法消除，只会随配额周期重置或套餐变更而解除。
 
 在 Dify Cloud 上，知识库接口的套餐限制也以 `403` 返回，例如 [请求频率限制](/zh/cloud/use-dify/knowledge/knowledge-request-rate-limit)。这些响应的 `code` 为 `forbidden`。经典知识库接口在访问受限时也使用这个 `code`，因此要靠 `message` 区分两者，不要只根据 `code` 分支处理。
@@ -64,6 +64,6 @@ Agent 知识库 API 同样使用这三个字段，并会在很多错误中附带
 
 ## 哪些错误值得重试
 
-- **退避后重试**：`too_many_requests`、`500` 和网络故障。
+- **退避后重试**：`too_many_requests`、`workspace_rpm_limit_exceeded`（先等够 `Retry-After` 给出的时间）、`500` 和网络故障。
 - **不要原样重试**：参数校验错误（先修正请求）、鉴权失败，以及配额错误（配额未重置前不会消失）。
 - **修正而非重试**：恢复调用返回的 `404` 意味着 `user` 不对或运行不存在。改正标识符即可。
