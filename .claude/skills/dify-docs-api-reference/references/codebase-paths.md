@@ -45,9 +45,9 @@ The single mapping table for availability claims — never work from memory. Enu
 | `AppMode` | Docs name | Spec group | Key endpoints |
 |---|---|---|---|
 | `CHAT` | Chatbot | `chat` | `/chat-messages`, conversations |
-| `AGENT_CHAT` | Agent | `chat` | Same as Chatbot |
+| `AGENT_CHAT` | Legacy Agent | `chat` | Same as Chatbot |
 | `ADVANCED_CHAT` | Chatflow | `chatflow` | Same routes as chat; app mode `advanced-chat` |
-| `AGENT` | New Agent | `agent` | Chat-style routes (`/chat-messages`, conversations) |
+| `AGENT` | Agent | `agent` | Chat-style routes (`/chat-messages`, conversations) |
 | `WORKFLOW` | Workflow | `workflow` | `/workflows/run`, workflow logs |
 | `COMPLETION` | Text Generator | `completion` | `/completion-messages` |
 | — (not an app; no `AppMode`) | Knowledge | `knowledge` | Datasets, documents, chunks, metadata |

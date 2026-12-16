@@ -60,6 +60,8 @@ The codebase shares controllers and Pydantic models across app modes; the merged
 
 To judge relevance, check the controller's `AppMode` guard; when in doubt, trace through `AppGenerateService.generate()`. For example, `workflow_id` matters in chatflow mode, not chat.
 
+A claim about a console screen, such as a Logs column or a settings card, is checked on each app type the page covers. The Agent's detail pages are built separately from the app pages, so a column that shows the session ID for a Chatbot or Workflow app can show something else for an Agent.
+
 ## Verifying Against Code
 
 Every detail in the spec MUST be verifiable against the codebase.
