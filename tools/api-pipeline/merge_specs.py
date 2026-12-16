@@ -67,7 +67,10 @@ def nav_groups_for(lang: str, labels: dict) -> list:
     root page. The two reference tiers group the merged spec's operations
     into tag subgroups, ordered and labeled per nav_labels.json, with per-tag
     op ordering overrides from op_order. A tier with subgroups nests its tag
-    subgroups one level deeper (the knowledge APIs: agent and classic).
+    subgroups one level deeper (the knowledge APIs: agent and classic). A tag
+    listed in op_subgroups splits its operations into labeled groups inside
+    its own group (Log Deletions: one group per app-type family); the lists
+    there set the order and must name each of the tag's operations once.
     """
     memberships = load_memberships()
     with open(REPO / lang / "api-reference" / "openapi_service.json", encoding="utf-8") as _fh:
@@ -118,9 +121,38 @@ def nav_groups_for(lang: str, labels: dict) -> list:
             guides_pages.append(sub)
     guides = {"group": labels["guides_group"][lang], "pages": guides_pages}
 
+    spec_path = f"{lang}/api-reference/openapi_service.json"
+    op_subgroups = labels.get("op_subgroups", {})
+    stray = [t for t in op_subgroups if t not in tag_map]
+    both = [t for t in op_subgroups if t in labels.get("op_order", {})]
+    if stray or both:
+        raise ValueError(
+            f"nav_groups_for({lang}): op_subgroups keys must be spec tags without an op_order "
+            f"entry: not a tag {stray}, also in op_order {both}"
+        )
+
+    def tag_group(t):
+        ops = ops_by_en_tag[t]
+        subs = op_subgroups.get(t)
+        if subs is None:
+            return {"group": tag_map[t], "openapi": spec_path, "pages": ops}
+        listed = [o for s in subs for o in s["ops"]]
+        missing = [o for o in ops if o not in listed]
+        unknown = [o for o in listed if o not in ops]
+        repeated = sorted({o for o in listed if listed.count(o) > 1})
+        empty = [s["labels"]["en"] for s in subs if not s["ops"]]
+        if missing or unknown or repeated or empty:
+            raise ValueError(
+                f"nav_groups_for({lang}): op_subgroups[{t!r}] must name each of the tag's "
+                f"operations once, in non-empty groups: missing {missing}, unknown {unknown}, "
+                f"repeated {repeated}, empty groups {empty}"
+            )
+        return {"group": tag_map[t],
+                "pages": [{"group": s["labels"][lang], "openapi": spec_path, "pages": list(s["ops"])}
+                          for s in subs]}
+
     def tag_groups(tag_order):
-        return [{"group": tag_map[t], "openapi": f"{lang}/api-reference/openapi_service.json",
-                 "pages": ops_by_en_tag[t]} for t in tag_order if t in ops_by_en_tag]
+        return [tag_group(t) for t in tag_order if t in ops_by_en_tag]
 
     def tier(cfg):
         if "subgroups" not in cfg:
