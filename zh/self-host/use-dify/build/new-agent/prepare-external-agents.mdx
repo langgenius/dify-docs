@@ -134,7 +134,7 @@ Dify 会在两个时机访问你的 Agent：
 
 - **任务文本**，其中的变量已替换为实际值，作为 `mediaType` 为 `text/plain` 的文本 part 发送。无论是否为空，它总是排在第一位。
 
-- **任务中的每个文件各占一个 part**，文件内容以 base64 编码放在 `raw` 中，并附带 `filename` 和 `mediaType`，大小受部署的 [文件限制](/zh/self-host/deploy/configuration/environments#file-limits) 约束。
+- **任务中的每个文件各占一个 part**，文件内容以 base64 编码放在 `raw` 中，并附带 `filename` 和 `mediaType`；文件须符合部署的 [文件限制](/zh/self-host/deploy/configuration/environments#file-limits)。
 
 例如，按上文的示例 Card，Agent 在 Chatflow 对话的后续轮次中会收到下面这样的请求，任务中带有一个 PDF：
 
@@ -161,13 +161,13 @@ Accept-Encoding: identity
 }
 ```
 
-- **`contextId`** 只会出现在已发布 Chatflow 应用的对话中，并且前提是你的 Agent 之前返回过它。Dify 从同一个 Agent 节点的第二轮开始发送它；[取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 重新发送的任务也会带上它。
+- **`contextId`** 只出现在已发布 Chatflow 应用的对话中，而且要你的 Agent 之前返回过才会有。Dify 从同一个 Agent 节点的第二轮开始发送它；[取消并重试](/zh/self-host/use-dify/nodes/agent#wait-limit) 重新发送的任务也会带上它。
 
   Dify 不会发送历史记录，对话历史要由你按 `contextId` 自行保存。
 
   不带 `contextId` 的任务，即使出现在对话中途，也要当作新会话处理。除第一轮外，Dify 在以下情况下也不发送它：
 
-  - 节点位于迭代或循环中（对话的每一轮都不发送，取消并重试重新发送其任务时除外）
+  - 节点位于迭代或循环中（每一轮都不发送，但 **取消并重试** 重发的任务会带上）
   - 构建者将节点切换到另一个 Agent 并重新发布后
   - 连接或 Agent Card 发生变化，所有者或管理员在 Dify 中保存后
 
@@ -287,7 +287,9 @@ Agent 连接后，构建者可以在它的概览页看到它的 Card。上文的
 
 ## 处理长任务与取消 {#long-tasks}
 
-如果你答复的是尚未完成的 Task，Dify 会每 5 秒通过 `GET tasks/{id}` 查询一次，直到它进入最终状态，或节点的 [等待时限](/zh/self-host/use-dify/nodes/agent#wait-limit)、运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 耗尽。每次查询都应返回 Task 本身，不带 `"task"` 包装，且 `id` 保持不变。
+如果你答复的是尚未完成的 Task，Dify 会通过 `GET tasks/{id}` 持续查询，直到 Task 进入最终状态，或节点的 [等待时限](/zh/self-host/use-dify/nodes/agent#wait-limit)、运行的 [时间预算](/zh/self-host/use-dify/nodes/agent#run-time-budget) 耗尽。
+
+查询默认大约每 5 秒一次，该间隔由部署 [环境变量](/zh/self-host/deploy/configuration/environments#external-agents) 中的 `EXTERNAL_AGENTS_POLL_SECONDS` 设置。每次查询都应返回 Task 本身，不带 `"task"` 包装，且 `id` 保持不变。
 
 | 状态 | Dify 的处理 |
 |:--|:--|
@@ -306,7 +308,7 @@ Dify 会发送正文为 `{}` 的 `POST tasks/{id}:cancel`，请你的 Agent 停�
 
 - **工作确实停止后再确认**。用 Task 的当前状态答复该请求。等工作停止后再报告 `TASK_STATE_CANCELED`：答复时已经停止的，直接在答复中报告；否则在之后的查询中报告。
 
-  Dify 默认最多继续查询 30 秒，该时长由部署的 `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` 设置。没有收到确认时，节点会失败，**取消并重试** 也不会再次发送任务。
+  Dify 默认最多继续查询 30 秒，该时长由部署 [环境变量](/zh/self-host/deploy/configuration/environments#external-agents) 中的 `EXTERNAL_AGENTS_CANCEL_WINDOW_SECONDS` 设置。没有收到确认时，节点会失败，**取消并重试** 也不会再次发送任务。
 - **无法停止工作时，返回 `501`**。Dify 会立即结束等待，并且不会重试。
 
 ### 流式更新（可选） {#streaming}

@@ -4,7 +4,7 @@ sidebarTitle: Errors & Rate Limits
 description: The error envelope, what each status class means, and which failures are worth retrying
 ---
 
-App and classic knowledge base endpoints return errors in the same three-field JSON envelope:
+App and classic knowledge base endpoints return errors in a JSON envelope that always carries these three fields:
 
 ```json
 {
@@ -29,7 +29,7 @@ The agent knowledge base API uses the same three fields and adds a `failure` obj
 | 403 | This action is not permitted, or a plan limit applies | `forbidden`; when the app itself can't be used, some app endpoints return `app_not_found`, `app_abnormal_status`, `app_api_disabled`, or `workspace_archived` instead |
 | 404 | The resource doesn't exist or isn't visible to this key or `user` | `not_found`; the conversation endpoints return `conversation_not_found`, `conversation_cursor_not_found`, `conversation_variable_not_found`, or `conversation_first_message_not_found` instead |
 | 413 / 415 | A file is too large or of an unsupported type | `file_too_large`, `unsupported_file_type` |
-| 429 | Too many requests right now, or a quota is exhausted | `too_many_requests`, `rate_limit_error` |
+| 429 | Too many requests right now, or a quota is exhausted | `too_many_requests`, `rate_limit_error`; on Dify Cloud, app run endpoints also return `workspace_rpm_limit_exceeded` and `app_runs_limit_exceeded` |
 | 500 | Something failed on Dify's side | `internal_server_error` |
 
 <Note>
@@ -49,9 +49,9 @@ For these errors, retrying won't help. Fix the app's model configuration in Dify
 
 ## Rate Limits and Quotas
 
-The two 429 codes mean different things:
-
 - `too_many_requests` is a concurrency ceiling—too many simultaneous requests for the app right now. Back off and retry.
+- `workspace_rpm_limit_exceeded` means the workspace has sent more app requests in the past minute than its Dify Cloud plan allows. Wait the number of seconds in the `Retry-After` header, then retry.
+- `app_runs_limit_exceeded` means the workspace has used up its monthly [app runs](/en/cloud/use-dify/workspace/app-run-limits) on Dify Cloud. Retrying won't help until the quota resets on the first of the month (UTC) or the plan changes.
 - `rate_limit_error` is a plan quota on Dify Cloud, such as workflow executions. Retrying won't clear it; it resets with the quota period or a plan change.
 
 On Dify Cloud, knowledge base endpoints also enforce plan limits as `403` responses, such as the [request rate limit](/en/cloud/use-dify/knowledge/knowledge-request-rate-limit). These carry the `forbidden` code. Classic knowledge base endpoints use the same code for access restrictions, so read the `message` to tell them apart rather than switching on `code` alone.
@@ -62,7 +62,7 @@ Once an app stream opens, the HTTP status is already `200`: failures arrive as a
 
 ## What to Retry
 
-- **Retry with backoff**: `too_many_requests`, `500`, and network failures.
+- **Retry with backoff**: `too_many_requests`, `workspace_rpm_limit_exceeded` (after the `Retry-After` wait), `500`, and network failures.
 
 - **Don't retry as-is**: validation errors (fix the request first), authorization failures, or quota errors (they won't clear until the quota does).
 - **Fix, don't retry**: a `404` from a resume call means the wrong `user` or a run that doesn't exist. Correct the identifier instead.
