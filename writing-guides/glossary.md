@@ -50,7 +50,7 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | moderation model | 内容审核模型 | モデレーションモデル | Models that detect and filter inappropriate content |
 | TTS model | 文字转语音模型 | TTSモデル | Text-to-speech models |
 | Speech2Text model | 语音转文字模型 | 音声認識モデル | Speech-to-text models |
-| token | token | token | The unit a model counts in input and output. For a token that authenticates requests, see access token. |
+| token | token | トークン | The unit a model counts in input and output. For a token that authenticates requests, see access token. |
 | API token | API 令牌 | APIトークン | |
 | access token | 访问令牌 | アクセストークン | A token that authenticates requests to Dify, such as a console session's access token, the token a `difyctl` sign-in issues, or one created on the **Access Tokens** settings page. Where English prose says just "token" for one, zh writes 令牌 and ja トークン, never the Latin "token". Identifiers such as `tokens.yml` and `DIFY_TOKEN` stay as written. |
 | personal access token | 个人访问令牌 | 個人アクセストークン | An access token a member creates on their account page for `difyctl` to use in place of a sign-in. Lowercase in English prose. |
@@ -260,7 +260,6 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Agents | Agents | Agents | — | Main nav item. Hard-coded in `web/app/components/main-nav/routes.ts`, so English in every locale. |
 | Dify agents | Dify Agent | Dify エージェント | agent-roster.roster.tabs.dify | Tab on the Agents page for agents built in Dify |
 | External agents | 外部 Agent | 外部エージェント | agent-roster.roster.tabs.external | Tab on the Agents page for connected external agents |
-| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0. Removed in v1.21.0 in favor of Published apps; kept for the Cloud docs until Cloud runs v1.21.0, then delete |
 | Published apps | 已发布应用 | 公開済みアプリ | navigation.mainNav.publishedApps | Main nav item and the title of the page it opens, where members open the workspace's published apps. Replaced Web apps in v1.21.0 |
 | Integrations | 集成 | 連携 | navigation.mainNav.integrations | Main nav label; the hub for model providers, tools, triggers, and other extensions. Renamed from "Plugins" in v1.15.0. A click path that starts from the main nav uses this label (ja 連携, not the hub header's 統合). |
 | Tools | 工具 | ツール | navigation.menus.tools | Integrations hub sidebar group that holds Tool Plugin, MCP, Workflow as Tool, and Swagger API as Tool; not a main nav item |
@@ -429,6 +428,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Team | Team | Team | billing.plans.team.name | Paid tier; kept English in all locales |
 | Upgrade | 升级 | アップグレード | billing.upgradeBtn.encourageShort | Short variant; "Upgrade Now" is the full label (`encourage` key) |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ | billing.usagePage.vectorSpace | Usage row in **Settings** > **Billing**; consumed by High Quality-indexed documents |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 | billing.usagePage.knowledgeDocuments | Usage row in **Settings** > **Billing** for the document quota. Replaced Documents Upload Quota in v1.21.0 |
+| App Runs | 应用运行次数 | アプリ実行回数 | billing.usagePage.appRuns | Usage row in **Settings** > **Billing** for monthly app runs (Dify Cloud). Shows usage only on plans with a monthly limit |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 | billing.usagePage.appRequestRateLimit | Plan row in **Settings** > **Billing** (Dify Cloud). Shows the plan's per-minute limit, not usage |
 
 ### App Type Selectors
 
@@ -697,6 +699,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Bearer token | Bearer token | Bearer トークン | agent-roster.external.connection.bearerToken | Authentication option; zh keeps English |
 | Token | Token | トークン | agent-roster.external.connection.token | |
 | Verify connection | 验证连接 | 接続を検証 | agent-roster.external.connection.verify | |
+| Continue | 继续 | 続行 | agent-roster.external.connection.continue | Takes the place of Verify connection once verification passes, and leads to the step with Save |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 | agent-roster.external.connection.authNotExercised | Shown when verification passes without checking the token |
 | Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 | agent-roster.external.connection.errors.invalidAgentCard | Shown when Verify connection fails on the Card, including a missing or invalid extended Card. A console message: zh and ja pages quote this value, while errors the API returns stay in English |
 | Save | 保存 | 保存 | common.operation.save | Shared key; the last step of Connect external agent |
@@ -783,12 +786,37 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Multimodal | 多模态 | マルチモーダル | dataset.multimodal | REVIEW: Verify this is user-facing |
 | TOP K | Top K | トップ K | knowledge-space.settings.topKLabel | Agent knowledge base **Settings** > **Retrieval**; the general term is the Top K row |
 | Fast | 快速 | 高速 | knowledge-space.settings.retrievalMode.fast | Agent knowledge base retrieval depth option, in **Settings** > **Retrieval**, Retrieval Test, and quality evaluations |
+| Personal agents | 个人 Agent | 個人エージェント | knowledge-settings.settings.personalAgentLabel | Agent knowledge base **Settings**: the switch that lets MCP Connector connections read this knowledge base; saved with **Save changes** |
 | File security scan | 文件安全扫描 | ファイルセキュリティスキャン | file-scan.policy.title | Section of a knowledge base's settings; external knowledge bases don't have it |
 | Scanner | 扫描服务 | スキャナー | file-scan.policy.scanner | |
 | When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 | file-scan.policy.onUnavailable | |
 | When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） | file-scan.policy.onUnscannable | Also covers files the scanner doesn't support |
 | Block files | 拦截文件 | ファイルをブロック | file-scan.policy.block | |
 | Allow files | 放行文件 | ファイルを許可 | file-scan.policy.allow | |
+
+### Tidy
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Tidy | 内容体检 | コンテンツ診断 | knowledge-space.tidy.name | Agent knowledge base only: the sidebar item and its page, which finds duplicate, overlapping, and conflicting documents. Refer to the feature by this name |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする | knowledge-space.tidy.enabled | Switch on the Tidy page's settings card |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 | knowledge-space.tidy.conflicts | Switch on the settings card, and the title of the dialog that turns it on |
+| Copies & overlap | 重复与近似 | 重複・類似 | knowledge-space.tidy.overlapKind | Tab on the Tidy page for duplicate and overlapping documents |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 | knowledge-space.tidy.conflict | Tab on the Tidy page, and the label on a conflict card |
+| Use this statement | 采用这一篇的说法 | この記述を採用 | knowledge-space.tidy.adopt | Button under each side of a conflict; rewrites the other document's passage |
+| Dismissed | 已忽略 | 無視済み | knowledge-space.tidy.dismissed | Status filter option on the Tidy page |
+| Reviewed | 已确认 | 確認済み | knowledge-space.tidy.reviewed | Status filter option on the Tidy page |
+
+### MCP Connector
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Button on the agent knowledge base list and the panel it opens; untranslated in every UI language |
+| My connections | 我的连接 | 自分の接続 | knowledge-space.agents.connectionsTitle | Section of the MCP Connector panel listing the member's own connections |
+| Create personal token | 创建个人令牌 | 個人トークンを作成 | knowledge-space.agents.createToken | Button under **My connections**. The token works only with MCP Connector; it is not a personal access token |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス | knowledge-space.agents.workspaceTitle | Section of the MCP Connector panel that only the workspace Owner and Admins see |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 | knowledge-space.agents.allowAgents | Switch under **Workspace access** |
+| Member connections | 成员连接 | メンバーの接続 | knowledge-space.agents.membersConnections | List under **Workspace access** where the Owner and Admins can disconnect any member's connection |
 
 ### Chunking Mode Labels
 
