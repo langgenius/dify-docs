@@ -812,7 +812,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 |:-------------|:-------------|:--------------|:---------|:------|
 | MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Button on the agent knowledge base list and the panel it opens; untranslated in every UI language |
 | My connections | 我的连接 | 自分の接続 | knowledge-space.agents.connectionsTitle | Section of the MCP Connector panel listing the member's own connections |
-| Create personal token | 创建个人令牌 | 個人トークンを作成 | knowledge-space.agents.createToken | Button under **My connections**. The token works only with MCP Connector; it is not a personal access token |
+| Create connection token | 创建连接令牌 | 接続トークンを作成 | knowledge-space.agents.createToken | Button under **My connections**. The token works only with MCP Connector; it is not a personal access token |
 | Workspace access | 工作空间访问权限 | ワークスペースのアクセス | knowledge-space.agents.workspaceTitle | Section of the MCP Connector panel that only the workspace Owner and Admins see |
 | Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 | knowledge-space.agents.allowAgents | Switch under **Workspace access** |
 | Member connections | 成员连接 | メンバーの接続 | knowledge-space.agents.membersConnections | List under **Workspace access** where the Owner and Admins can disconnect any member's connection |
