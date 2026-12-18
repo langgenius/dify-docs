@@ -699,7 +699,6 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Bearer token | Bearer token | Bearer トークン | agent-roster.external.connection.bearerToken | Authentication option; zh keeps English |
 | Token | Token | トークン | agent-roster.external.connection.token | |
 | Verify connection | 验证连接 | 接続を検証 | agent-roster.external.connection.verify | |
-| Continue | 继续 | 続行 | agent-roster.external.connection.continue | Takes the place of Verify connection once verification passes, and leads to the step with Save |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 | agent-roster.external.connection.authNotExercised | Shown when verification passes without checking the token |
 | Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 | agent-roster.external.connection.errors.invalidAgentCard | Shown when Verify connection fails on the Card, including a missing or invalid extended Card. A console message: zh and ja pages quote this value, while errors the API returns stay in English |
 | Save | 保存 | 保存 | common.operation.save | Shared key; the last step of Connect external agent |
