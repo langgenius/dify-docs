@@ -35,7 +35,7 @@ Dify pins a flask-restx fork; its `handle_error` ends with `data = getattr(e, "d
 | `BaseHTTPException` subclass (`.data` set in `api/libs/exception.py`) | its `error_code` | its `description` (class default, or the constructor argument when passed) |
 | Plain werkzeug / custom `HTTPException` without `.data` | `snake_case(type(e).__name__)` via `handle_http_exception` | `e.description` — a bare `InternalServerError()` emits werkzeug's long default paragraph, never "Internal server error." |
 | Bare `ValueError` (pydantic `ValidationError` included) | 400 `invalid_param` | `str(e)` |
-| `AppInvokeQuotaExceededError` | 429 `too_many_requests` | `str(e)` |
+| `AppInvokeQuotaExceededError` | 400 `invalid_param`: it subclasses `ValueError`, and flask-restx uses the first registered handler that matches, which is `ValueError`'s (pinned by `test_resolves_errors_in_flask_restx_dispatch_order` in `api/tests/unit_tests/libs/test_external_api.py`) | `str(e)` |
 | Unhandled `Exception` | 500 | werkzeug default |
 
 ### AppMode ↔ app-type names
@@ -45,9 +45,9 @@ The single mapping table for availability claims — never work from memory. Enu
 | `AppMode` | Docs name | Spec group | Key endpoints |
 |---|---|---|---|
 | `CHAT` | Chatbot | `chat` | `/chat-messages`, conversations |
-| `AGENT_CHAT` | Agent | `chat` | Same as Chatbot |
+| `AGENT_CHAT` | Legacy Agent | `chat` | Same as Chatbot |
 | `ADVANCED_CHAT` | Chatflow | `chatflow` | Same routes as chat; app mode `advanced-chat` |
-| `AGENT` | New Agent | `agent` | Chat-style routes (`/chat-messages`, conversations) |
+| `AGENT` | Agent | `agent` | Chat-style routes (`/chat-messages`, conversations) |
 | `WORKFLOW` | Workflow | `workflow` | `/workflows/run`, workflow logs |
 | `COMPLETION` | Text Generator | `completion` | `/completion-messages` |
 | — (not an app; no `AppMode`) | Knowledge | `knowledge` | Datasets, documents, chunks, metadata |

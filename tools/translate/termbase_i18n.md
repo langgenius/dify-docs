@@ -44,7 +44,7 @@
 | moderation model | 内容审核模型 | モデレーションモデル |
 | TTS model | 文字转语音模型 | TTSモデル |
 | Speech2Text model | 语音转文字模型 | 音声認識モデル |
-| token | token | token |
+| token | token | トークン |
 | API token | API 令牌 | APIトークン |
 | access token | 访问令牌 | アクセストークン |
 | personal access token | 个人访问令牌 | 個人アクセストークン |
@@ -251,7 +251,6 @@
 | Agents | Agents | Agents |
 | Dify agents | Dify Agent | Dify エージェント |
 | External agents | 外部 Agent | 外部エージェント |
-| Web apps | WEB APPS | Webアプリ |
 | Published apps | 已发布应用 | 公開済みアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
@@ -422,6 +421,9 @@
 | Team | Team | Team |
 | Upgrade | 升级 | アップグレード |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 |
+| App Runs | 应用运行次数 | アプリ実行回数 |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 |
 
 ### App Type Selectors
 
@@ -774,12 +776,37 @@
 | Multimodal | 多模态 | マルチモーダル |
 | TOP K | Top K | トップ K |
 | Fast | 快速 | 高速 |
+| Personal agents | 个人 Agent | 個人エージェント |
 | File security scan | 文件安全扫描 | ファイルセキュリティスキャン |
 | Scanner | 扫描服务 | スキャナー |
 | When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 |
 | When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） |
 | Block files | 拦截文件 | ファイルをブロック |
 | Allow files | 放行文件 | ファイルを許可 |
+
+### Tidy
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Tidy | 内容体检 | コンテンツ診断 |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 |
+| Copies & overlap | 重复与近似 | 重複・類似 |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 |
+| Use this statement | 采用这一篇的说法 | この記述を採用 |
+| Dismissed | 已忽略 | 無視済み |
+| Reviewed | 已确认 | 確認済み |
+
+### MCP Connector
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| MCP Connector | MCP Connector | MCP Connector |
+| My connections | 我的连接 | 自分の接続 |
+| Create personal token | 创建个人令牌 | 個人トークンを作成 |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 |
+| Member connections | 成员连接 | メンバーの接続 |
 
 ### Chunking Mode Labels
 
