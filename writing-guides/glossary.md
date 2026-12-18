@@ -53,7 +53,10 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | token | token | token | The unit a model counts in input and output. For a token that authenticates requests, see access token. |
 | API token | API 令牌 | APIトークン | |
 | access token | 访问令牌 | アクセストークン | A token that authenticates requests to Dify, such as a console session's access token, the token a `difyctl` sign-in issues, or one created on the **Access Tokens** settings page. Where English prose says just "token" for one, zh writes 令牌 and ja トークン, never the Latin "token". Identifiers such as `tokens.yml` and `DIFY_TOKEN` stay as written. |
-| personal access token | 个人访问令牌 | 個人アクセストークン | An access token a member creates on their account page for `difyctl` to use in place of a sign-in. Lowercase in English prose. |
+| personal access token | 个人访问令牌 | 個人アクセストークン | An access token a member creates on their account page, so that `difyctl` and coding agents over MCP can use Dify as them without signing in. Lowercase in English prose. |
+| workspace access token | 工作空间访问令牌 | ワークスペースアクセストークン | An access token the workspace Owner creates on the **Access Tokens** settings page for chosen apps and knowledge bases. It belongs to the workspace, not to any member. Lowercase in English prose. |
+| sign-in token | 登录令牌 | サインイントークン | The token a `difyctl login` issues. A job can pass it through `DIFY_TOKEN` like an access token. Lowercase in English prose. |
+| Model Context Protocol (MCP) | 模型上下文协议（MCP） | Model Context Protocol（MCP） | The protocol coding agents use to connect to Dify. Spell it out at a page's first mention, then write MCP. |
 | API key | API 密钥 | API キー | A secret key that authenticates API calls, such as a model provider's key or a Dify Service API key. Lowercase "key" in English prose. zh prose writes API 密钥 even where a zh UI label reads "API Key"; bold UI labels keep their own form. |
 | credential | 凭据 | 認証情報 | The saved authentication details, such as an API key or an OAuth authorization, that Dify uses to call a model provider, tool, or data source. Not 凭证 (zh) or 資格情報 (ja). |
 | custom model | 自定义模型 | カスタムモデル | A model added to a provider by hand with **Add Model**, as opposed to the models the provider predefines. Lowercase in prose. |
@@ -285,7 +288,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
 | Web App | Web 应用 | Web アプリ | agent-v-2.agentDetail.access.webApp.title | Web app channel card; hosts Embed Into Site, access control, Branding, and Custom Frontend |
-| Backend Service API | 后端服务 API | バックエンドサービス API | agent-v-2.agentDetail.access.serviceApi.title | API channel card title on Workflow, Chatflow, and Agent apps. app-overview.overview.apiInfo.title (same text) is only the card switch's accessible label |
+| Backend Service API | 后端服务 API | バックエンドサービス API | agent-v-2.agentDetail.access.serviceApi.title | API channel card title in an app's Access Point, for every app type. app-overview.overview.apiInfo.title (same text) is only the card switch's accessible label |
 | API Endpoint | API Endpoint | API エンドポイント | app-overview.overview.apiInfo.accessibleAddress | Renamed from "Service API Endpoint" in v1.16.2; zh UI keeps the English label |
 | API Key | API 密钥 | API キー | app-api.apiKeyModal.apiSecretKey | Key modal on the API channel card; renamed from "API Secret key" in v1.16.2. Distinct from the model provider credential option of the same name |
 | MCP Server | MCP 服务 | MCP サーバー | tools.mcp.server.title | MCP channel card |
@@ -336,6 +339,8 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | All | 全部 | すべて | account-settings.personalAccessToken.all | Scope option in that form |
 | Selected | 指定项 | 選択した項目 | account-settings.personalAccessToken.selected | Scope option in that form |
 | None | 无 | なし | account-settings.personalAccessToken.none | Scope option in that form |
+| Access Tokens | 访问令牌 | アクセストークン | navigation.settings.accessToken | Settings page for workspace access tokens. Shown only to the workspace Owner, and only when `NEXT_PUBLIC_ENABLE_ACCESS_TOKEN` is `true` |
+| Create new token | 创建新 token | Create new token | account-settings.resourceAccessToken.createButton | Button on the Access Tokens page. The product's zh label keeps the Latin "token" and its ja label is untranslated; bold labels follow the product, prose follows access token |
 | Authorize difyctl | 授权 difyctl | difyctl を認証 | device-flow.codeEntry.title | Title of the page where a `difyctl` sign-in is approved |
 | Authorize | 授权 | 認証する | device-flow.authorize.approve | Button on that page that approves the sign-in |
 | Members | 成员 | メンバー | navigation.settings.members | |

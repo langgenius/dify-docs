@@ -48,6 +48,9 @@
 | API token | API 令牌 | APIトークン |
 | access token | 访问令牌 | アクセストークン |
 | personal access token | 个人访问令牌 | 個人アクセストークン |
+| workspace access token | 工作空间访问令牌 | ワークスペースアクセストークン |
+| sign-in token | 登录令牌 | サインイントークン |
+| Model Context Protocol (MCP) | 模型上下文协议（MCP） | Model Context Protocol（MCP） |
 | API key | API 密钥 | API キー |
 | credential | 凭据 | 認証情報 |
 | custom model | 自定义模型 | カスタムモデル |
@@ -324,6 +327,8 @@
 | All | 全部 | すべて |
 | Selected | 指定项 | 選択した項目 |
 | None | 无 | なし |
+| Access Tokens | 访问令牌 | アクセストークン |
+| Create new token | 创建新 token | Create new token |
 | Authorize difyctl | 授权 difyctl | difyctl を認証 |
 | Authorize | 授权 | 認証する |
 | Members | 成员 | メンバー |
