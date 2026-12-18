@@ -1,0 +1,66 @@
+---
+title: Use a Workspace Access Token
+sidebarTitle: Workspace Access Token
+tag: Self-Hosted
+description: Choose between a workspace access token and API keys, call apps and knowledge bases with the token, and find out why a call was refused
+---
+
+A [workspace access token](/en/self-host/use-dify/workspace/access-tokens#workspace-access-tokens) lets your backend call several apps and knowledge bases in one workspace with a single credential. The workspace Owner creates it and chooses which apps and knowledge bases it covers.
+
+## Choose a Token or API Keys
+
+Pick the credential by what your integration calls:
+
+- **One app**: an app API key is enough. Anyone with the Editor role or above can create one.
+- **Several apps, or apps and knowledge bases**: a workspace access token. The apps and knowledge bases it covers can change while the token stays the same.
+- **Knowledge bases only**: a [knowledge base API key](/en/api-reference/guides/knowledge-base-api#choose-a-scope).
+
+The token can't create knowledge bases, manage tags, or upload a local file for a knowledge pipeline run. For those, use a knowledge base API key with access to all knowledge bases.
+
+<Info>
+The token doesn't cover [Agent apps](/en/api-reference/guides/agent). Call an Agent app with its own app API key.
+</Info>
+
+## Get a Token
+
+Ask the workspace Owner for a token covering the apps and knowledge bases your integration calls. Each needs its API access on before it can be added.
+
+A workspace access token starts with `sk-`. If yours starts with `dpat_`, it's a [personal access token](/en/self-host/use-dify/workspace/access-tokens#personal-access-tokens), which the Service API doesn't accept.
+
+The token doesn't expire. If you lose it or it may have leaked, ask the Owner to replace it.
+
+## Call an App
+
+Put the token where an app API key goes, in `Authorization: Bearer <token>`. Every app endpoint accepts it.
+
+Name the app in the `X-Dify-App-ID` header on every app call. Copy the app's ID from its address in Studio, `/app/<app-id>/…`.
+
+```bash
+curl https://dify.example.com/v1/info \
+  -H "Authorization: Bearer $DIFY_WORKSPACE_TOKEN" \
+  -H "X-Dify-App-ID: $DIFY_APP_ID"
+```
+
+A token that covers more than one app requires the header, and sending it from the start keeps calls working once a second app is added. App API keys ignore the header, so the same backend code works with either credential.
+
+As with app API keys, end users belong to one app, so the same `user` sent to two apps through one token is two separate end users. See [End User Identity](/en/api-reference/guides/end-user-identity) for what `user` scopes.
+
+## Call a Knowledge Base
+
+Put the token where a knowledge base API key goes. Knowledge base calls ignore `X-Dify-App-ID`.
+
+If your code deletes the token's last knowledge base and the token covers no apps, the token is deleted too, and later calls return 401. Ask the workspace Owner for a new one.
+
+## When a Call Is Refused
+
+| Status and `code` | Message | Cause |
+|:--|:--|:--|
+| 400 `bad_request` or `invalid_param` | `App ID is required when a resource access token is bound to multiple apps.` | The token covers several apps, and the call has no `X-Dify-App-ID` |
+| 403 `forbidden` | `Resource access token is not allowed to access this app.` | `X-Dify-App-ID` names an app that isn't on the token, or the token covers no apps |
+| 403 `forbidden` or `app_api_disabled` | `The app's API service has been disabled.` | The app's API access is off |
+| 403 `forbidden` | `Resource access token is not allowed to access this knowledge base.` | The knowledge base isn't on the token, or the token has no knowledge base with API access on |
+| 403 `forbidden` | `Resource access token is not allowed to modify knowledge base collections.` | The call creates a knowledge base, manages tags, or uploads a local file for a pipeline run |
+| 403 `forbidden` | `Dataset api access is not enabled.` | The knowledge base's API access is off |
+| 401 `unauthorized` | `Resource access token is invalid.` | The token was deleted, or the value doesn't match any token |
+
+For errors any credential can get, see [Handle Errors and Rate Limits](/en/api-reference/guides/errors).
