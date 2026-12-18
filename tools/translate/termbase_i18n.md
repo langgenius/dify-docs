@@ -416,6 +416,9 @@
 | Team | Team | Team |
 | Upgrade | 升级 | アップグレード |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 |
+| App Runs | 应用运行次数 | アプリ実行回数 |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 |
 
 ### App Type Selectors
 
@@ -682,7 +685,6 @@
 | Bearer token | Bearer token | Bearer トークン |
 | Token | Token | トークン |
 | Verify connection | 验证连接 | 接続を検証 |
-| Continue | 继续 | 続行 |
 | Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 |
 | Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 |
 | Save | 保存 | 保存 |
