@@ -2,7 +2,9 @@
 name: dify-docs-format-check
 description: >
   Check formatting compliance in changed documentation against
-  writing-guides/formatting-guide.md and tools/translate/formatting-{zh,ja}.md.
+  writing-guides/formatting-guide.md and tools/translate/formatting-{zh,ja}.md,
+  and permission statements and first steps against the style guide's
+  Permission Requirements and location-first rules.
   Routes by path: en/ files get the English linter and rules; zh/ and ja/
   files get the CJK linter and rules. Use after finalizing a draft or a
   translation batch, or when the user says "check formatting", "format
@@ -11,7 +13,7 @@ description: >
 
 # Formatting Check (en / zh / ja)
 
-Read-only audit of documentation formatting. Mechanical rules are enforced by two linter scripts in this skill directory; judgment-call rules are checked by reading each file. Route by path:
+Read-only audit of documentation formatting. Mechanical rules are enforced by linter scripts in this skill directory; judgment-call rules are checked by reading each file. `check-statements.py` runs on every path in scope, with rules from the style guide rather than the formatting guide. Route the formatting linters by path:
 
 | Files under | Linter | Judgment digest |
 |:------------|:-------|:----------------|
@@ -25,6 +27,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
    - `writing-guides/formatting-guide.md` — all languages
    - `tools/translate/formatting-zh.md` — when any `zh/` file is in scope
    - `tools/translate/formatting-ja.md` — when any `ja/` file is in scope
+   - `writing-guides/style-guide.md` § Permission Requirements and § Patterns to Use, **Location-first instructions** — for the findings of `check-statements.py`
 
 2. **Detect the files to audit.** Audit entire files, not just diffs. Default to the files currently under review:
 
@@ -43,6 +46,14 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
 
    Success signal: each run prints one block per file and ends with `Total violations: {n}`; exit code is 0 when n = 0, 1 otherwise. A file passed to the wrong script is skipped with a stderr note (`skip (non-en)` / `skip (non-zh/ja)`); `check-format-cjk.py` selects the zh or ja rule set from the file path.
 
+   Then check permission statements and first steps, passing every page in scope whatever its language, Enterprise pages included by their paths in that repository:
+
+   ```bash
+   python3 .claude/skills/dify-docs-format-check/check-statements.py <changed pages...>
+   ```
+
+   Success signal: the run ends with `Total errors: {n}, warnings: {m}`; exit code is 0 when n = 0. Errors are "Who can do this?" blocks that break the style guide's Permission Requirements (`WC-markup`, `WC-label`, `WC-icon`, `WC-shape`); report them as findings to fix before the page ships. Warnings are permission requirements still in an old form (`WC-convert`), terms such as "navigate to" (`T-term`), and first steps that don't start from their surface (`ST-first-step`). A warning on text this round wrote or rewrote is this round's to fix; warnings elsewhere are the page's standing debt: report them with the other pre-existing findings. When a flagged statement belongs outside a block by the style guide's rules, such as a troubleshooting entry, propose `{/* statements: ignore */}` on the line above it in your report rather than adding it. Enterprise folders before 3.13.x are skipped. With `--summary`, the run also lists pages whose permission statements are flagged in some languages but not their twins, which usually means a translation kept an old form the others dropped, or the reverse.
+
    Then check that the three languages carry the same structure, passing every page in scope whatever its language (a zh or ja path is checked through its English twin):
 
    ```bash
@@ -59,7 +70,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
 
    Success signal: `success build validation passed`, exit 0. Anything else exits 1. Most problems print one `warning -` line each, then `Build validation failed`: broken MDX reads `parsing error ./<path>:<line>:<column> - <message>`, and a navigation entry without its file names the page. It builds the whole site, so it runs once per pass, not per file. If `mint` isn't found, install the version CI runs: `npm i -g mint@4.2.917`. An `ENOENT` error naming a file under `src/_props/` is not a docs problem: every run on a machine builds in one shared directory, so two runs at the same time collide. Run it again.
 
-   The scripts are the authoritative deterministic rule list. Violation lines print as `line [rule-id] message` and the messages are self-describing, so do not re-summarize each rule. Rule-ID families: `F-` frontmatter, `H-` headings, `B-` bold/italic, `L-` lists, `C-` code, `Li-` links, `I-` images, `M-` Mintlify components, `U-` UI element references (en only), `S-` spacing, `P-` punctuation, `CJK-` both CJK languages, `ZH-` Chinese only, `JA-` Japanese only.
+   The scripts are the authoritative deterministic rule list. Violation lines print as `line [rule-id] message` (`check-statements.py` adds the severity: `line [rule] severity: message`) and the messages are self-describing, so do not re-summarize each rule. Rule-ID families: `F-` frontmatter, `H-` headings, `B-` bold/italic, `L-` lists, `C-` code, `Li-` links, `I-` images, `M-` Mintlify components, `U-` UI element references (en only), `S-` spacing, `P-` punctuation, `CJK-` both CJK languages, `ZH-` Chinese only, `JA-` Japanese only. From `check-statements.py`: `WC-` permission statements, `T-` terms and `ST-` first steps (en only).
 
    Six IDs need context the message alone does not give:
 
@@ -70,7 +81,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
    - `CJK-cross-lang-link`: `/en/...` links are flagged everywhere except on the disclaimer line, which is allowed to point at the English source.
    - `CJK-latin-spacing`: on lines with an even number of `**` markers, the script skips every complete bold span, not only UI labels. Manually check each bold span with CJK and Latin/digit adjacency: a literal UI label preserves the product's spacing; emphasized prose needs the normal space. Lines with an odd number of `**` markers remain fully checked after code and URLs are stripped. Non-bold quoted labels are not exempt.
 
-   When changing the CJK checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_cjk.py`. The regression suite must end with `OK` and exit 0. When changing the English checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_en.py`. The regression suite must end with `OK` and exit 0.
+   When changing the CJK checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_cjk.py`. The regression suite must end with `OK` and exit 0. When changing the English checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_en.py`. The regression suite must end with `OK` and exit 0. When changing the statements checker, run `python3 .claude/skills/dify-docs-format-check/test_check_statements.py`, which must end the same way.
 
 4. **Judgment review — `en/` files.** Digest of `writing-guides/formatting-guide.md` (section names in parentheses; the guide wins on conflict). Read each file and check:
 
@@ -95,7 +106,9 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by tw
    ```
    [linter output, verbatim — per file: "### {path}" (the cjk script adds
    " ({lang})"), then "line [rule-id] message" lines or "✅ no deterministic
-   issues found", each run ending with "Total violations: {n}"]
+   issues found", each run ending with "Total violations: {n}"; the
+   statements checker lists only files with findings and ends with
+   "Total errors: {n}, warnings: {m}"]
 
    ### Judgment findings
 
