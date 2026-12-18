@@ -1,0 +1,68 @@
+---
+title: ワークスペースアクセストークンの使用
+sidebarTitle: ワークスペースアクセストークン
+tag: Self-Hosted
+description: ワークスペースアクセストークンと API キーから認証情報を選び、トークンでアプリやナレッジベースを呼び出し、拒否された原因を確認する
+---
+
+> このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/api-reference/guides/workspace-access-token) を参照してください。
+
+[ワークスペースアクセストークン](/ja/self-host/use-dify/workspace/access-tokens#workspace-access-tokens) を使うと、1 つの認証情報で、ワークスペース内の複数のアプリやナレッジベースをバックエンドから呼び出せます。トークンはワークスペースのオーナーが作成し、対象にするアプリとナレッジベースもオーナーが選びます。
+
+## トークンと API キーの選択
+
+自分のコードが何を呼び出すかに応じて、認証情報を選びます：
+
+- **1 つのアプリ**：アプリの API キーで十分です。エディター以上のロールを持つメンバーなら誰でも作成できます。
+- **複数のアプリ、またはアプリとナレッジベース**：ワークスペースアクセストークンを使います。トークンを変えずに、対象のアプリとナレッジベースを変更できます。
+- **ナレッジベースのみ**：[ナレッジベースの API キー](/ja/api-reference/guides/knowledge-base-api#choose-a-scope) を使います。
+
+トークンでは、ナレッジベースの作成、タグの管理、ナレッジパイプラインの実行に使うローカルファイルのアップロードはできません。これらには、すべてのナレッジベースへのアクセスを許可したナレッジベースの API キーを使います。
+
+<Info>
+トークンは [Agent アプリ](/ja/api-reference/guides/agent) には使えません。Agent アプリは、そのアプリ自身の API キーで呼び出してください。
+</Info>
+
+## トークンの入手
+
+コードから呼び出すアプリとナレッジベースを対象にしたトークンの作成を、ワークスペースのオーナーに依頼します。アプリもナレッジベースも、API アクセスがオンになっていないとトークンに追加できません。
+
+ワークスペースアクセストークンは `sk-` で始まります。`dpat_` で始まるトークンは [個人アクセストークン](/ja/self-host/use-dify/workspace/access-tokens#personal-access-tokens) で、サービス API では使えません。
+
+トークンに有効期限はありません。トークンを紛失した場合や漏えいした可能性がある場合は、オーナーに置き換えを依頼します。
+
+## アプリの呼び出し
+
+トークンは、アプリの API キーと同じく `Authorization: Bearer <token>` に指定します。アプリのエンドポイントはすべてトークンを受け付けます。
+
+アプリを呼び出すたびに、`X-Dify-App-ID` ヘッダーで対象のアプリを指定します。アプリの ID は、スタジオで開いたアプリのアドレス（`/app/<app-id>/…`）からコピーします。
+
+```bash
+curl https://dify.example.com/v1/info \
+  -H "Authorization: Bearer $DIFY_WORKSPACE_TOKEN" \
+  -H "X-Dify-App-ID: $DIFY_APP_ID"
+```
+
+複数のアプリを対象にしたトークンでは、このヘッダーが必須です。最初から送っておけば、2 つ目のアプリが追加されても呼び出しはそのまま動きます。アプリの API キーはこのヘッダーを無視するため、どちらの認証情報でも同じバックエンドコードを使えます。
+
+アプリの API キーと同じく、エンドユーザーは 1 つのアプリに属します。そのため、1 つのトークンで 2 つのアプリに同じ `user` を送ると、別々の 2 人のエンドユーザーになります。`user` が制御する範囲については、[エンドユーザーの識別](/ja/api-reference/guides/end-user-identity) を参照してください。
+
+## ナレッジベースの呼び出し
+
+トークンは、ナレッジベースの API キーと同じ場所に指定します。ナレッジベースの呼び出しでは、`X-Dify-App-ID` は無視されます。
+
+トークンの対象にアプリがなく、コードでトークンの最後のナレッジベースを削除すると、トークンも削除されます。以降の呼び出しは 401 を返します。ワークスペースのオーナーに新しいトークンを依頼してください。
+
+## 呼び出しが拒否される場合
+
+| ステータスと `code` | メッセージ | 原因 |
+|:--|:--|:--|
+| 400 `bad_request` または `invalid_param` | `App ID is required when a resource access token is bound to multiple apps.` | トークンが複数のアプリを対象にしていて、呼び出しに `X-Dify-App-ID` がない |
+| 403 `forbidden` | `Resource access token is not allowed to access this app.` | `X-Dify-App-ID` で指定したアプリがトークンの対象にない、またはトークンの対象にアプリがない |
+| 403 `forbidden` または `app_api_disabled` | `The app's API service has been disabled.` | アプリの API アクセスがオフになっている |
+| 403 `forbidden` | `Resource access token is not allowed to access this knowledge base.` | ナレッジベースがトークンの対象にない、またはトークンの対象に API アクセスがオンのナレッジベースがない |
+| 403 `forbidden` | `Resource access token is not allowed to modify knowledge base collections.` | ナレッジベースの作成、タグの管理、またはパイプラインの実行に使うローカルファイルのアップロードを行った |
+| 403 `forbidden` | `Dataset api access is not enabled.` | ナレッジベースの API アクセスがオフになっている |
+| 401 `unauthorized` | `Resource access token is invalid.` | トークンが削除された、または値がどのトークンとも一致しない |
+
+どの認証情報でも起こりうるエラーについては、[エラーとレート制限の処理](/ja/api-reference/guides/errors) を参照してください。
