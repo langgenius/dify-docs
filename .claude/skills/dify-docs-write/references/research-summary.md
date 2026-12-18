@@ -60,7 +60,7 @@ A section of the summary for a page about testing a knowledge base:
 
 What the drafter wrote from it:
 
-> When the right chunk is missing or ranked too low, click **Make bad case** under the run's results and pick the reason. Each points to a different fix:
+> When the right chunk is missing or ranked too low, under the run's results, click **Make bad case** and select the reason. Each points to a different fix:
 >
 > - **Retrieval miss**: the chunk didn't come back at all. First check how the document was processed in [Review Processed Documents](...). If it looks fine, widen the search with a deeper [retrieval depth](#retrieval-depth), a higher **Top K**, or a lower **Score Threshold** under [Retrieval Settings](#retrieval-settings).
 > - **Low score**: the chunk came back but ranked too low. The rerank model assigns the scores, so try a different rerank model.

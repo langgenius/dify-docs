@@ -46,6 +46,8 @@ Use bold for:
   - Example: `Click **Save and Authorize** to confirm.`
 - **Key terms** when first introduced or when emphasis is critical.
 
+Permission names are the exception: write them in inline code, such as `Create apps`. A permission is the name of a setting rather than something to click, and inline code keeps it apart from the buttons around it.
+
 Do not use bold for general emphasis in running text. If everything is bold, nothing stands out.
 
 When enumerating the possible values of a column or menu in prose, leave the values unbolded—bold marks the element the reader must find or click, not every string the UI can display.
@@ -298,6 +300,7 @@ Use these for callouts instead of italics or raw text. Each serves a different p
 | `<Warning>` | Actions that could cause errors or data loss |
 | `<Danger>` | Security risks, such as a URL or key that grants access to whoever holds it |
 | `<Check>` | The result that shows a procedure worked, at its end |
+| `<Callout className="who-can">` | A task's role or permission requirement, as a **Who can do this?** block; markup and wording in the style guide's [Permission Requirements](./style-guide.md#permission-requirements) |
 
 Format:
 
@@ -340,7 +343,7 @@ Format:
     ```
   </Step>
   <Step title="Start Dify">
-    Navigate to the docker directory and start the containers.
+    Go to the docker directory and start the containers.
   </Step>
 </Steps>
 ````
@@ -405,6 +408,7 @@ Use for showing multiple code variants of the same operation:
 | Field names | Bold | `**Temperature**` |
 | Status indicators | Inline code | `` `Edited` ``, `` `Healthy` `` |
 | Messages the product displays | Inline code, quoted exactly | `` `Dataset headers must be unique.` `` |
+| Permission names | Inline code | `` `Edit and delete credentials` `` |
 
 - Use the arrow character `>` (not `→`, `->`, or `=>`) for menu paths.
 
