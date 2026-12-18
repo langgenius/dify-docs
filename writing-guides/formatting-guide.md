@@ -343,7 +343,7 @@ Format:
     ```
   </Step>
   <Step title="Start Dify">
-    Navigate to the docker directory and start the containers.
+    Go to the docker directory and start the containers.
   </Step>
 </Steps>
 ````

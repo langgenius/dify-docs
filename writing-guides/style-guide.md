@@ -69,9 +69,9 @@ Written:
 ```mdx
 ## Create an Agent
 
-From **Agents**, click **Create** > **Create from Blank** and give the agent a name; optionally add a role such as *Research Assistant* and a description. Then you shape everything else in **Configure**.
+In **Agents**, click **Create** > **Create from Blank** and give the agent a name; optionally add a role such as *Research Assistant* and a description. Then you shape everything else in **Configure**.
 
-To create an agent from a shared DSL file, choose **Import DSL file**. Skills and files aren't included, so add them after importing.
+To create an agent from a shared DSL file, click **Create** > **Import App**. Skills and files aren't included, so add them after importing.
 ```
 
 One sentence carries the whole action, its location, and where it lands. The dialog's fields are not described, because the reader is looking at them. The one fact kept from the import path is the one with a cost, and it arrives as the next thing to do. Both versions are correct; only the second is finished.
@@ -301,7 +301,16 @@ Some statements aren't blocks: a permission column in a reference table, a troub
 
 **Task-oriented headings.** "Import Your Data" instead of "Data Import Feature." The section under it answers that heading and stays on it.
 
-**Location-first instructions.** When an operation involves a specific UI location, name the location before the action: "In the **Settings** panel, enable the toggle." This prevents users from completing an action in the wrong place.
+**Location-first instructions.** A task's first action names where the reader starts, then what they click, in one form: "In <surface>, click **<item>**.", or "In <surface>, click **A** > **B**." for a path. Naming the place first keeps readers from acting in the wrong one, and one form lets them find the starting point at a glance. Name the surface the reader is in, not where it sits on screen: the console's left column shows either the main navigation or a resource's own sidebar, and narrow screens move the navigation to the top.
+
+| Starting point | Surface | Example |
+|:--|:--|:--|
+| A page in the main navigation | In **<label>** | In **Integrations**, click **Tool Plugin**. |
+| Inside an app | In your app | In your app, click **Logs**. |
+| Inside a knowledge base | In the knowledge base | In the knowledge base, click **Settings**. |
+| Workspace settings | In **Settings** | In **Settings**, click **Members**. |
+
+The form applies to a task's first action, whether it is step 1 or the first sentence of a short task; later steps name a new location before the action whenever it changes. Click is for anything clickable: navigation items, buttons, links, and tabs. Select is for choosing an option from a list, a dropdown, or a checkbox, and clear for unchecking one, so each verb tells readers what kind of control to look for. Write go to (not navigate to), turn on and turn off for switches, and dialog (not modal or pop-up).
 
 **User outcomes over technical mechanisms.** Focus on what users achieve, not how the system works internally. "Answer follow-up questions coherently" (outcome) over "maintain conversational context across turns" (mechanism).
 
@@ -319,7 +328,7 @@ Some statements aren't blocks: a permission column in a reference table, a troub
 
 **Adjustable parameter guidance.** When documenting parameters users can tune (thresholds, limits, intervals), describe the trade-off direction—not a recommended value. Tell users what happens when they go higher vs. lower so they can decide based on their own context. For example: "Higher thresholds return fewer, more relevant results; lower thresholds include broader matches."
 
-**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
+**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, turn on **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
 
 **Limits and quotas.** Match the claim to what the reader can change. A hardcoded product limit gets a plain number ("up to 50 MB") — on Cloud pages every limit reads this way, since readers there have no deployment configuration to change. On self-host pages, a deployment-configurable limit states the default and names the environment variable, linked to the environment variable reference ("up to 15 MB by default; adjust with `UPLOAD_FILE_SIZE_LIMIT`"); presenting a configurable default as a fixed rule breaks on any deployment that changed it.
 
@@ -345,7 +354,7 @@ Some statements aren't blocks: a permission column in a reference table, a troub
 
 **Repeating the UI.** Apply the moment-of-use test: if the interface shows the fact at the moment the reader acts—a button's next state, an unread marker, a notice that appears in context, a Retry label after a failure, the filename of a download—leave it out. Document what the interface cannot say at that moment: hidden affordances (hover-only actions), behavior connecting two screens, what a search field actually matches, and the system rules behind a label. Repeat a UI-visible fact only when it's especially consequential: data loss, permissions, or cost.
 
-**Navigation hand-holding.** State where a surface lives once; don't re-explain routes to standard chrome (the avatar menu, **Settings**). Location-first instructions cover the step being performed, not repeated wayfinding.
+**Navigation hand-holding.** State where a surface lives once, and don't re-explain routes to standard chrome (the avatar menu, **Settings**). A task's first step naming the surface it starts from is location-first, not repeated wayfinding. A page that introduces one screen says in its opening paragraph where that screen is, with the same surface names.
 
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
 

@@ -286,7 +286,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Web App | Web 应用 | Web アプリ | agent-v-2.agentDetail.access.webApp.title | Web app channel card; hosts Embed Into Site, access control, Branding, and Custom Frontend |
 | Backend Service API | 后端服务 API | バックエンドサービス API | agent-v-2.agentDetail.access.serviceApi.title | API channel card title on Workflow, Chatflow, and Agent apps. app-overview.overview.apiInfo.title (same text) is only the card switch's accessible label |
 | API Endpoint | API Endpoint | API エンドポイント | app-overview.overview.apiInfo.accessibleAddress | Renamed from "Service API Endpoint" in v1.16.2; zh UI keeps the English label |
-| API Key | API 密钥 | API キー | app-api.apiKeyModal.apiSecretKey | Key modal on the API channel card; renamed from "API Secret key" in v1.16.2. Distinct from the model provider credential option of the same name |
+| API Key | API 密钥 | API キー | app-api.apiKeyModal.apiSecretKey | Key dialog on the API channel card; renamed from "API Secret key" in v1.16.2. Distinct from the model provider credential option of the same name |
 | MCP Server | MCP 服务 | MCP サーバー | tools.mcp.server.title | MCP channel card |
 | Configure | 配置 | コンフィグ | common.operation.config | Web App card button; appears only when the published workflow's Start node has hidden inputs, and opens the dialog for pre-filling them |
 | Launch | 启动 | 公開 | app-overview.overview.appInfo.launch | Submit button of that pre-fill dialog; the ja UI reads 公開 |
@@ -778,9 +778,9 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | External Knowledge API | 外部知识库 API | 外部ナレッジベース連携 API | dataset.externalAPIPanelTitle | Knowledge list button and panel title. The knowledge base settings form uses dataset-settings.form.externalKnowledgeAPI (外部知识 API / 外部ナレッジベース API) |
 | Service API | 服务 API | サービスAPI | dataset.serviceApi.title | |
 | API Key | API 密钥 | APIキー | dataset.serviceApi.card.apiKey | Button that opens knowledge API key management, in the Knowledge list's **Service API** popover and in an agent knowledge base's **API Access** dialog. ja has no space, unlike the app key label (app-api.apiKeyModal.apiSecretKey, API キー) |
-| Knowledge Base Access | 知识库访问权限 | ナレッジベースへのアクセス | app-api.apiKeyModal.knowledgeBaseAccess | Knowledge Service API key modal only: the key's scope setting |
-| All Knowledge Bases | 所有知识库 | すべてのナレッジベース | app-api.apiKeyModal.scopeAllDatasets | Scope option in that modal |
-| Specific Knowledge Bases | 指定知识库 | 特定のナレッジベース | app-api.apiKeyModal.scopeSpecificDatasets | Scope option in that modal |
+| Knowledge Base Access | 知识库访问权限 | ナレッジベースへのアクセス | app-api.apiKeyModal.knowledgeBaseAccess | Knowledge Service API key dialog only: the key's scope setting |
+| All Knowledge Bases | 所有知识库 | すべてのナレッジベース | app-api.apiKeyModal.scopeAllDatasets | Scope option in that dialog |
+| Specific Knowledge Bases | 指定知识库 | 特定のナレッジベース | app-api.apiKeyModal.scopeSpecificDatasets | Scope option in that dialog |
 | Creators | 创建者 | 作成者 | dataset.creatorFilter.creators | Knowledge list filter; new in 1.18.0 |
 | Multimodal | 多模态 | マルチモーダル | dataset.multimodal | REVIEW: Verify this is user-facing |
 | TOP K | Top K | トップ K | knowledge-space.settings.topKLabel | Agent knowledge base **Settings** > **Retrieval**; the general term is the Top K row |
