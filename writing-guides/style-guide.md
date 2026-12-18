@@ -54,14 +54,14 @@ It's the same split as hiring someone: you choose a person for what they can do,
 
 The second gives the reader a way to think, not a data model. The split gets names a builder will use, one analogy carries it, and the close tells them what a good result needs from them. The end-user fact, true and verified, is left for the task page, where the reader who would ask is.
 
-**A task.** The facts: the **Agents** page has a **Create** button with two options, **Create from Blank** and **Import DSL file**; the create dialog has a required name and optional role and description; a new agent opens in **Configure**; a DSL import carries neither skills nor files.
+**A task.** The facts: the **Agents** page has a **Create** button with two options, **Create from Blank** and **Import App**; the create dialog has a required name and optional role and description; a new agent opens in **Configure**; a DSL import carries neither skills nor files.
 
 Transcribed:
 
 ```mdx
 ## Create an Agent
 
-The **Agents** page has a **Create** button with two options: **Create from Blank** and **Import DSL file**. **Create from Blank** opens a dialog with a name field, an optional role field, and an optional description field. After creation, the agent opens on the **Configure** tab. **Import DSL file** creates an agent from a DSL file. Skills and files are not included in the import.
+The **Agents** page has a **Create** button with two options: **Create from Blank** and **Import App**. **Create from Blank** opens a dialog with a name field, an optional role field, and an optional description field. After creation, the agent opens on the **Configure** tab. **Import App** creates an agent from a DSL file. Skills and files are not included in the import.
 ```
 
 Written:
@@ -276,7 +276,7 @@ When a task needs a role or permission that some readers lack, those readers sho
 </Callout>
 ```
 
-It is a `<Callout>` with the `who-can` class rather than an `<Info>`, so readers can tell it from other notes; the site's `style.css` gives it its look. Write the label inside the block as shown: local previews drop the `title` prop, and a label in the content also reaches the page's Markdown export.
+It is a `<Callout>` with the `who-can` class rather than an `<Info>`, so readers can tell it from other notes; the site's `style.css` gives it its look. Write the label inside the block as shown: neither the published site nor a local preview displays a `<Callout>`'s `title` prop.
 
 **Where it goes.** Right before the steps of the task it governs. A page that is one task, or that introduces one screen, has one block: before the steps, or after the opening paragraph. A page made of separate tasks, each with its own steps, has a block before each task that needs one, even when two blocks say the same thing, because readers who arrive at a section from search or an AI answer never see the top of the page. Leave the block out where every reader can do the task.
 
