@@ -260,7 +260,7 @@ If the editor keeps dropping and reconnecting while collaborators work on a larg
 
 Default: (empty; generated and saved in configured storage)
 
-Signs authentication tokens and file URLs, verifies [personal access tokens](/en/cli/personal-access-tokens), and encrypts system-level OAuth client credentials.
+Signs authentication tokens and file URLs, verifies [personal access tokens](/en/self-host/use-dify/workspace/access-tokens#personal-access-tokens), and encrypts system-level OAuth client credentials.
 
 When this variable is empty, Dify reuses the key in `.dify_secret_key` in its configured storage, or generates and saves one if none exists. With the bundled file system storage, the host path is `docker/volumes/app/storage/.dify_secret_key`.
 
@@ -274,6 +274,8 @@ If Dify cannot save a generated key, initialization fails. Make the configured s
 
 <Warning>
 Preserve the same key through upgrades and restores, whether you supply it explicitly or keep it in persistent storage. Changing it invalidates existing authentication tokens, personal access tokens, and signed file URLs, and prevents Dify from decrypting existing system-level OAuth client credentials. Restore the original key to recover access to those credentials and the personal access tokens.
+
+Changing the key leaves [workspace access tokens](/en/self-host/use-dify/workspace/access-tokens) working.
 </Warning>
 
 ### PASSWORD_PEPPER
@@ -565,16 +567,16 @@ Controls cross-domain access policies for the frontend.
 
 ### Dify CLI and Programmatic API
 
-The [Dify CLI](/en/cli/get-started) (`difyctl`), [personal access tokens](/en/cli/personal-access-tokens), and the [MCP endpoint](/en/cli/connect-over-mcp) that coding agents connect to are on by default. To turn them all off, set `OPENAPI_ENABLED` to `false`.
+The [Dify CLI](/en/cli/get-started) (`difyctl`), [personal access tokens](/en/self-host/use-dify/workspace/access-tokens#personal-access-tokens), and the [MCP endpoint](/en/cli/connect-over-mcp) that coding agents connect to are on by default. To turn them all off, set `OPENAPI_ENABLED` to `false`.
 
 | Variable | Default | Description |
 |---|---|---|
 | `OPENAPI_ENABLED` | `true` | Master switch for `/openapi/v1/*`, the programmatic API behind the Dify CLI (`difyctl`) and personal access tokens.<br/>When `false`, every `/openapi/v1/*` call returns 404 and `difyctl login` can't start. |
-| `ENABLE_OAUTH_BEARER` | `true` | Turns on bearer-token authentication for `/openapi/v1/*`, which `difyctl` sign-ins and personal access tokens both use.<br/>If this is `false` while `OPENAPI_ENABLED` is `true`, every `/openapi/v1/*` call that needs a token returns 503, and `difyctl login` fails at the approval step. |
+| `ENABLE_OAUTH_BEARER` | `true` | Turns on bearer-token authentication for `/openapi/v1/*`, which `difyctl` sign-ins, personal access tokens, and workspace access tokens use.<br/>If this is `false` while `OPENAPI_ENABLED` is `true`, every `/openapi/v1/*` call that needs a token returns 503, and `difyctl login` fails at the approval step. |
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | Comma-separated OAuth client IDs allowed to start a device-flow login.<br/>Add IDs to admit other clients without code changes; removing `difyctl` breaks CLI login with `unsupported_client`. |
 | `OAUTH_TTL_DAYS` | `14` | How many days a `difyctl login` stays valid, counted from the login. Accepts 1–365; values outside that range are clamped to the nearest end.<br/>Changes apply only to new logins. |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | (empty) | Browser origins allowed to call `/openapi/v1/*` cross-origin, comma-separated.<br/>Empty allows none, which is fine for the standard deployment and irrelevant to non-browser clients like the CLI. |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | Requests per minute for each `difyctl` sign-in or personal access token across `/openapi/v1/*`, shared across API replicas via Redis. MCP tool calls that run an operation count too.<br/><br/>Exceeding it returns 429 with a `Retry-After` header. If agents or scripts get 429 in normal use, raise it. `0` disables the limit. |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | Requests per minute for each `difyctl` sign-in, personal access token, or workspace access token across `/openapi/v1/*`, shared across API replicas via Redis. MCP tool calls that run an operation count too.<br/><br/>Exceeding it returns 429 with a `Retry-After` header. If agents or scripts get 429 in normal use, raise it. `0` disables the limit. |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | Device-flow login approvals or denials one browser session can perform per hour.<br/>Beyond that, approvals return 429 until the window passes. Cannot be `0`. |
 | `OPENAPI_MCP_ENABLED` | `true` | Turns on the MCP endpoint, `/openapi/v1/mcp`, along with [file transfers](#file-transfers). Works only while `OPENAPI_ENABLED` is `true`.<br/><br/>Set to `false` to turn off the MCP endpoint and keep the rest of `/openapi/v1/*`. The endpoint then returns 404. File transfers, and operations that ask for a file result as a transfer, return 503 `file_transfers_disabled`. `difyctl` doesn't use file transfers, so it keeps working. |
 | `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | Longest result, in characters, that one MCP tool call returns to a coding agent. A longer result is cut at this limit, with a note telling the agent to narrow its request. Results of the `dify_skill` tool are never cut.<br/><br/>The whole result counts toward the limit, so an app's DSL can be cut even when it's somewhat shorter than the limit. An agent can't safely change an app whose DSL it can't read whole. Raise the limit if agents can't change your larger apps. |
@@ -1629,6 +1631,22 @@ The new Human Input node also needs:
 - [`TRIGGER_URL`](#trigger_url) set to an address your IM can reach, for IMs that show requests as cards
 
 If you turn it off after the new node is in use, published workflows keep running and sending requests, but the links in those requests open a "not found" page. Workflows with the new node can't be run from the editor or published.
+
+### NEXT_PUBLIC_ENABLE_ACCESS_TOKEN
+
+Default: `false`
+
+Set to `true` to show the **Access Tokens** page in **Settings**, where the workspace Owner creates and manages [workspace access tokens](/en/self-host/use-dify/workspace/access-tokens). Only the Owner sees the page.
+
+Make the change in `docker/envs/core-services/web.env`, then recreate the web container and reload the console in your browser:
+
+```bash
+docker compose up -d web
+```
+
+Setting the variable back to `false` hides only the page. Tokens already created keep working with `difyctl`, with coding agents over MCP, and on the Service API.
+
+Before you hide the page, have the workspace Owner delete any tokens that should stop working. To delete one later, show the page again.
 
 ## Dify Agents (New) {#agent-new}
 
