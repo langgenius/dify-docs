@@ -59,6 +59,6 @@ To tell whether an upstream PR has reached a branch, read its merge commit (`gh 
 
 ## Reference Files
 
-- **style-guide.md** — Voice, tone, organizing and presenting content (components, callouts), writing patterns
+- **style-guide.md** — Voice, tone, organizing and presenting content (components, callouts), permission requirements, writing patterns
 - **formatting-guide.md** — MDX formatting, Mintlify components, headings, lists, code
 - **glossary.md** — Standardized terminology with Chinese and Japanese translations

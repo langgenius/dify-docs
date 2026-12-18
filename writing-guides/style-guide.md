@@ -94,6 +94,7 @@ A judgment the reader makes comes before the action it governs. A step that ends
 | Copies the same operation for their language or tool | `<CodeGroup>` | Each variant does the same thing; different procedures are tabs. |
 | Copies a command, a value, or a file | A code block | Put each command at the step where the reader runs it. |
 | Meets something only some readers need, or a trap no reader may miss | A callout, typed per the [Formatting Guide](./formatting-guide.md#callouts) | See [Callouts](#callouts). |
+| Needs to know whether they can do the task | A **Who can do this?** block | Before the task's steps; see [Permission Requirements](#permission-requirements). |
 | Needs it only in a specific situation: a troubleshooting entry, a FAQ, an optional deep dive | `<Accordion>`, or `<AccordionGroup>` for a set, titled by the symptom or question | The title lets the reader decide without opening it; never hide a step, a warning, or anything every reader needs. |
 | May not know a term the page uses | A `<Tooltip>` on the term | It shows only on hover, so it holds a definition, never something the reader needs to act. |
 | Looks up the fields of a request, a response, or a schema | `<ParamField>` or `<ResponseField>`, with `<Expandable>` for nested fields | Reference pages only; a guide page uses a table. |
@@ -113,7 +114,7 @@ A section has a main line: what every reader needs, in the order they act on it.
 - **Asides**: context only some readers need, an optional shortcut, a condition that applies to some deployments or plans, or a setting that enables what the section describes. Without a callout, an aside either interrupts the main line or gets cut from a page whose reader needed it.
 - **Traps**: what no reader may miss. A limit the reader needs before acting goes at the start of the section; a fact that contradicts what the interface implies, such as an API-started run labeled WebApp, or one that protects the reader's data or time, such as a download that expires, goes where it applies, even inside a list item.
 
-A step every reader takes, or a condition that decides which way the reader goes, is the main line and stays out of callouts. Callouts stacked one after another mean the main line around them needs reshaping.
+A step every reader takes, or a condition that decides which way the reader goes, is the main line and stays out of callouts. Callouts stacked one after another mean the main line around them needs reshaping. Permission requirements are neither kind: they have their own block, described in [Permission Requirements](#permission-requirements).
 
 ### An Example
 
@@ -265,9 +266,38 @@ Outside these Tips, Enterprise appears in one place: its card in the home page's
 </Tip>
 ```
 
+## Permission Requirements
+
+When a task needs a role or permission that some readers lack, those readers should find out before the first step, not when a button they were told to click isn't there. State it in a **Who can do this?** block, written the same way on every page so readers learn where to look:
+
+```mdx
+<Callout icon="user-lock" className="who-can">
+<span className="who-can-title">Who can do this?</span> The Owner and Admins, or anyone else with the `Edit and delete credentials` permission.
+</Callout>
+```
+
+It is a `<Callout>` with the `who-can` class rather than an `<Info>`, so readers can tell it from other notes; the site's `style.css` gives it its look. Write the label inside the block as shown: local previews drop the `title` prop, and a label in the content also reaches the page's Markdown export.
+
+**Where it goes.** Right before the steps of the task it governs. A page that is one task, or that introduces one screen, has one block: before the steps, or after the opening paragraph. A page made of separate tasks, each with its own steps, has a block before each task that needs one, even when two blocks say the same thing, because readers who arrive at a section from search or an AI answer never see the top of the page. Leave the block out where every reader can do the task.
+
+**What it says.** One sentence that answers who, role first: most readers know their role and want a yes or no before anything else.
+
+| Product line | Sentence |
+|:--|:--|
+| Community Edition and Dify Cloud, where roles are fixed | The roles alone: "The Owner, Admins, and Editors." Where the app's creator also qualifies: "The Owner, Admins, and the Editor who created the app." |
+| Dify Enterprise, where roles carry permissions | The roles, then everyone else who holds the permission: "The Owner and Admins, or anyone else with the `Edit and delete credentials` permission." For a permission on one resource, name the resource, and its creator where the permission follows the creator: "The Owner, Admins, Editors, and the app's creator, or anyone else with the `View and manage logs and annotations` permission on the app." For two permissions: "…, or anyone else with both `Create apps` and `Manage tools`." For three or more, end with "…, or anyone else with all of these permissions:" and list them. |
+
+Name every role that holds the permission by default, never "or above" or "at least": an exact list is one a reader can check against their own role. Take the defaults from the code the release ships, not from another page, because pages lag behind changes to role defaults. On Dify Enterprise, "anyone else" covers every other way to hold a permission, such as a custom role, a per-resource exception, or creating the resource, so the sentence is true for every reader; how a member gets a permission belongs to the roles page. Role names follow the glossary. Permission names are their console labels in inline code, linked to the Permission Reference where the docs have one.
+
+A second sentence may carry what the first can't: a scope ("Editors hold it on knowledge bases they can access."), a creator exception ("The app's creator doesn't need `Create apps`."), or another permission that part of the task needs ("Opening a run's details also needs `Create apps`."). It is verified the same way.
+
+The block doesn't describe what a reader without the permission sees, such as a menu item that isn't there: the first sentence already names what they lack. Plan limits stay with [Paid Feature Callouts](#paid-feature-callouts).
+
+Some statements aren't blocks: a permission column in a reference table, a troubleshooting entry, a capability mentioned inside a description, and a section whose subject is permissions. That section states requirements as body text, because a block would set its own subject apart as an aside.
+
 ## Patterns to Use
 
-**Direct instructions.** Use the imperative for required actions: "Click **Generate** to create the output." Reserve "you can" for optional actions to signal choice. A capability the reader may not hold is stated as a fact ("the workspace Owner and Admins hold it by default"), not written as an instruction. When a task needs a role or permission the reader may not have, say so once, at the task's entry point, in an `<Info>` that names the role ("Creating and managing agents requires the Editor role or above."); don't repeat it per step, and don't add it where every reader of the page holds the permission.
+**Direct instructions.** Use the imperative for required actions: "Click **Generate** to create the output." Reserve "you can" for optional actions to signal choice. When a task needs a role or permission the reader may not have, say who can do it in a **Who can do this?** block (see [Permission Requirements](#permission-requirements)): stated as a fact, never as an instruction, and not repeated per step.
 
 **Task-oriented headings.** "Import Your Data" instead of "Data Import Feature." The section under it answers that heading and stays on it.
 
