@@ -262,7 +262,7 @@ Docker 网络内部服务间通信使用的文件访问 URL（例如插件守护
 
 默认值：（空；自动生成并保存在配置的存储中）
 
-为认证令牌和文件 URL 签名，校验 [个人访问令牌](/zh/cli/personal-access-tokens)，并加密系统级 OAuth 客户端凭据。
+为认证令牌和文件 URL 签名，校验 [个人访问令牌](/zh/self-host/use-dify/workspace/access-tokens#personal-access-tokens)，并加密系统级 OAuth 客户端凭据。
 
 此变量为空时，Dify 会复用配置的存储中 `.dify_secret_key` 文件内的密钥；如果密钥不存在，则生成并保存一个。使用自带的文件系统存储时，宿主机路径为 `docker/volumes/app/storage/.dify_secret_key`。
 
@@ -276,6 +276,8 @@ openssl rand -base64 42
 
 <Warning>
 无论显式设置密钥，还是将其保存在持久化存储中，升级和恢复时都应保留同一个密钥。更改密钥会使现有认证令牌、个人访问令牌和已签名的文件 URL 失效，还会导致 Dify 无法解密已有的系统级 OAuth 客户端凭据。恢复原密钥即可重新访问这些凭据，个人访问令牌也会恢复可用。
+
+更改密钥后，[工作空间访问令牌](/zh/self-host/use-dify/workspace/access-tokens) 仍可使用。
 </Warning>
 
 ### PASSWORD_PEPPER
@@ -567,16 +569,16 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 
 ### Dify CLI 与编程 API
 
-[Dify CLI](/zh/cli/get-started)（`difyctl`）、[个人访问令牌](/zh/cli/personal-access-tokens)，以及供编码 Agent 连接的 [MCP 端点](/zh/cli/connect-over-mcp) 默认开启。如需全部关闭，将 `OPENAPI_ENABLED` 设为 `false`。
+[Dify CLI](/zh/cli/get-started)（`difyctl`）、[个人访问令牌](/zh/self-host/use-dify/workspace/access-tokens#personal-access-tokens)，以及供编码 Agent 连接的 [MCP 端点](/zh/cli/connect-over-mcp) 默认开启。如需全部关闭，将 `OPENAPI_ENABLED` 设为 `false`。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `OPENAPI_ENABLED` | `true` | `/openapi/v1/*` 的总开关，Dify CLI（`difyctl`）和个人访问令牌都依赖这套编程 API。<br/>为 `false` 时所有 `/openapi/v1/*` 调用都返回 404，`difyctl login` 无法开始。 |
-| `ENABLE_OAUTH_BEARER` | `true` | 为 `/openapi/v1/*` 开启 Bearer 令牌鉴权，`difyctl` 登录和个人访问令牌都要用到它。<br/>如果 `OPENAPI_ENABLED` 为 `true` 而此项为 `false`，所有需要令牌的 `/openapi/v1/*` 调用都返回 503，`difyctl login` 也会在批准环节失败。 |
+| `ENABLE_OAUTH_BEARER` | `true` | 为 `/openapi/v1/*` 开启 Bearer 令牌鉴权，`difyctl` 登录、个人访问令牌和工作空间访问令牌都要用到它。<br/>如果 `OPENAPI_ENABLED` 为 `true` 而此项为 `false`，所有需要令牌的 `/openapi/v1/*` 调用都返回 503，`difyctl login` 也会在批准环节失败。 |
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | 允许发起设备流登录的 OAuth 客户端 ID，逗号分隔。<br/>新增 ID 即可接入其他客户端，无需改代码；移除 `difyctl` 会让 CLI 登录报 `unsupported_client`。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` 登录的有效天数，从登录时起算。可设为 1～365，超出范围时自动取最接近的边界值。<br/>修改后仅对新登录生效。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | 允许跨域调用 `/openapi/v1/*` 的浏览器来源，逗号分隔。<br/>为空表示全部拒绝：标准部署下没有影响，CLI 等非浏览器客户端也不受 CORS 限制。 |
-| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录或个人访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
+| `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录、个人访问令牌或工作空间访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多个 API 副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 单个浏览器会话每小时可批准或拒绝的设备流登录次数。<br/>超出后批准请求返回 429，需等待窗口重置。不能设为 `0`。 |
 | `OPENAPI_MCP_ENABLED` | `true` | 开启 MCP 端点 `/openapi/v1/mcp`，同时开启 [文件传输](#文件传输)。仅在 `OPENAPI_ENABLED` 为 `true` 时生效。<br/><br/>设为 `false` 可关闭 MCP 端点，同时保留 `/openapi/v1/*` 的其余部分。此时该端点返回 404。文件传输请求，以及要求以传输方式返回文件结果的操作，都会返回 503 `file_transfers_disabled`。`difyctl` 不使用文件传输，因此仍可正常使用。 |
 | `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 单次 MCP 工具调用返回给编码 Agent 的结果长度上限，单位为字符。超出部分会被截掉，并附上一条提示，让 Agent 缩小请求范围。`dify_skill` 工具的结果从不截断。<br/><br/>整个结果都计入此上限，因此即使应用的 DSL 比上限略短，也可能被截断。Agent 读不全应用的 DSL，就无法安全地修改该应用。如果 Agent 改不了较大的应用，可调高此上限。 |
@@ -1631,6 +1633,22 @@ Dify 的所有出站 HTTP 请求（HTTP 节点、图片下载等）都通过代�
 - 对于以卡片展示请求的 IM，将 [`TRIGGER_URL`](#trigger_url) 设为该 IM 能访问的地址
 
 如果在新版节点投入使用后将其关闭，已发布的工作流仍会继续运行并发送请求，但请求中的链接会打开「未找到」页面。包含新版节点的工作流将无法在编辑器中运行，也无法发布。
+
+### NEXT_PUBLIC_ENABLE_ACCESS_TOKEN
+
+默认值：`false`
+
+设为 `true` 可在 **设置** 中显示 **访问令牌** 页面，工作空间所有者在这里创建和管理 [工作空间访问令牌](/zh/self-host/use-dify/workspace/access-tokens)。只有所有者能看到这个页面。
+
+在 `docker/envs/core-services/web.env` 中修改此变量，然后重建 web 容器，并在浏览器中重新加载控制台：
+
+```bash
+docker compose up -d web
+```
+
+将此变量改回 `false` 只会隐藏这个页面。已创建的令牌仍可用于 `difyctl`、通过 MCP 连接的编码 Agent 以及服务 API。
+
+隐藏页面前，先请工作空间所有者删除应停用的令牌。之后如需删除令牌，要重新显示这个页面。
 
 ## 新版 Dify Agent {#agent-new}
 
