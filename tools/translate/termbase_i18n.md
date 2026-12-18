@@ -798,7 +798,7 @@
 |:--------|:--------|:---------|
 | MCP Connector | MCP Connector | MCP Connector |
 | My connections | 我的连接 | 自分の接続 |
-| Create personal token | 创建个人令牌 | 個人トークンを作成 |
+| Create connection token | 创建连接令牌 | 接続トークンを作成 |
 | Workspace access | 工作空间访问权限 | ワークスペースのアクセス |
 | Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 |
 | Member connections | 成员连接 | メンバーの接続 |
