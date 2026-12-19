@@ -1,0 +1,68 @@
+---
+title: 使用工作空间访问令牌
+sidebarTitle: 工作空间访问令牌
+tag: Self-Hosted
+description: 选择用工作空间访问令牌还是 API 密钥，用令牌调用应用和知识库，并查明调用被拒绝的原因
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/api-reference/guides/workspace-access-token)。
+
+有了 [工作空间访问令牌](/zh/self-host/use-dify/workspace/access-tokens#workspace-access-tokens)，你的后端只用一个凭据，就能调用同一工作空间中的多个应用和知识库。令牌由工作空间所有者创建，覆盖哪些应用和知识库也由所有者决定。
+
+## 选用令牌还是 API 密钥
+
+根据你的代码要调用什么来选择凭据：
+
+- **一个应用**：用应用 API 密钥就够了。编辑者及以上角色的成员都可创建。
+- **多个应用，或应用加知识库**：用工作空间访问令牌。令牌覆盖的应用和知识库可以调整，令牌本身保持不变。
+- **只有知识库**：用 [知识库 API 密钥](/zh/api-reference/guides/knowledge-base-api#choose-a-scope)。
+
+令牌无法创建知识库、管理标签，也无法为知识流水线运行上传本地文件。这些操作改用可访问所有知识库的知识库 API 密钥。
+
+<Info>
+令牌不覆盖 [Agent 应用](/zh/api-reference/guides/agent)。调用 Agent 应用时，使用它自己的应用 API 密钥。
+</Info>
+
+## 获取令牌
+
+请工作空间所有者为你的代码要调用的应用和知识库创建令牌。每个应用和知识库都要先开启 API 访问，才能加入令牌。
+
+工作空间访问令牌以 `sk-` 开头。如果你的令牌以 `dpat_` 开头，那是 [个人访问令牌](/zh/self-host/use-dify/workspace/access-tokens#personal-access-tokens)，服务 API 不接受这种令牌。
+
+令牌不会过期。如果令牌丢失或可能已泄露，联系所有者替换。
+
+## 调用应用
+
+把令牌放在原本放应用 API 密钥的位置，即 `Authorization: Bearer <token>`。所有应用接口都接受它。
+
+每次调用应用时，都在 `X-Dify-App-ID` 请求头中指明调用哪个应用。应用 ID 可从它在工作室中的地址（`/app/<app-id>/…`）复制。
+
+```bash
+curl https://dify.example.com/v1/info \
+  -H "Authorization: Bearer $DIFY_WORKSPACE_TOKEN" \
+  -H "X-Dify-App-ID: $DIFY_APP_ID"
+```
+
+令牌覆盖多个应用时，需要这个请求头来确定你调用的是哪个应用。即使令牌目前只覆盖一个应用，也要发送它，这样令牌日后加入其他应用时，调用也不会出错。应用 API 密钥会忽略这个请求头，所以同一套后端代码两种凭据都能用。
+
+和应用 API 密钥一样，终端用户归属于单个应用：通过同一个令牌向两个应用发送相同的 `user`，对应的是两个不同的终端用户。`user` 的作用范围详见 [终端用户身份](/zh/api-reference/guides/end-user-identity)。
+
+## 调用知识库
+
+把令牌放在原本放知识库 API 密钥的位置。知识库调用会忽略 `X-Dify-App-ID`。
+
+如果你的代码删除了令牌中最后一个知识库，而令牌又不含任何应用，令牌会随之删除，之后的调用都返回 401。
+
+## 调用被拒绝时
+
+| 状态码和 `code` | 消息 | 原因 |
+|:--|:--|:--|
+| 400 `bad_request` 或 `invalid_param` | `App ID is required when a resource access token is bound to multiple apps.` | 令牌覆盖多个应用，但调用没有带 `X-Dify-App-ID` |
+| 403 `forbidden` | `Resource access token is not allowed to access this app.` | `X-Dify-App-ID` 指定的应用不在令牌中，或令牌不含任何应用 |
+| 403 `forbidden` 或 `app_api_disabled` | `The app's API service has been disabled.` | 该应用的 API 访问已关闭 |
+| 403 `forbidden` | `Resource access token is not allowed to access this knowledge base.` | 知识库不在令牌中，或令牌中没有已开启 API 访问的知识库 |
+| 403 `forbidden` | `Resource access token is not allowed to modify knowledge base collections.` | 调用试图创建知识库、管理标签，或为流水线运行上传本地文件 |
+| 403 `forbidden` | `Dataset api access is not enabled.` | 该知识库的 API 访问已关闭 |
+| 401 `unauthorized` | `Resource access token is invalid.` | 令牌已删除，或传入的值与任何令牌都不匹配 |
+
+任何凭据都可能遇到的错误，详见 [处理错误与速率限制](/zh/api-reference/guides/errors)。
