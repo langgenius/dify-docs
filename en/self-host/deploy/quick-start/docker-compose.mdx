@@ -182,6 +182,10 @@ Run every Compose command below with the deployment's existing project name and 
         ```
 
     4. Save the output of `docker compose config` to compare after the update. It contains secrets, so keep it private.
+
+    <Warning>
+      Startup migrations only run forward (`MIGRATION_ENABLED=true` by default). Once the new release starts and migrates the database, switching only the images back to an older release is not a supported rollback. Rolling back requires restoring the pre-upgrade database and persistent data from this backup.
+    </Warning>
   </Step>
   <Step title="Update to the New Release">
     Git doesn't track your local `.env` files or the data in `docker/volumes/`, so checking out a release leaves them in place. If you edited tracked files such as `docker-compose.yaml`, stash those edits first. From the repository root:
@@ -216,3 +220,24 @@ Run every Compose command below with the deployment's existing project name and 
     Long-running services should show `Up` or `healthy`, and `init_permissions` should show `Exited (0)`. Then open Dify and try the features that use your custom settings.
   </Step>
 </Steps>
+
+### Roll Back
+
+To return to the previous release after an upgrade, restore the backup you took before upgrading:
+
+1. Stop the deployment from `dify/docker`:
+
+   ```bash
+   docker compose stop
+   ```
+
+2. Check out the previous release tag, and restore the `.env` files, Compose files, and `docker compose config` settings you backed up.
+3. Restore the pre-upgrade database and persistent data, including `docker/volumes/`, any external databases, and any `local_sandbox` named volumes, so the database schema and data match the previous release.
+4. Start the previous release and check every service:
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+A healthy `api` container or a `200` response from `/health` does not confirm a rollback worked. Services such as `api_websocket` and `worker_beat` also run migrations on startup and can restart-loop with `Can't locate revision identified by '...'` if the database was migrated by a newer release. Check their status in `docker compose ps --all` and inspect logs with `docker compose logs api worker worker_beat api_websocket`.
