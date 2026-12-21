@@ -17,6 +17,7 @@ Read-only audit. Verify that documentation terms match the glossary (general ter
 1. Read `writing-guides/glossary.md`. Two sections matter here:
    - `## General Terms` — standard body-text terms with English/Chinese/Japanese columns.
    - `## UI Labels` — product UI strings with an `i18n Key` column mapping each label to the codebase.
+   When auditing Dify Enterprise pages, also read `writing-guides/ee-glossary.md` in `Dify-Enterprise-Docs` as a supplement.
 2. Locate the Dify codebase. If it is available as an additional working directory, use it; otherwise ask the user for the local path to their Dify repo.
 3. Ask the user: **"Which branch in the Dify codebase should I check UI labels against?"** (e.g., `main`, a feature branch). Default to `main` if they have no preference, except for a Dify Enterprise page: check it against the dify ref its EE version is composed from, named in the release lock (see the Enterprise docs repo's `.claude/skills/ee-ops-docs/references/source-map.md`, § Resolve the refs first).
 
@@ -71,7 +72,7 @@ View each listed image and read every UI string it displays; strings that are la
 
 ## Step 5 — Classify and verify UI labels against codebase i18n
 
-The codebase i18n is the source of truth for UI labels: `$I18N/en-US/` (flat JSON files with dot-flattened keys, e.g. `"menus.apps": "Studio"`), plus `zh-Hans/` and `ja-JP/` siblings. The glossary's `i18n Key` column maps to them: `navigation.menus.apps` → file `navigation.json`, key `"menus.apps"`.
+The codebase i18n is the source of truth for UI labels: `$I18N/en-US/` (flat JSON files with dot-flattened keys, e.g. `"menus.apps": "Studio"`), plus `zh-Hans/` and `ja-JP/` siblings. The glossary's `i18n Key` column maps to them: `navigation.menus.apps` → file `navigation.json`, key `"menus.apps"`. For Dify Enterprise pages, Enterprise Dashboard and RBAC labels live in their own console i18n sources (see `ee-ops-docs/references/source-map.md` in `Dify-Enterprise-Docs`) rather than in `dify`'s `$I18N`; verify those labels against their owning repo instead of flagging them as missing from `dify`.
 
 A key's value counts as the visible label only after checking its render site: `git grep` the key under `web/` and confirm it lands in on-screen text. Values feeding `aria-label`, tooltips, or placeholders are not the label, and shared generic keys (`common.operation.*`) often supply the visible text instead — the Skills section's add button renders `operation.add` ("Add") while `skills.add` ("Add skill") is its aria-label. A product or staging screenshot outranks any code inference. A term's presence on sibling pages is not evidence either: neighbors drift together, so a word found across the doc set is traced to the UI like any other ("console" appeared on several pages and nowhere in the product). When a term fails, sweep the whole page for every occurrence before reporting; a finding is not done at one instance.
 
