@@ -8,6 +8,7 @@ from pathlib import Path
 
 CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-en.py')))
 check_env = CHECKER['check_env_var_references']
+check_images = CHECKER['check_images']
 lint_file = CHECKER['lint_file']
 
 REFERENCE = """\
@@ -163,6 +164,56 @@ class EnvVarReferenceTests(unittest.TestCase):
         page.write_bytes(b'Intro.\r\n\r\nSet `TRIGGER_URL`.\r\n')
         lines = [v.line for v in lint_file(page)['env_vars']]
         self.assertEqual(lines, [3])
+
+
+class ImageTagTests(unittest.TestCase):
+    def test_framed_img_with_width_is_allowed(self):
+        lines = [
+            '<Frame caption="Condition in the IF/ELSE Node">',
+            '  <img src="/images/use-dify/workflow/node-panel.png" alt="Condition in the IF/ELSE Node" width="400" />',
+            '</Frame>',
+        ]
+        self.assertEqual(check_images(lines), [])
+
+    def test_single_line_framed_img_with_jsx_width_is_allowed(self):
+        lines = [
+            '<Frame caption="Panel"><img src="/images/use-dify/workflow/node-panel.png" alt="Panel" width={400} /></Frame>',
+        ]
+        self.assertEqual(check_images(lines), [])
+
+    def test_bare_img_and_unsized_framed_img_are_flagged(self):
+        lines = [
+            '<img src="/images/use-dify/workflow/a.png" alt="A" width="400" />',
+            '<Frame caption="B">',
+            '  <img src="/images/use-dify/workflow/b.png" alt="B" />',
+            '</Frame>',
+        ]
+        violations = check_images(lines)
+        self.assertEqual([(v.line, v.rule) for v in violations], [
+            (1, 'I-raw-img-tag'),
+            (3, 'I-raw-img-tag'),
+        ])
+
+    def test_framed_img_still_checks_caption_alt_and_filename(self):
+        lines = [
+            '<Frame caption="Expected Caption">',
+            '  <img src="/images/use-dify/workflow/Bad_Name.PNG" alt="Different Alt" width="400" />',
+            '</Frame>',
+        ]
+        rules = [v.rule for v in check_images(lines)]
+        self.assertEqual(rules, [
+            'I-caption-alt-mismatch',
+            'I-filename-uppercase-ext',
+            'I-filename-non-kebab',
+        ])
+
+    def test_img_in_fenced_code_block_is_ignored(self):
+        lines = [
+            '```mdx',
+            '<img src="/images/use-dify/workflow/a.png" alt="A" />',
+            '```',
+        ]
+        self.assertEqual(check_images(lines), [])
 
 
 if __name__ == '__main__':
