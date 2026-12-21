@@ -15,8 +15,8 @@ The CJK linter measures mechanics. This test measures the translation: whether i
 ## Procedure
 
 1. Agree the dispatch with the owner before sending anything: one judge per language per round is the usual shape, reading every page that round touched in that language; a page translated whole can have its own judge when the round is large.
-2. Dispatch the fresh sub-agent(s) (`subagent_type: general-purpose`) with the template below, filling `{LANG}` (Chinese or Japanese), `{GUIDE}` (`tools/translate/formatting-zh.md` or `tools/translate/formatting-ja.md`), `{GLOSSARY}` (`writing-guides/glossary.md`), `{SOURCE}` (the English page, absolute path), `{DRAFT}` (the translated page, absolute path), and `{CHANGED}` ("the whole page", or the sections and paragraphs this round changed; when the round's edits are scattered word-level changes, such as labels, terms, or spacing, quote the changed sentences instead, because a section named as changed makes every sentence in it this round's work). When one judge reads several pages, the page block (files 3 and 4 and the changed line) and the reply repeat per page, under the page's path. Put nothing else in the prompt.
-3. Relay the report unedited. Then act on it: the verdict judges this round's work; "Ship with light edits" means fix the marked sentences, "Needs heavy edits" means retranslate the marked units whole from the English, "Needs retranslation" means a fresh translator takes the page from the English file on disk. A page retranslated, whole or in its marked units, goes to a new judge; sentences fixed in place go back to the judge that marked them, as the editor test's step 3 explains. Marks outside the change go to the owner as a list with a proposal for each.
+2. Dispatch fresh sub-agent(s) with the template below, filling `{LANG}` (Chinese or Japanese), `{GUIDE}` (`tools/translate/formatting-zh.md` or `tools/translate/formatting-ja.md`, plus a one-line repo convention note when the target repo intentionally diverges — e.g. `Dify-Enterprise-Docs` omits the AI translation disclaimer), `{GLOSSARY}` (`writing-guides/glossary.md`, plus the target repo's glossary supplement such as `writing-guides/ee-glossary.md` when applicable), `{SOURCE}` (the English page, absolute path), `{DRAFT}` (the translated page, absolute path), and `{CHANGED}` ("the whole page", or the sections and paragraphs this round changed; when the round's edits are scattered word-level changes, such as labels, terms, or spacing, quote the changed sentences instead, because a section named as changed makes every sentence in it this round's work). When one judge reads several pages, the page block (files 3 and 4 and the changed line) and the reply repeat per page, under the page's path. Put nothing else in the prompt.
+3. Relay the report unedited. Then act on it: the verdict judges this round's work; "Ship" needs no edits on this round's work; "Ship with light edits" fixes the approved sentences in place and closes once the owner approves (no mandatory return trip to the judge unless the session is unsure or the owner asks for a re-check); "Needs heavy edits" retranslates the marked units whole from the English; and "Needs retranslation" hands the page to a fresh translator from the English file on disk. A page retranslated, whole or in its marked units, goes to a new judge. Marks outside the change go to the owner as a list with a proposal for each.
 
 ## Dispatch prompt
 
@@ -49,15 +49,20 @@ quoting the English:
   a native writer would not
 - register: a word in the wrong register for its context
 - term: a general term whose {LANG} form is not the glossary's, or a UI
-  label that does not correspond to the label the English page names
+  label that does not correspond to the label the English page names (an
+  edition-specific UI label from a repo's glossary supplement takes
+  precedence over a differing Community Edition label)
 - tell: a translationese pattern the guide lists
 - rule: breaks a translation rule the guide states and the tags above do
   not name (a standard phrase, a katakana convention, an app-type name);
   name the section
 
-Then give one verdict on this round's work: Ship with light edits / Needs
-heavy edits / Needs retranslation, with one sentence on what decided it.
-Marks outside the change do not move the verdict; list them separately.
+Then give one verdict on this round's work: Ship / Ship with light edits /
+Needs heavy edits / Needs retranslation, with one sentence on what decided
+it. When this round's change already reads as native {LANG}, report "none"
+under Marked, in this change and return Ship — do not invent marks to fill
+the list. Marks outside the change do not move the verdict; list them
+separately.
 
 Do not check formatting, links, or facts beyond what the English page
 says. Do not rewrite. Judge only whether a native reader would take this
@@ -67,5 +72,5 @@ Reply with exactly this, once per page, under the page's path:
 - **Marked, in this change**: [quoted sentence, or the missing English unit — tag — five words on why; for rule, the section], one per line, or "none"
 - **Marked, elsewhere on the page**: same form, or "none"
 - **Best passage**: [the section that reads as written, in a phrase]
-- **Verdict**: [one of the three, and the deciding sentence]
+- **Verdict**: [one of the four, and the deciding sentence]
 ```
