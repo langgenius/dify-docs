@@ -76,11 +76,15 @@ Create the `manifest.yaml` file to define your plugin's metadata:
 version: 0.0.4
 type: plugin
 author: your_username
+name: md_exporter
 label:
   en_US: Markdown Exporter
   zh_Hans: Markdown导出工具
+description:
+  en_US: Export conversations to Word and PDF documents
+  zh_Hans: 将对话导出为Word和PDF文档
 created_at: "2025-09-30T00:00:00Z"
-icon: icon.png
+icon: icon.svg
 
 resource:
   memory: 134217728  # 128MB
@@ -90,9 +94,8 @@ resource:
 
 plugins:
   tools:
-    - word_export.yaml
-    - pdf_export.yaml
-  
+    - provider/md_exporter.yaml
+
 meta:
   version: 0.0.1
   arch:
@@ -100,13 +103,48 @@ meta:
     - arm64
   runner:
     language: python
-    version: 3.12
+    version: "3.12"
     entrypoint: main
+```
+
+`plugins.tools` points to the tool provider file. Create `provider/md_exporter.yaml` to describe the provider, list its two tools, and name the provider code:
+
+```yaml
+identity:
+  author: your_username
+  name: md_exporter
+  label:
+    en_US: Markdown Exporter
+    zh_Hans: Markdown导出工具
+  description:
+    en_US: Export conversations to Word and PDF documents
+    zh_Hans: 将对话导出为Word和PDF文档
+  icon: icon.svg
+tools:
+  - tools/word_export.yaml
+  - tools/pdf_export.yaml
+extra:
+  python:
+    source: provider/md_exporter.py
+```
+
+Then implement the provider in `provider/md_exporter.py`. This plugin uses no credentials, so there is nothing to validate:
+
+```python provider/md_exporter.py
+from typing import Any
+
+from dify_plugin import ToolProvider
+
+
+class MdExporterProvider(ToolProvider):
+    def _validate_credentials(self, credentials: dict[str, Any]) -> None:
+        # This plugin uses no credentials, so there is nothing to validate
+        pass
 ```
 
 ## Step 3: Define the Word Export Tool
 
-Create a `word_export.yaml` file to define the Word document export tool:
+Create `tools/word_export.yaml` to define the Word document export tool:
 
 ```yaml
 identity:
@@ -120,34 +158,40 @@ description:
     en_US: Export conversation content to a Word document (.docx)
     zh_Hans: 将对话内容导出为Word文档(.docx)
   llm: >
-    A tool that converts markdown text to a Word document (.docx) format. 
-    Use this tool when the user wants to save or export the conversation 
+    A tool that converts markdown text to a Word document (.docx) format.
+    Use this tool when the user wants to save or export the conversation
     content as a Word document. The input text should be in markdown format.
-credential_schema: {}  # No credentials needed
-tool_schema:
-  markdown_content:
+parameters:
+  - name: markdown_content
     type: string
     required: true
+    form: llm
     label:
       en_US: Markdown Content
       zh_Hans: Markdown内容
     human_description:
       en_US: The markdown content to convert to Word format
       zh_Hans: 要转换为Word格式的Markdown内容
-  document_name:
+    llm_description: The markdown content to convert to Word format
+  - name: document_name
     type: string
     required: false
+    form: llm
     label:
       en_US: Document Name
       zh_Hans: 文档名称
     human_description:
       en_US: Name for the exported document (without extension)
       zh_Hans: 导出文档的名称（无需扩展名）
+    llm_description: Name for the exported document, without the file extension
+extra:
+  python:
+    source: tools/word_export.py
 ```
 
 ## Step 4: Define the PDF Export Tool
 
-Create a `pdf_export.yaml` file for PDF exports:
+Create `tools/pdf_export.yaml` for PDF exports:
 
 ```yaml
 identity:
@@ -161,29 +205,35 @@ description:
     en_US: Export conversation content to a PDF document
     zh_Hans: 将对话内容导出为PDF文档
   llm: >
-    A tool that converts markdown text to a PDF document. 
-    Use this tool when the user wants to save or export the conversation 
+    A tool that converts markdown text to a PDF document.
+    Use this tool when the user wants to save or export the conversation
     content as a PDF file. The input text should be in markdown format.
-credential_schema: {}  # No credentials needed
-tool_schema:
-  markdown_content:
+parameters:
+  - name: markdown_content
     type: string
     required: true
+    form: llm
     label:
       en_US: Markdown Content
       zh_Hans: Markdown内容
     human_description:
       en_US: The markdown content to convert to PDF format
       zh_Hans: 要转换为PDF格式的Markdown内容
-  document_name:
+    llm_description: The markdown content to convert to PDF format
+  - name: document_name
     type: string
     required: false
+    form: llm
     label:
       en_US: Document Name
       zh_Hans: 文档名称
     human_description:
       en_US: Name for the exported document (without extension)
       zh_Hans: 导出文档的名称（无需扩展名）
+    llm_description: Name for the exported document, without the file extension
+extra:
+  python:
+    source: tools/pdf_export.py
 ```
 
 ## Step 5: Install Required Dependencies
@@ -328,8 +378,6 @@ First, create the Word export tool in `tools/word_export.py`:
 
 <CodeGroup>
 ```python tools/word_export.py
-import os
-import base64
 from collections.abc import Generator
 from typing import Any
 from dify_plugin import Tool
@@ -354,18 +402,17 @@ class WordExportTool(Tool):
             with open(file_path, 'rb') as file:
                 file_content = file.read()
             
-            # Encode as base64
-            file_base64 = base64.b64encode(file_content).decode('utf-8')
-            
             # Return success message and file
             yield self.create_text_message(
                 f"Document exported successfully as Word (.docx) format."
             )
             
-            yield self.create_file_message(
-                file_name=f"{document_name}.docx", 
-                file_content=file_base64,
-                mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            yield self.create_blob_message(
+                blob=file_content,
+                meta={
+                    "filename": f"{document_name}.docx",
+                    "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                },
             )
             
         except Exception as e:
@@ -378,8 +425,6 @@ Next, create the PDF export tool in `tools/pdf_export.py`:
 
 <CodeGroup>
 ```python tools/pdf_export.py
-import os
-import base64
 from collections.abc import Generator
 from typing import Any
 from dify_plugin import Tool
@@ -404,18 +449,17 @@ class PDFExportTool(Tool):
             with open(file_path, 'rb') as file:
                 file_content = file.read()
             
-            # Encode as base64
-            file_base64 = base64.b64encode(file_content).decode('utf-8')
-            
             # Return success message and file
             yield self.create_text_message(
                 f"Document exported successfully as PDF format."
             )
             
-            yield self.create_file_message(
-                file_name=f"{document_name}.pdf", 
-                file_content=file_base64,
-                mime_type="application/pdf"
+            yield self.create_blob_message(
+                blob=file_content,
+                meta={
+                    "filename": f"{document_name}.pdf",
+                    "mime_type": "application/pdf",
+                },
             )
             
         except Exception as e:
@@ -426,21 +470,16 @@ class PDFExportTool(Tool):
 
 ## Step 9: Create the Entrypoint
 
-Create a `main.py` file at the root of your project:
+The scaffold creates `main.py` at the root of your project. It starts the plugin, which loads the tools declared in `manifest.yaml` and the provider file, so you don't register the tools here:
 
 <CodeGroup>
 ```python main.py
-from dify_plugin import PluginRunner
-from tools.word_export import WordExportTool
-from tools.pdf_export import PDFExportTool
+from dify_plugin import Plugin, DifyPluginEnv
 
-plugin = PluginRunner(
-    tools=[
-        WordExportTool(),
-        PDFExportTool(),
-    ],
-    providers=[]  # No credential providers needed
-)
+plugin = Plugin(DifyPluginEnv(MAX_REQUEST_TIMEOUT=120))
+
+if __name__ == "__main__":
+    plugin.run()
 ```
 </CodeGroup>
 

@@ -54,7 +54,7 @@ For each file in scope, in the docs repo:
 
 ```bash
 grep -anoE '\*\*[^*]+\*\*' <file>    # bolded terms, prints line:**term**
-grep -anE '^#{2,3} ' <file>          # section headings, prints line:## Heading
+grep -anE '^[[:space:]]*#{2,3} ' <file>   # section headings, including ones indented inside components, prints line:## Heading
 ```
 
 The `-a` flag is required: some legacy zh/ja pages contain stray NUL bytes, and without it grep prints only `Binary file … matches` and silently drops the term inventory.
@@ -67,7 +67,7 @@ Screenshots are candidates too:
 grep -anoE '/images/[^) "]+' <file>  # local images, prints line:/images/path
 ```
 
-View each listed image and read every UI string it displays; strings that are labels verify under Step 5 like bolded terms. An image showing a superseded string is a finding for re-capture — the fix is a new screenshot at the same path, never a prose edit. The pattern deliberately matches only local `/images/` paths; legacy CDN images (`assets-docs.dify.ai`) stay out of scope.
+View each listed image and read every UI string it displays; strings that are labels verify under Step 5 like bolded terms. An image showing a superseded string is a finding for re-capture — the fix is a new screenshot at the same path, never a prose edit.
 
 ## Step 5 — Classify and verify UI labels against codebase i18n
 

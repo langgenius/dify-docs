@@ -10,9 +10,11 @@ description: 选择响应模式、解析 SSE 流、按事件类型分发处理�
 
 ## 选择响应模式
 
-`blocking`（阻塞式返回）在生成结束后一次性返回一个 JSON 响应体。对简短、非交互的调用来说，它集成起来更简单，但长时间生成有被中断的风险：代理会切断长请求；在 Dify Cloud 上，如果边缘代理在超时时间内未收到上游响应，就可能中断连接。
+`blocking`（阻塞式返回）在生成结束后一次性返回一个 JSON 响应体；Workflow 或 Chatflow 应用的运行一旦暂停，例如等待 [人工介入](/zh/api-reference/guides/human-input-flow) 或 [外部 Agent](/zh/api-reference/guides/workflow#等待外部-agent) 时，也会立即返回。对简短、非交互的调用来说，它集成起来更简单。
 
-`streaming`（流式返回）以 SSE 事件的形式传送回复。面向用户的场景、长时间运行的任务，以及所有会因 [人工介入](/zh/api-reference/guides/human-input-flow) 暂停的流程，都应使用它。
+耗时较长的阻塞式调用有被中断的风险：代理会切断长请求，Dify Cloud 的边缘代理在超时时间内未收到响应时也会中断连接。
+
+`streaming`（流式返回）以 SSE 事件的形式传送回复。面向用户的场景和长时间运行的任务都应使用它。
 
 <Info>
 旧版 Agent 和 Agent 应用仅支持流式返回。
@@ -100,12 +102,14 @@ Agent 应用在收尾时会额外返回一个重复完整回答的 `message` 事
 
 对由工作流驱动的运行（Workflow 和 Chatflow 应用），连接断开并非致命问题。可用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 重新打开事件流，传入 `workflow_run_id` 和发起运行时所用的同一个 `user`。`user` 不一致会返回 404。
 
-加上 `include_state_snapshot=true` 可先重放已执行节点的状态；加上 `continue_on_pause=true` 可在多次人工介入暂停间保持同一个流不断开。
+加上 `include_state_snapshot=true` 可先重放已执行节点的状态；加上 `continue_on_pause=true`，遇到人工介入或外部 Agent 导致的暂停时，同一个流也会保持打开。这两个参数应一起设置：只设 `continue_on_pause=true` 时，运行结束后流也不会关闭。
 
-重连到仍在运行的工作流后，用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 确认运行已完成，不要只依赖重连后事件流的最后一个事件。
+连续 5 分钟除 `ping` 外没有其他事件时，事件流会关闭，且不发送结束事件。如果此时运行尚未结束，请重新连接。重连到仍在运行的工作流后，用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 确认运行已完成，不要只依赖重连后事件流的最后一个事件。
+
+Chatflow 应用重连后的事件流未必包含完整回答：已结束的运行只返回 `workflow_finished`，断开期间流式发送的文本也可能缺失。运行结束后，通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 读取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。
 
 其他类型的回复没有恢复接口：连接在回复中途断开时，重新发起请求即可。对话类应用可通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 查看已保存到会话中的内容。
 
 ## 保持连接
 
-将客户端的读取超时设置为明显大于 10 秒的 `ping` 间隔，事件之间的空闲期才不会导致连接被断开。`ping` 本身无需处理，跳过即可。
+`ping` 的间隔为 10 秒，客户端的读取超时应设得明显长于这个间隔，这样事件之间空闲时，连接也不会断开。`ping` 本身无需处理，跳过即可。

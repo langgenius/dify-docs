@@ -1,0 +1,169 @@
+"""Regression tests for Li-envvar-no-reference in check-format-en.py."""
+
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+
+
+CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-en.py')))
+check_env = CHECKER['check_env_var_references']
+lint_file = CHECKER['lint_file']
+
+REFERENCE = """\
+---
+title: Environment Variables
+---
+
+### Uploads {#uploads}
+
+| Variable | Default | Description |
+|:--|:--|:--|
+| `UPLOAD_FILE_SIZE_LIMIT` | `15` | Max document size in MB. |
+| `TRIGGER_URL` | `http://localhost` | Base prefix for trigger URLs. |
+| `OPS_AGENT_TRACE_ENABLED` | `false` | Agent trace export. |
+
+### EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS
+
+Seconds a run's external agents may work.
+"""
+
+LINK = '/en/self-host/deploy/configuration/environments#uploads'
+SEE = f'See [Environment Variables]({LINK}) for details.'
+
+
+class EnvVarReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / 'docs.json').write_text('{}')
+        ref = self.root / 'en/self-host/deploy/configuration/environments.mdx'
+        ref.parent.mkdir(parents=True)
+        ref.write_text(REFERENCE)
+        CHECKER['_env_names_cache'].clear()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def flags(self, text, rel='en/self-host/use-dify/page.mdx'):
+        page = self.root / rel
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(text)
+        return [v.line for v in check_env(page, text.split('\n'))]
+
+    # --- what counts as a variable and a link ---
+
+    def test_paragraph_without_link_is_flagged(self):
+        self.assertEqual(self.flags(
+            'Intro.\n\nDocuments are capped at 15 MB, adjustable with '
+            '`UPLOAD_FILE_SIZE_LIMIT`.\n'), [3])
+
+    def test_paragraph_with_see_link_passes(self):
+        self.assertEqual(self.flags(
+            f'Capped at 15 MB, adjustable with `UPLOAD_FILE_SIZE_LIMIT`. {SEE}\n'
+        ), [])
+
+    def test_absolute_url_counts_as_link(self):
+        self.assertEqual(self.flags(
+            'Set `TRIGGER_URL`. See [Environment Variables](https://docs.dify.ai'
+            '/en/self-host/deploy/configuration/environments#uploads).\n'), [])
+
+    def test_link_to_another_page_does_not_count(self):
+        self.assertEqual(self.flags(
+            'Set `TRIGGER_URL`. See [Triggers](/en/self-host/use-dify/x).\n'),
+            [1])
+
+    def test_assignment_form_is_detected(self):
+        self.assertEqual(self.flags('Enable `OPS_AGENT_TRACE_ENABLED=true`.\n'),
+                         [1])
+
+    def test_heading_variable_is_learned(self):
+        self.assertEqual(self.flags(
+            'Raise `EXTERNAL_AGENTS_LOGICAL_BUDGET_SECONDS`.\n'), [1])
+
+    def test_names_outside_the_reference_are_ignored(self):
+        self.assertEqual(self.flags(
+            'Set `AGENT_TOKEN` and wait for `TASK_STATE_WORKING`.\n'), [])
+
+    def test_out_of_scope_page_is_ignored(self):
+        self.assertEqual(self.flags(
+            'Set `TRIGGER_URL`.\n', rel='en/cloud/use-dify/page.mdx'), [])
+
+    def test_missing_reference_does_nothing(self):
+        (self.root / 'en/self-host/deploy/configuration/environments.mdx'
+         ).unlink()
+        self.assertEqual(self.flags('Set `TRIGGER_URL`.\n'), [])
+
+    # --- what a unit is ---
+
+    def test_lead_in_list_and_see_paragraph_form_one_unit(self):
+        self.assertEqual(self.flags(
+            'Adjust these:\n\n- `UPLOAD_FILE_SIZE_LIMIT` (15 MB)\n'
+            f'- `TRIGGER_URL`\n\n{SEE}\n'), [])
+
+    def test_list_without_reference_is_flagged_once(self):
+        self.assertEqual(self.flags(
+            'Adjust these:\n\n- `UPLOAD_FILE_SIZE_LIMIT`\n- `TRIGGER_URL`\n'),
+            [3])
+
+    def test_section_closing_see_line_does_not_cover_a_list(self):
+        self.assertEqual(self.flags(
+            '- `TRIGGER_URL` is public.\n\nAnother paragraph.\n\n'
+            f'{SEE}\n'), [1])
+
+    def test_table_with_linked_lead_in_passes(self):
+        self.assertEqual(self.flags(
+            f'Each limit is adjustable with [environment variables]({LINK}):\n'
+            '\n| Type | Variable |\n|:--|:--|\n'
+            '| Documents | `UPLOAD_FILE_SIZE_LIMIT` |\n'), [])
+
+    def test_callouts_one_line_attributes_and_unclosed(self):
+        self.assertEqual(self.flags(f'<Info>Set `TRIGGER_URL`. {SEE}</Info>\n'),
+                         [])
+        self.assertEqual(self.flags(
+            f'<Note title="Setup">\n  Set `TRIGGER_URL`.\n\n  {SEE}\n</Note>\n'),
+            [])
+        self.assertEqual(self.flags(
+            '<Warning>\nSet `TRIGGER_URL`.\n\nAnother paragraph.\n\n'
+            f'{SEE}\n'), [2])
+
+    def test_sibling_accordions_are_separate_units(self):
+        self.assertEqual(self.flags(
+            '<AccordionGroup>\n  <Accordion title="A">\n'
+            '    Raise `UPLOAD_FILE_SIZE_LIMIT`.\n  </Accordion>\n'
+            '  <Accordion title="B">\n'
+            f'    Set `TRIGGER_URL`. {SEE}\n  </Accordion>\n'
+            '</AccordionGroup>\n'), [3])
+
+    def test_sibling_tabs_are_separate_units(self):
+        self.assertEqual(self.flags(
+            '<Tabs>\n  <Tab title="A">\n  - `UPLOAD_FILE_SIZE_LIMIT`\n'
+            f'  </Tab>\n  <Tab title="B">\n  - `TRIGGER_URL` {SEE}\n'
+            '  </Tab>\n</Tabs>\n'), [3])
+
+    def test_callout_under_a_bullet_stays_in_the_list(self):
+        self.assertEqual(self.flags(
+            'Adjust these:\n\n- `UPLOAD_FILE_SIZE_LIMIT`\n\n'
+            '  <Info>\n  Applies to documents.\n  </Info>\n\n'
+            f'- `TRIGGER_URL`\n\n{SEE}\n'), [])
+
+    def test_frontmatter_headings_and_comments_are_not_scanned(self):
+        self.assertEqual(self.flags(
+            '---\ndescription: Set `TRIGGER_URL`\n---\n\n'
+            '## Configure `TRIGGER_URL`\n\n{/* `TRIGGER_URL` */}\n'), [])
+
+    def test_fenced_code_is_not_scanned_and_does_not_open_callouts(self):
+        self.assertEqual(self.flags(
+            'Example:\n\n```mdx\n<Note>\nSet `TRIGGER_URL`.\n'
+            f'{SEE}\n```\n\nRaise `UPLOAD_FILE_SIZE_LIMIT`.\n'), [9])
+
+    def test_crlf_page_through_lint_file(self):
+        page = self.root / 'en/self-host/use-dify/crlf.mdx'
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_bytes(b'Intro.\r\n\r\nSet `TRIGGER_URL`.\r\n')
+        lines = [v.line for v in lint_file(page)['env_vars']]
+        self.assertEqual(lines, [3])
+
+
+if __name__ == '__main__':
+    unittest.main()

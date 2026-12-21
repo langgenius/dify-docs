@@ -46,6 +46,8 @@ Use bold for:
   - Example: `Click **Save and Authorize** to confirm.`
 - **Key terms** when first introduced or when emphasis is critical.
 
+Permission names are the exception: write them in inline code, such as `Create apps`. A permission is the name of a setting rather than something to click, and inline code keeps it apart from the buttons around it.
+
 Do not use bold for general emphasis in running text. If everything is bold, nothing stands out.
 
 When enumerating the possible values of a column or menu in prose, leave the values unbolded—bold marks the element the reader must find or click, not every string the UI can display.
@@ -96,8 +98,9 @@ Use backticks for:
 - Configuration values: `` `streaming` ``, `` `true` ``
 - Special characters and delimiters: `` `\n\n` ``
 - Exact strings a user must type or match: `` `yes` ``, `` `DELETE` ``
+- Statuses, column values, and messages the product displays, quoted exactly so the reader can match them on screen: `` `Running` ``, `` `Dataset headers must be unique.` ``
 
-Do not use backticks for product names, UI labels, or general English words.
+Do not use backticks for product names, the UI elements that take bold (buttons, menu items, tabs, fields), or general English words.
 
 ### Code Blocks
 
@@ -186,7 +189,9 @@ Captions are visible to every reader; alt text is a fallback for screen readers 
 
 ### Storage
 
-All new images go in `/images/`, organized by **content domain**, not by where the image is referenced from. A content domain is a stable topical area that outlives nav reshuffles and physical folder refactors.
+Every image and video a page shows is a file in this repo under `/images/`, referenced by its path, such as `/images/use-dify/workflow/llm-node-overview.png`. Never embed one from a URL, whether a CDN, an image host, or another site: the page would then depend on a host the docs don't control, and Mintlify optimizes only the images it serves from the repo.
+
+Files are organized by **content domain**, not by where the image is referenced from. A content domain is a stable topical area that outlives nav reshuffles and physical folder refactors.
 
 ### Tier 1: top-level dropdown
 
@@ -243,10 +248,6 @@ When an image lives inside a descriptive subfolder, the filename should not dupl
 
 This applies most strongly to tier-3 tutorial folders where the folder name encodes the tutorial identity. In tier-2 folders where the subfolder is a broad domain like `workflow/`, filenames may still need a domain-specific prefix for grep-friendliness.
 
-### Legacy CDN images
-
-Do not commit new images from external CDNs to the repo. Existing CDN-hosted images (`assets-docs.dify.ai`) remain as legacy; all new images are local.
-
 ### Naming
 
 Format: `[descriptive-name].[extension]`, optionally with a module prefix and a two-digit sequence suffix.
@@ -279,7 +280,7 @@ Rename default tool outputs (`CleanShot*`, `Screenshot*`, `IMG_*`) before commit
 - **MP4 or WebP** for motion. Avoid GIF for static images; use GIF only when you need autoplay in contexts that do not support video.
 - Avoid JPEG for documentation screenshots. JPEG compression artifacts degrade UI detail.
 - Capture screenshots at **2x resolution** (Retina) so they render sharply on high-DPI displays.
-- Compress before committing (TinyPNG, squoosh, or equivalent). Target under 500 KB per image where feasible.
+- Compress before committing (TinyPNG, squoosh, or equivalent). Target under 500 KB per image where feasible. Every file, videos included, must stay under 20 MB, the largest file Mintlify serves.
 
 ---
 
@@ -294,11 +295,12 @@ Use these for callouts instead of italics or raw text. Each serves a different p
 | Component | When to use |
 |:----------|:------------|
 | `<Info>` | General informational content—helpful context, version-specific or deployment-specific details |
-| `<Tip>` | Helpful suggestions or shortcuts |
+| `<Tip>` | Helpful suggestions or shortcuts; on Cloud pages, plan availability and the Enterprise pointer (see the style guide's [Paid Feature Callouts](./style-guide.md#paid-feature-callouts)) |
 | `<Note>` | Important information that requires attention—missing it could lead to potential complications |
 | `<Warning>` | Actions that could cause errors or data loss |
 | `<Danger>` | Security risks, such as a URL or key that grants access to whoever holds it |
 | `<Check>` | The result that shows a procedure worked, at its end |
+| `<Callout className="who-can">` | A task's role or permission requirement, as a **Who can do this?** block; markup and wording in the style guide's [Permission Requirements](./style-guide.md#permission-requirements) |
 
 Format:
 
@@ -341,7 +343,7 @@ Format:
     ```
   </Step>
   <Step title="Start Dify">
-    Navigate to the docker directory and start the containers.
+    Go to the docker directory and start the containers.
   </Step>
 </Steps>
 ````
@@ -404,7 +406,9 @@ Use for showing multiple code variants of the same operation:
 | Menu paths | Bold with arrow | `**System Settings** > **Model Providers**` |
 | Tab/section names | Bold | `**Quick Settings**` |
 | Field names | Bold | `**Temperature**` |
-| Status indicators | Bold | `**Edited**`, `**Healthy**` |
+| Status indicators | Inline code | `` `Edited` ``, `` `Healthy` `` |
+| Messages the product displays | Inline code, quoted exactly | `` `Dataset headers must be unique.` `` |
+| Permission names | Inline code | `` `Edit and delete credentials` `` |
 
 - Use the arrow character `>` (not `→`, `->`, or `=>`) for menu paths.
 
@@ -447,7 +451,7 @@ Before submitting, verify:
 - [ ] Internal links use absolute paths (`/en/...`)
 - [ ] Headings the product UI deep-links to carry stable anchor IDs; links to a heading with an ID use the ID
 - [ ] Images use `<Frame>` wrapping markdown `![]()`; alt text is in title case and under 125 characters
-- [ ] Image files are stored under the correct `images/<section>/` subfolder
+- [ ] Images and videos are repo files under the correct `images/<section>/` subfolder, never embedded from a URL
 - [ ] Image filenames use kebab-case, are descriptive, and contain no default tool names
 - [ ] Comparison images (two or more shown together) each have a caption
 - [ ] No double blank lines

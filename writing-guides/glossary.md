@@ -50,9 +50,10 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | moderation model | 内容审核模型 | モデレーションモデル | Models that detect and filter inappropriate content |
 | TTS model | 文字转语音模型 | TTSモデル | Text-to-speech models |
 | Speech2Text model | 语音转文字模型 | 音声認識モデル | Speech-to-text models |
-| token | token | token | The unit a model counts in input and output. For a token that authenticates requests, see access token. |
+| token | token | トークン | The unit a model counts in input and output. For a token that authenticates requests, see access token. |
 | API token | API 令牌 | APIトークン | |
 | access token | 访问令牌 | アクセストークン | A token that authenticates requests to Dify, such as a console session's access token, the token a `difyctl` sign-in issues, or one created on the **Access Tokens** settings page. Where English prose says just "token" for one, zh writes 令牌 and ja トークン, never the Latin "token". Identifiers such as `tokens.yml` and `DIFY_TOKEN` stay as written. |
+| personal access token | 个人访问令牌 | 個人アクセストークン | An access token a member creates on their account page for `difyctl` to use in place of a sign-in. Lowercase in English prose. |
 | API key | API 密钥 | API キー | A secret key that authenticates API calls, such as a model provider's key or a Dify Service API key. Lowercase "key" in English prose. zh prose writes API 密钥 even where a zh UI label reads "API Key"; bold UI labels keep their own form. |
 | credential | 凭据 | 認証情報 | The saved authentication details, such as an API key or an OAuth authorization, that Dify uses to call a model provider, tool, or data source. Not 凭证 (zh) or 資格情報 (ja). |
 | custom model | 自定义模型 | カスタムモデル | A model added to a provider by hand with **Add Model**, as opposed to the models the provider predefines. Lowercase in prose. |
@@ -103,7 +104,7 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | knowledge base | 知识库 | ナレッジベース | Always lowercase unless at sentence start |
 | agent knowledge base | Agent 知识库 | Agent ナレッジベース | Lowercase "agent" in English prose; the UI names the product Agent Knowledge Base. |
 | classic knowledge base | 经典知识库 | 従来型ナレッジベース | Lowercase in prose; the knowledge base type that agent knowledge bases sit beside. |
-| golden question | 参考问题 | 評価用の基準質問 | A question paired with the chunks it should return; the UI tab is Golden questions (knowledge-quality.qualityPage.goldenTab). |
+| golden question | 参考问题 | 評価用の基準質問 | A question paired with the chunks it should return; the UI tab is Golden questions (knowledge-quality.qualityPage.goldenTab). In ja, write 基準質問 where the phrase already says 評価, as in 基準質問による評価. |
 | knowledge pipeline | 知识流水线 | ナレッジパイプライン | Lowercase in prose. |
 | chunk | 分段 | チャンク | Use "chunk" not "segment"; a segment of text resulting from the chunking process |
 | chunking | 分段 | チャンキング | Use "chunking" consistently; avoid "segmentation" or "splitting" |
@@ -129,6 +130,7 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | Top K | Top K | Top K | Number of most relevant chunks to retrieve |
 | score threshold | 分数阈值 | スコアしきい値 | Minimum similarity score required for chunks to be included |
 | similarity score | 相似度分数 | 類似度スコア | Use "similarity score" consistently; avoid "relevance score" |
+| scanner | 扫描服务 | スキャナー | A malware scanning service connected under File Security Scan |
 
 ### Configuration & Parameters
 
@@ -155,6 +157,17 @@ Terms appear in body text exactly as written in this table. Capitalize them furt
 | build chat | 构建对话 | ビルドチャット | One conversation in Build mode; prose term with no UI string |
 | build note | 构建笔记 | ビルドノート | The agent's auto-generated `build_note.md` record of what it set up in Build mode |
 | artifact | 产物 | 成果物 | Generic industry term, one fixed rendering; zh may add the English gloss 产物（Artifacts）on first use |
+| Dify agent | Dify Agent | Dify エージェント | An agent built in Dify, as opposed to an external agent. Lowercase "agent" in English prose; matches the Dify agents tab. |
+| external agent | 外部 Agent | 外部エージェント | An agent that runs outside Dify and connects over A2A. Lowercase in English prose; matches the External agents tab. |
+| A2A | A2A | A2A | The Agent2Agent protocol external agents use. Never translated. |
+| Agent Card | Agent Card | Agent Card | The A2A profile an agent publishes. Kept in English and capitalized in all languages; short form Card. |
+| skill (Agent Card) | skill | スキル | An entry in an Agent Card's `skills` list: one thing the agent can do. Not a Dify Skill; Chinese keeps it lowercase. |
+| Task (A2A) | Task | Task | The A2A object for one unit of work. Capitalized and kept in English in all languages, to keep it apart from the task an Agent node gives (任务 / タスク). |
+| Message (A2A) | Message | Message | The A2A object for one message. Same rule as Task. |
+| part (A2A) | part | part | One piece of an A2A Message or Artifact: text, a file, or JSON. Lowercase in English prose; kept in English in zh and ja to match the `parts` field. An A2A artifact follows the artifact row above. |
+| wait limit | 等待时限 | 待機上限 | How long an Agent node waits for an external agent; matches the Wait limit field. |
+| time budget | 时间预算 | 時間予算 | The time all external agent calls in one workflow run share. |
+| Traceability | Traceability | Traceability | The A2A extension an agent declares to return the steps it took. A name; never translated. |
 
 ### Skills
 
@@ -201,6 +214,36 @@ Role names are not i18n strings: the members page shows the names the members AP
 | Editor | 编辑者 | エディター | |
 | Normal | 普通成员 | メンバー | zh 普通成员 keeps the role apart from 成员, any workspace member. |
 
+### Human Input and IM
+
+| English | Chinese | Japanese | Notes |
+|:--------|:--------|:---------|:------|
+| IM | IM | IM | Instant messaging app connected in **Channels** (Slack, Feishu/Lark, Microsoft Teams, DingTalk, WeCom). Spell it out as "IM (instant messaging app)" at its first mention on a page. |
+| IM identity | IM 身份 | IM アカウント | A person's account in the connected IM, bound to a workspace contact. zh follows the UI ("绑定 IM 身份"); ja has no UI string at dify 803f5d3d9c. |
+| bind / binding | 绑定 | バインド | Pairing an IM identity with a contact, by a sync or by hand. ja follows the UI ("IM バインド"). |
+| external contact | 外部联系人 | 外部連絡先 | Contact outside the workspace, reached by email only. zh follows the UI ("添加外部联系人"); the ja UI shows only 外部. |
+| card | 卡片 | カード | A request shown as an interactive form inside the IM, answered there. |
+| link message | 链接消息 | リンクメッセージ | A request sent as a message with a link to the form, answered in Dify. On the DingTalk and WeCom pages, the body says *a text message with a link* (zh 带链接的文本消息, ja リンク付きのテキストメッセージ), since that's all members get there. On the DingTalk page, never use 链接消息 (zh) or リンクメッセージ (ja): DingTalk uses that name for a different message type. |
+| new Human Input node | 新版人工介入节点 | 新しい人間の入力ノード | The node behind the IM features. Follows the UI's migration wording. |
+| old Human Input node | 旧版人工介入节点 | 旧バージョンの人間の入力ノード | The earlier node; still available. Follows the UI's migration wording. |
+
+### Evaluation
+
+| English | Chinese | Japanese | Notes |
+|:--------|:--------|:---------|:------|
+| evaluation | 评测 | 評価 | Running a test set through an app, snippet, knowledge base, or Agent and scoring the results on chosen metrics. Lowercase in prose; bold **Evaluation** only for the sidebar entry. zh follows the UI (评测); ja follows the UI's 評価ワークフロー. |
+| test set | 测试集 | テストセット | The XLSX or CSV file of test cases an evaluation runs. zh follows the UI (下载测试集模版). |
+| test case | 测试用例 | テストケース | One row of a test set. The template's field help says "test row"; docs write test case for the concept and row when pointing at the file or the results. |
+| judge model | 判定模型 | 判定モデル | The LLM that scores each test case. Lowercase in prose; bold **Judge Model** only for the field. zh follows the UI; the ja UI label is untranslated at dify f0aa7e6152. |
+| metric | 指标 | 指標 | What an evaluation scores, such as Faithfulness or Task Completion. zh follows the UI (添加指标). |
+| judgment condition | 判定条件 | 判定条件 | A threshold a test case's score must meet to pass. zh follows the UI (判定条件). |
+| reference answer | 参考答案 | 参照回答 | The answer written in a test set's `expected_output` column, which some metrics compare with. zh follows the UI's field help (参考答案). |
+| success criteria | 成功标准 | 成功基準 | What an agent must get done, listed in a test set's `success_criteria` column for Task Completion. |
+| evaluation workflow | 评测工作流 | 評価ワークフロー | A Workflow app published to act as a custom evaluator. Lowercase in prose. Follows the UI (发布为评测工作流, 評価ワークフローとして公開). |
+| custom evaluator | 自定义评测器 | カスタム評価器 | An evaluation workflow used in an evaluation to score by your own rules. Follows the UI (zh 自定义评测器 in most strings; one dialog says 自定义评估器). |
+| custom metric | 自定义指标 | カスタム指標 | An output of a custom evaluator, used like a built-in metric. zh follows the UI (自定义指标); the ja UI label is untranslated at dify f0aa7e6152. |
+| snippet | Snippet | スニペット | A reusable group of workflow nodes, published and added to workflows. zh keeps the English word, capitalized; ja follows the UI (snippet.typeLabel). |
+
 ## UI Labels
 
 Terms in this section must match the Dify product interface exactly. Record the string stored at the key, even when the UI changes its case on screen (Web apps shows as WEB APPS). When these terms appear **bolded** in documentation, translations MUST use the corresponding UI string from the product. Add a row only after confirming the key's value is the rendered label at its usage site, not an aria-label, tooltip, or placeholder.
@@ -214,19 +257,25 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Home | 主页 | ホーム | navigation.mainNav.home | Main navigation item for the homepage, new in v1.17.0 |
 | Studio | 工作室 | スタジオ | navigation.menus.apps | Sidebar menu label for the app workspace |
 | Knowledge | 知识库 | ナレッジ | navigation.menus.datasets | Sidebar menu label; not to be confused with lowercase "knowledge base" in prose |
-| Web apps | WEB APPS | Webアプリ | explore.sidebar.webApps | Sidebar section listing the web apps you can open; the en label shows as WEB APPS. Replaced the "Explore" item in v1.17.0 |
+| Agents | Agents | Agents | — | Main nav item. Hard-coded in `web/app/components/main-nav/routes.ts`, so English in every locale. |
+| Dify agents | Dify Agent | Dify エージェント | agent-roster.roster.tabs.dify | Tab on the Agents page for agents built in Dify |
+| External agents | 外部 Agent | 外部エージェント | agent-roster.roster.tabs.external | Tab on the Agents page for connected external agents |
+| Published apps | 已发布应用 | 公開済みアプリ | navigation.mainNav.publishedApps | Main nav item and the title of the page it opens, where members open the workspace's published apps. Replaced Web apps in v1.21.0 |
 | Integrations | 集成 | 連携 | navigation.mainNav.integrations | Main nav label; the hub for model providers, tools, triggers, and other extensions. Renamed from "Plugins" in v1.15.0. A click path that starts from the main nav uses this label (ja 連携, not the hub header's 統合). |
 | Tools | 工具 | ツール | navigation.menus.tools | Integrations hub sidebar group that holds Tool Plugin, MCP, Workflow as Tool, and Swagger API as Tool; not a main nav item |
 | Skills | Skills | Skills | navigation.mainNav.skills | Main navigation label for the workspace skill library; English in all locales. The page title (`skill.skillManagement.title`) is also "Skills" in every locale since dify #41242. |
+| Contacts | 联系人 | Contacts | contacts.directory.title | Main nav item and page title for the workspace contact directory used by Human Input; owners and admins only. ja-JP has no string at dify 96b1b20c76, so the UI falls back to English |
 
 ### App Detail Tabs
 
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
 | Orchestrate | 编排 | オーケストレート | common.appMenus.promptEng | App configuration tab |
-| Access Point | 访问入口 | アクセスポイント | common.appMenus.accessPoint | New in v1.16.2; consolidates app access configuration (web app, API, MCP server, trigger channels). Also a Publish-panel shortcut |
+| Access Point | 访问入口 | アクセスポイント | common.appMenus.accessPoint | New in v1.16.2; consolidates app access configuration (web app, API, MCP server, trigger channels). Also a Publish-panel shortcut. zh was 访问点 before v1.18.0 (langgenius/dify#41025) |
 | Monitoring | 监测 | 監視 | common.appMenus.overview | App metrics/overview tab |
 | Monitoring | 监控 | モニタリング | agent-v-2.agentDetail.sections.monitoring | Section of the Agent detail page. Same en label as the app tab Monitoring (common.appMenus.overview), whose zh/ja are 监测/監視 |
+| Monitoring | 监测 | モニタリング | agent-roster.external.overview.monitoring | An external agent's sidebar entry. zh matches the app tab (监测), ja matches the Agent section (モニタリング) |
+| Logs | 日志 | ログ | agent-v-2.agentDetail.sections.logs | Section of the Agent detail page; external agents have none |
 | Logs | 日志 | ログ | common.appMenus.logs | Split from "Logs & Annotations" in v1.15.0 |
 | Annotations | 标注 | 注釈 | common.appMenus.annotations | Split from "Logs & Annotations" in v1.15.0 |
 
@@ -237,7 +286,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Web App | Web 应用 | Web アプリ | agent-v-2.agentDetail.access.webApp.title | Web app channel card; hosts Embed Into Site, access control, Branding, and Custom Frontend |
 | Backend Service API | 后端服务 API | バックエンドサービス API | agent-v-2.agentDetail.access.serviceApi.title | API channel card title on Workflow, Chatflow, and Agent apps. app-overview.overview.apiInfo.title (same text) is only the card switch's accessible label |
 | API Endpoint | API Endpoint | API エンドポイント | app-overview.overview.apiInfo.accessibleAddress | Renamed from "Service API Endpoint" in v1.16.2; zh UI keeps the English label |
-| API Key | API 密钥 | API キー | app-api.apiKeyModal.apiSecretKey | Key modal on the API channel card; renamed from "API Secret key" in v1.16.2. Distinct from the model provider credential option of the same name |
+| API Key | API 密钥 | API キー | app-api.apiKeyModal.apiSecretKey | Key dialog on the API channel card; renamed from "API Secret key" in v1.16.2. Distinct from the model provider credential option of the same name |
 | MCP Server | MCP 服务 | MCP サーバー | tools.mcp.server.title | MCP channel card |
 | Configure | 配置 | コンフィグ | common.operation.config | Web App card button; appears only when the published workflow's Start node has hidden inputs, and opens the dialog for pre-filling them |
 | Launch | 启动 | 公開 | app-overview.overview.appInfo.launch | Submit button of that pre-fill dialog; the ja UI reads 公開 |
@@ -248,11 +297,14 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
 | Title | 标题 | タイトル | appLog.table.header.summary | Conversation list column; auto-generated from the first message |
-| End User or Account | 用户或账户 | エンドユーザーまたはアカウント | appLog.table.header.endUser | Session ID for web app/API usage, account name for in-Dify usage |
+| End user or account | 用户或账户 | エンドユーザーまたはアカウント | appLog.table.header.endUser | Session ID for web app/API usage, account name for in-Dify usage. en was "End User or Account" before langgenius/dify#46799 |
 | User Rate | 用户反馈 | ユーザーレート | appLog.table.header.userRate | End-user thumbs aggregate |
 | Op. Rate | 管理员反馈 | 操作レート | appLog.table.header.adminRate | Team/operator thumbs aggregate |
 | TRIGGER BY | 触发方式 | トリガー方法 | appLog.table.header.triggered_from | Workflow run list column; the en string is stored in capitals. Values WebApp 网页应用/Webhook/Schedule 定时任务/Integration 集成/Debugging 调试 |
 | Test With Params | 按此参数测试 | パラメータ付きテスト | appLog.runDetail.testWithParams | Workflow run detail replay button |
+| Export logs | 导出日志 | ログをエクスポート | appLog.export.title | Log page button that opens the export dialog; also the dialog's title. New with langgenius/dify#46799 |
+| Export as CSV | 导出 CSV | CSV をエクスポート | appLog.export.submit | Export dialog's submit button |
+| Last export | 上一次导出 | 前回のエクスポート | appLog.export.last | Export dialog section that keeps the requester's most recent export from this app |
 
 ### Knowledge Detail Tabs
 
@@ -260,6 +312,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 |:-------------|:-------------|:--------------|:---------|:------|
 | Documents | 文档 | ドキュメント | common.datasetMenus.documents | |
 | API Access | 访问 API | API アクセス | common.appMenus.apiAccess | Knowledge detail tab; since v1.16.2 the app side uses the Access Point tab instead |
+| MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Agent knowledge base: connects a coding agent to it over MCP; stays English in the zh and ja UI |
 | API Access | API 访问 | API アクセス | knowledge-space.apiAgentAccess | Agent knowledge base only: the button in its lower-left corner that shows the knowledge base's endpoint and opens API key management. The classic knowledge base tab is the row above |
 | API access | API 访问 | API アクセス | knowledge-settings.settings.apiAccessLabel | Agent knowledge base settings: the switch that allows Service API calls to this knowledge base |
 | Retrieval Testing | 召回测试 | 検索テスト | common.datasetMenus.hitTesting | |
@@ -272,7 +325,22 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
 | My Account | 我的账户 | マイアカウント | account-settings.account.myAccount | Heading of the account page |
+| Account | 账户 | アカウント | account-settings.account.account | Avatar menu item that opens the account page |
+| Personal access tokens | 个人访问令牌 | 個人アクセストークン | account-settings.personalAccessToken.title | Section of the account page |
+| Create token | 创建令牌 | トークンを作成 | account-settings.personalAccessToken.createButton | Personal access tokens section |
+| Expiration | 有效期 | 有効期間 | account-settings.personalAccessToken.expiration | Field in the personal access token form |
+| Never | 永不 | 無期限 | account-settings.personalAccessToken.never | Expiration option in that form |
+| Resources | 资源 | リソース | account-settings.resourceAccessToken.resources | Scope in that form; the key sits under resourceAccessToken |
+| Manage workspaces | 管理工作空间 | ワークスペースの管理 | account-settings.personalAccessToken.manageWorkspaces | Scope in that form |
+| All | 全部 | すべて | account-settings.personalAccessToken.all | Scope option in that form |
+| Selected | 指定项 | 選択した項目 | account-settings.personalAccessToken.selected | Scope option in that form |
+| None | 无 | なし | account-settings.personalAccessToken.none | Scope option in that form |
+| Authorize difyctl | 授权 difyctl | difyctl を認証 | device-flow.codeEntry.title | Title of the page where a `difyctl` sign-in is approved |
+| Authorize | 授权 | 認証する | device-flow.authorize.approve | Button on that page that approves the sign-in |
 | Members | 成员 | メンバー | navigation.settings.members | |
+| Invited | 已邀请 | 招待済み | workspace-members.members.invited | Status of an invitee in the member list until they accept |
+| Resend invitation | 重新发送邀请 | 招待を再送信 | workspace-members.members.resendInvitation | Item in an invitee's **…** menu |
+| Revoke invitation | 撤回邀请 | 招待を取り消す | workspace-members.members.revokeInvitation | Item in an invitee's **…** menu, and the confirm button of the dialog it opens |
 | Model Provider | 模型供应商 | モデルプロバイダー | navigation.settings.provider | Moved from Settings to Integrations hub in v1.15.0 |
 | Data Source | 数据来源 | データソース | navigation.settings.dataSource | Moved from Settings to Integrations hub in v1.15.0 |
 | Custom Endpoint | 自定义端点 | カスタム API | navigation.settings.customEndpoint | Renamed from "API Extension" in v1.15.0; moved from Settings to Integrations hub |
@@ -293,7 +361,8 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | AI credits | AI 消息额度 | AI クレジット | model-provider.modelProvider.card.aiCreditsOption | Renamed from "Message Credits" in v1.13.1. Lowercase c, as the UI renders it; the section header is the all-caps `model-provider.modelProvider.quotaLabel`. |
 | Usage Priority | 使用优先级 | 使用優先順位 | model-provider.modelProvider.card.usagePriority | New in v1.13.1. Determines fallback order between API Key and AI credits. Cloud only, for providers that AI credits cover; it sits in the popover the provider card's button opens |
 | API Key | API Key | API キー | model-provider.modelProvider.card.apiKeyOption | New in v1.13.1. Model provider credential option alongside AI credits. |
-| Add API Key | 添加 API 密钥 | API キーを追加 | model-provider.modelProvider.auth.addApiKey | Model provider card button until the provider has a key, then **Configure**. The popover it opens holds a second **Add API Key** that opens the key form. Data sources and tool plugins use plugin.auth.addApi |
+| Add API Key | 添加 API 密钥 | API キーを追加 | model-provider.modelProvider.auth.addApiKey | Model provider card button until the provider has a key, then **Configure**. The popover it opens holds a second **Add API Key** that opens the key form. Data sources and tool plugins use plugin.auth.common.addApiKey |
+| Channels | 渠道 | チャネル | contacts.imPlatform.title | Settings tab where owners and admins connect the workspace's IM for Human Input requests |
 
 ### Integrations Hub
 
@@ -323,7 +392,32 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Exclude selected | 排除选定 | 選択したものを除外する | plugin.autoUpdate.scopeMode.exclude | Scope option |
 | Only selected | 仅选定 | 選択されたもののみ | plugin.autoUpdate.upgradeMode.partial | Scope option; the key sits under upgradeMode, not scopeMode |
 | Endpoints | API 端点 | エンドポイント | plugin.detailPanel.endpoints | Section of an integration's detail panel, shown when the integration declares endpoints. The en UI renders ENDPOINTS |
-| Add API Key | 添加 API Key | APIキーを追加してください | plugin.auth.addApi | Credential button for data sources (**Configure** menu) and for tool plugins that also offer OAuth. Model providers use model-provider.modelProvider.auth.addApiKey. REVIEW: ja is a request sentence; ja docs write API キーを追加 |
+| Add API key | 添加 API 密钥 | APIキーを追加 | plugin.auth.common.addApiKey | Credential button for data sources (**Configure** menu) and for tool plugins that also offer OAuth. Lowercase k, as stored. Model providers use model-provider.modelProvider.auth.addApiKey (Add API Key) |
+| File Security Scan | 文件安全扫描 | ファイルセキュリティスキャン | file-scan.settings.title | Integrations hub entry and page where a workspace connects malware scanners. Shown only when the deployment sets `FILE_SCAN_ENABLED` |
+| Add scanner | 添加扫描服务 | スキャナーを追加 | file-scan.scanner.add | Button on the File Security Scan page |
+| Custom Endpoint | 自定义端点 | カスタム API | file-scan.type.customEndpoint | Scanner type in the Add scanner dialog. Same label as the hub's Custom Endpoint section (navigation.settings.customEndpoint), which holds API-based extensions; the two are unrelated |
+| Endpoint URL | 端点 URL | エンドポイント URL | file-scan.dialog.endpointUrl | Field of a Custom Endpoint scanner |
+| Test | 测试 | テスト | file-scan.scanner.test | Re-runs a scanner's connection check |
+| Error | 异常 | エラー | file-scan.scanner.status.error | A scanner's status after a failed check or rejected credentials. Not a document's Error status |
+
+### Channels
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Connect | 连接 | 接続 | contacts.imPlatform.action.connect | Button on an IM's card in **Channels**, and the connect dialog's submit button for IMs without callbacks |
+| Replace | 替换 | 交換する | contacts.imPlatform.action.replace | Button on another IM's card when one is already connected |
+| Sync now | 立即同步 | 今すぐ同期 | contacts.imPlatform.action.syncNow | Reads the IM's member directory and binds members by email |
+| View details | 查看详情 | 詳細を見る | contacts.imPlatform.action.viewDetails | Opens the last sync's results |
+| Test connection | 测试连接 | 接続をテスト | contacts.imPlatform.action.testConnection | Button in the IM connect dialog |
+| App credentials | 应用凭据 | アプリの認証情報 | contacts.imPlatform.bindingDialog.credentialsStep | First step of the connect dialog for IMs with callbacks |
+| Configure callbacks | 配置回调 | コールバックを設定 | contacts.imPlatform.bindingDialog.callbackStep | Second step of the connect dialog for IMs with callbacks |
+| Callback URL | 回调 URL | コールバック URL | contacts.imPlatform.bindingDialog.callback | Address the IM app sends button clicks to |
+| Save and continue | 保存并继续 | 保存して続行 | contacts.imPlatform.bindingDialog.saveAndContinue | Button that saves the credentials step |
+| Added | 新增 | 追加済み | contacts.imPlatform.details.filter.added | Sync result tab |
+| Not matched | 未匹配 | 一致なし | contacts.imPlatform.details.filter.not_matched | Sync result tab |
+| Failed | 失败 | 失敗 | contacts.imPlatform.details.filter.failed | Sync result tab |
+| Removed | 已移除 | 削除済み | contacts.imPlatform.details.filter.removed | Sync result tab |
+| Skipped | 已跳过 | スキップ | contacts.imPlatform.details.filter.skipped | Sync result tab |
 
 ### Billing
 
@@ -334,6 +428,9 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Team | Team | Team | billing.plans.team.name | Paid tier; kept English in all locales |
 | Upgrade | 升级 | アップグレード | billing.upgradeBtn.encourageShort | Short variant; "Upgrade Now" is the full label (`encourage` key) |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ | billing.usagePage.vectorSpace | Usage row in **Settings** > **Billing**; consumed by High Quality-indexed documents |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 | billing.usagePage.knowledgeDocuments | Usage row in **Settings** > **Billing** for the document quota. Replaced Documents Upload Quota in v1.21.0 |
+| App Runs | 应用运行次数 | アプリ実行回数 | billing.usagePage.appRuns | Usage row in **Settings** > **Billing** for monthly app runs (Dify Cloud). Shows usage only on plans with a monthly limit |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 | billing.usagePage.appRequestRateLimit | Plan row in **Settings** > **Billing** (Dify Cloud). Shows the plan's per-minute limit, not usage |
 
 ### App Type Selectors
 
@@ -361,6 +458,8 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Agent data capture | Agent 数据采集 | Agent データ収集 | app.tracing.captureTitle | Tracing settings group, shown when Agent tracing is enabled |
 | Capture content | 采集内容 | 内容を収集 | app.tracing.captureContent | |
 | Capture Agent internals | 采集 Agent 内部过程 | Agent の内部処理を収集 | app.tracing.captureAgent | |
+| Tracing app performance | 追踪应用性能 | アプリのパフォーマンスの追跡 | app.tracing.title | Button on a Monitoring page that opens the tracing settings |
+| Authorize App content capture | 授权 App 正文采集 | App のコンテンツ収集を許可 | app.tracing.appContentAuthorization | Top of a Workflow or Chatflow's tracing settings; also lets the external agents the app calls send their inputs and outputs |
 | Branding | 品牌设置 | ブランディング | app-overview.overview.appInfo.settings.title | Publish-panel action opening the client-side web app settings (name, description, language, copyright, privacy policy, custom disclaimer) |
 | Custom Frontend | 自定义前端 | カスタムフロントエンド | app-overview.overview.appInfo.customize.title | Publish-panel action, sibling to Branding; covers forking the web client or calling the API directly |
 
@@ -446,6 +545,9 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | System Variables | 系统变量 | システム変数 | workflow.globalVar.title | Panel label |
 | Error Handling | 异常处理 | 例外処理 | workflow.nodes.common.errorHandle.title | Node panel setting on nodes that support it |
 | Fail Branch | 异常分支 | 例外分岐 | workflow.nodes.common.errorHandle.failBranch.title | Error Handling option; also labels the branch on the node |
+| Default Value | 默认值 | デフォルト値 | workflow.nodes.common.errorHandle.defaultValue.title | Error Handling option |
+| None | 无 | 処理なし | workflow.nodes.common.errorHandle.none.title | Error Handling option; the default |
+| Output Variables | 输出变量 | 出力変数 | workflow.nodes.common.outputVars | Collapsible section of a node panel |
 
 ### Collaboration
 
@@ -490,6 +592,9 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Low | 低 | 低 | file-upload.vision.visionSettings.low | Resolution option |
 | Upload Method | 上传方式 | アップロード方法 | file-upload.vision.visionSettings.uploadMethod | |
 | Upload Limit | 上传数量限制 | アップロード制限 | file-upload.vision.visionSettings.uploadLimit | |
+| Support File Types | 支持的文件类型 | サポートされたファイルタイプ | app-debug.variableConfig.file.supportFileTypes | File input settings in a workflow |
+| Upload File Types | 上传文件类型 | アップロードされたファイルのタイプ | app-debug.variableConfig.uploadFileTypes | |
+| Local Upload | 本地上传 | ローカル アップロード | app-debug.variableConfig.localUpload | Upload method option |
 
 ### Debug Controls
 
@@ -500,6 +605,9 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | ReAct | ReAct | ReAct | app-debug.agent.agentModeType.ReACT | Agent mode |
 | Agent Settings | Agent 设置 | エージェント設定 | app-debug.agent.setting.name | |
 | TRACING | 追踪 | 実行追跡 | run-log.tracing | Run detail tab, and the button on a Tool node that called a workflow tool; ja differs from Tracing (app.tracing.tracing) |
+| RESULT | 结果 | 結果 | run-log.result | Run panel tab. Stored uppercase; the Test agent panel's tab is Result (`agent-roster.external.overview.testRun.result`) |
+| Start Run | 开始运行 | 実行開始 | workflow.singleRun.startRun | Button in the Test Run inputs panel |
+| Restart | 重新开始 | リフレッシュ | common.operation.refresh | Icon button in Chatflow Preview that starts a new conversation; the text shows only as its tooltip. ja reads リフレッシュ |
 
 ### Agent Node Config
 
@@ -510,7 +618,40 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Edit in Agents | 在 Agents 中编辑 | Agents で編集 | workflow-agent.nodes.agent.roster.editInConsole | New Agent roster action |
 | Make a copy | 创建副本 | コピーを作成 | workflow-agent.nodes.agent.roster.makeCopy | New Agent roster action |
 | New output | 新建输出 | 新しい出力 | workflow-agent.nodes.agent.outputVars.newOutput | New Agent surface |
+| Start from Scratch | 从空白开始 | ゼロから始める | agent-roster.roster.nodeSelector.startFromScratch | Agent node selector option |
 | Output Routes | 输出路由 | 出力ルート | workflow.nodes.agent.outputRoutes.title | New Agent surface |
+| Insert | 插入 | 挿入 | workflow-agent.nodes.agent.task.insert | Button in Agent task that inserts a variable |
+| Continue agent session | 延续 Agent 会话 | Agent のセッションを継続 | workflow-agent.nodes.agent.sessionContinuity.title | Below Agent task in a Chatflow |
+| Required | 必填 | 必須 | workflow-agent.nodes.agent.outputVars.requiredLabel | Output variable setting |
+| Show advanced options | 显示高级选项 | 詳細オプションを表示 | workflow-agent.nodes.agent.outputVars.showAdvancedOptions | Output variable editor |
+| Default | 默认值 | 既定値 | workflow-agent.nodes.agent.outputVars.defaultValueLabel | Output variable setting, under Show advanced options |
+| Save to Agents | 保存到 Agents | Agents に保存 | agent-roster.roster.saveToRoster | Menu item that saves a one-time agent to Agents |
+
+### Human Input Node Config
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Recipients | 收件人 | 受信者 | workflow.nodes.humanInputV2.recipients.title | New Human Input node panel section |
+| Initiator | 发起人 | 開始者 | workflow.nodes.humanInputV2.recipients.type.initiator | Recipient option for the person who started the run |
+| Message template | 消息模板 | メッセージテンプレート | workflow.nodes.humanInputV2.template.title | New Human Input node panel section |
+| Insert Request URL | 插入请求 URL | リクエスト URL を挿入 | workflow.nodes.humanInputV2.template.insertRequestURL | Button in the message template body |
+| Test message | 测试消息 | メッセージをテスト | workflow.nodes.humanInputV2.template.test | Button in Message template; opens the test area |
+| Test channel | 测试渠道 | テストチャネル | workflow.nodes.humanInputV2.template.testChannel | Channel picker in the Test message area |
+| Save and test | 保存并测试 | 保存してテスト | workflow.nodes.humanInputV2.template.saveAndTest | Button that sends the test message |
+| Debug Mode | 调试模式 | デバッグモード | workflow.nodes.humanInputV2.debug.title | New Human Input node switch; the old node's email Debug Mode is a different key |
+| Migrate now | 立即迁移 | 今すぐ移行 | workflow.nodes.humanInputMigration.action.migrateNow | Banner and block-selector action that converts old Human Input nodes |
+| Form Content | 表单内容 | フォームコンテンツ | workflow-human-input.nodes.humanInput.formContent.title | Human Input node panel section (old and new node) |
+| Save Response As | 保存响应为 | レスポンスを次の名前で保存 | workflow-human-input.nodes.humanInput.insertInputField.saveResponseAs | Field name box in the Insert Input Field dialog |
+| Pre-populate Field | 预填充字段 | フィールドを事前入力 | workflow-human-input.nodes.humanInput.insertInputField.prePopulateField | Default-value box in the Insert Input Field dialog; prose may say "pre-fill" |
+| User Actions | 用户操作 | ユーザーアクション | workflow-human-input.nodes.humanInput.userActions.title | Human Input node panel section for the buttons |
+
+### Loop Node Config
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Loop Variables | 循环变量 | ループ変数 | workflow-logic.nodes.loop.loopVariables | Variables that carry over from one round to the next |
+| Loop Termination Condition | 循环终止条件 | ループ終了条件 | workflow-logic.nodes.loop.breakCondition | |
+| Maximum Loop Count | 最大循环次数 | 最大ループ回数 | workflow-logic.nodes.loop.loopMaxCount | |
 
 ### Agent Configure
 
@@ -543,6 +684,55 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Knowledge | 知识 | ナレッジ | agent-v-2.agentDetail.configure.knowledgeRetrieval.dialog.knowledge.label | Advanced Settings field listing a classic retrieval's knowledge bases, with **Retrieval Setting** beside it. Not the main nav Knowledge (navigation.menus.datasets) or the workflow node's Knowledge Base field |
 | Agent Knowledge Base | Agent 知识库 | Agent ナレッジベース | agent-v-2.agentDetail.configure.knowledgeFs.title | No longer the Configure section name. Shown as the heading over agent knowledge bases in the Knowledge Retrieval dialog (with an n/10 count), and as the fallback name of an agent knowledge base without one. The built-in tool of the same name has no ja label, so ja shows the English |
 | Access URL | 访问 URL | アクセス URL | agent-v-2.agentDetail.access.webApp.accessUrl | Access Point tab; renamed from "Web App URL" in 1.17.1. The same key labels the Workflow and Chatflow card and the Agent card |
+| Set limit | 设置上限 | 上限を設定 | agent-v-2.toolCallLimit.set | Per-tool action in an Agent's tool list |
+| Call limit per run | 单次运行调用上限 | 1 回の実行あたりの呼び出し上限 | agent-v-2.toolCallLimit.title | |
+| Maximum calls | 最大调用次数 | 最大呼び出し回数 | agent-v-2.toolCallLimit.maximum | |
+| Not executed | 未执行 | 未実行 | agent-v-2.toolCallLimit.notExecuted | Status of a tool call the limit blocked |
+
+### External Agents
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Connect external agent | 连接外部 Agent | 外部エージェントを接続 | agent-roster.external.connect | Button under External agents |
+| A2A endpoint | A2A 端点 | A2A エンドポイント | agent-roster.external.connection.endpoint | Takes the full URL of the Agent Card |
+| Authentication | 身份验证 | 認証 | agent-roster.external.connection.authentication | |
+| Bearer token | Bearer token | Bearer トークン | agent-roster.external.connection.bearerToken | Authentication option; zh keeps English |
+| Token | Token | トークン | agent-roster.external.connection.token | |
+| Verify connection | 验证连接 | 接続を検証 | agent-roster.external.connection.verify | |
+| Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 | agent-roster.external.connection.authNotExercised | Shown when verification passes without checking the token |
+| Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 | agent-roster.external.connection.errors.invalidAgentCard | Shown when Verify connection fails on the Card, including a missing or invalid extended Card. A console message: zh and ja pages quote this value, while errors the API returns stay in English |
+| Save | 保存 | 保存 | common.operation.save | Shared key; the last step of Connect external agent |
+| Overview | 概览 | 概要 | agent-roster.external.overview.title | An external agent's main page |
+| Test agent | 测试 Agent | エージェントをテスト | agent-roster.external.overview.test | Button on Overview |
+| Task | 任务 | タスク | agent-roster.external.overview.testRequest | Field in the Test agent panel. The A2A Task object stays in English (General Terms) |
+| Run test | 运行测试 | テストを実行 | agent-roster.external.overview.sendRequest | |
+| Result | 结果 | 結果 | agent-roster.external.overview.testRun.result | Tab in the Test agent panel |
+| Stop test | 停止测试 | テストを停止 | agent-roster.external.overview.testRun.stop | |
+| Manage agent | 管理 Agent | エージェントを管理 | agent-roster.external.overview.manage | Menu on Overview with Disable agent and Delete agent |
+| Disable agent | 停用 Agent | エージェントを無効化 | agent-roster.external.disable | |
+| Delete agent | 删除 Agent | エージェントを削除 | agent-roster.external.delete | |
+| Edit connection | 编辑连接 | 接続を編集 | agent-roster.external.overview.editConnection | |
+| Connection verification | 连接验证 | 接続の検証 | agent-roster.external.overview.verification | Row in the Connection panel on Overview, showing when the connection was last verified |
+| Check for updates | 检查更新 | 更新を確認 | agent-roster.external.cardRefresh.action | Icon button at the end of the Connection verification row; the label shows as its tooltip. Re-reads the Agent Card |
+| Edit info | 编辑信息 | 情報を編集 | agent-roster.external.editInfo | Card menu in the External agents list. The Dify agent menu's `roster.editInfo` reads "Edit Info" |
+| Tracing | 追踪 | トレース | agent-roster.external.overview.tracing | Switch on Overview, and the steps section in test results and run details. ja differs from Tracing (追跡) and TRACING (実行追跡) |
+| The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 | agent-roster.external.overview.testRun.traceNotReturned | Shown under Tracing in a test result when the agent declares Traceability but sends no steps. A console message, quoted in zh and ja as here |
+| Default input formats | 默认输入格式 | デフォルトの入力形式 | agent-roster.external.overview.defaultInputFormats | |
+| Default output formats | 默认输出格式 | デフォルトの出力形式 | agent-roster.external.overview.defaultOutputFormats | |
+| Provider documentation | 提供商文档 | プロバイダーのドキュメント | agent-roster.external.overview.providerDocs | Row under Service details; its link is View documentation |
+| View documentation | 查看文档 | ドキュメントを表示 | agent-roster.external.overview.viewDocs | |
+| Calls | 调用次数 | 呼び出し数 | agent-roster.external.monitoring.calls | Monitoring metric |
+| Reported tokens | 已报告的 Token 数 | 報告されたトークン数 | agent-roster.external.monitoring.reportedTokens | Monitoring metric |
+| Average call duration | 平均调用时长 | 平均呼び出し時間 | agent-roster.external.monitoring.averageCallDuration | Monitoring metric |
+| Token reporting coverage | Token 报告覆盖率 | トークン使用量の報告率 | agent-roster.external.monitoring.tokenReportingCoverage | Monitoring metric |
+| External | 外部 | 外部 | agent-roster.roster.nodeSelector.tabs.external | Tab in the Agent node's agent selector |
+| Also connect {{count}} other unconnected nodes | 同时连接另外 {{count}} 个未连接的节点 | 未接続の他の {{count}} 個のノードも接続する | agent-roster.roster.nodeSelector.alsoConnectOtherNodes_other | Checkbox in the agent selector of a node whose agent was deleted. Docs drop the count: "Also connect other unconnected nodes"; zh and ja write N in its place |
+| External agent wait limit | 外部 Agent 等待时限 | 外部エージェントの待機上限 | agent-roster.external.workflow.waitLimit.title | Agent node section |
+| Wait limit | 等待时限 | 待機上限 | agent-roster.external.workflow.waitLimit.label | |
+| End waiting | 结束等待 | 待機を終了 | agent-roster.external.workflow.waitLimit.endWaiting | On-timeout option |
+| Request cancellation | 请求取消 | キャンセルを要求 | agent-roster.external.workflow.waitLimit.requestCancellation | On-timeout option |
+| Cancel and retry | 取消并重试 | キャンセルして再試行 | agent-roster.external.workflow.waitLimit.cancelAndRetry | On-timeout option |
+| Max retries | 最大重试次数 | 最大再試行回数 | agent-roster.external.workflow.waitLimit.maxRetries | Shown with Cancel and retry |
 
 ### Question Classifier Node Config
 
@@ -588,13 +778,44 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | External Knowledge API | 外部知识库 API | 外部ナレッジベース連携 API | dataset.externalAPIPanelTitle | Knowledge list button and panel title. The knowledge base settings form uses dataset-settings.form.externalKnowledgeAPI (外部知识 API / 外部ナレッジベース API) |
 | Service API | 服务 API | サービスAPI | dataset.serviceApi.title | |
 | API Key | API 密钥 | APIキー | dataset.serviceApi.card.apiKey | Button that opens knowledge API key management, in the Knowledge list's **Service API** popover and in an agent knowledge base's **API Access** dialog. ja has no space, unlike the app key label (app-api.apiKeyModal.apiSecretKey, API キー) |
-| Knowledge Base Access | 知识库访问权限 | ナレッジベースへのアクセス | app-api.apiKeyModal.knowledgeBaseAccess | Knowledge Service API key modal only: the key's scope setting |
-| All Knowledge Bases | 所有知识库 | すべてのナレッジベース | app-api.apiKeyModal.scopeAllDatasets | Scope option in that modal |
-| Specific Knowledge Bases | 指定知识库 | 特定のナレッジベース | app-api.apiKeyModal.scopeSpecificDatasets | Scope option in that modal |
+| Knowledge Base Access | 知识库访问权限 | ナレッジベースへのアクセス | app-api.apiKeyModal.knowledgeBaseAccess | Knowledge Service API key dialog only: the key's scope setting |
+| All Knowledge Bases | 所有知识库 | すべてのナレッジベース | app-api.apiKeyModal.scopeAllDatasets | Scope option in that dialog |
+| Specific Knowledge Bases | 指定知识库 | 特定のナレッジベース | app-api.apiKeyModal.scopeSpecificDatasets | Scope option in that dialog |
 | Creators | 创建者 | 作成者 | dataset.creatorFilter.creators | Knowledge list filter; new in 1.18.0 |
 | Multimodal | 多模态 | マルチモーダル | dataset.multimodal | REVIEW: Verify this is user-facing |
 | TOP K | Top K | トップ K | knowledge-space.settings.topKLabel | Agent knowledge base **Settings** > **Retrieval**; the general term is the Top K row |
 | Fast | 快速 | 高速 | knowledge-space.settings.retrievalMode.fast | Agent knowledge base retrieval depth option, in **Settings** > **Retrieval**, Retrieval Test, and quality evaluations |
+| Personal agents | 个人 Agent | 個人エージェント | knowledge-settings.settings.personalAgentLabel | Agent knowledge base **Settings**: the switch that lets MCP Connector connections read this knowledge base; saved with **Save changes** |
+| File security scan | 文件安全扫描 | ファイルセキュリティスキャン | file-scan.policy.title | Section of a knowledge base's settings; external knowledge bases don't have it |
+| Scanner | 扫描服务 | スキャナー | file-scan.policy.scanner | |
+| When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 | file-scan.policy.onUnavailable | |
+| When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） | file-scan.policy.onUnscannable | Also covers files the scanner doesn't support |
+| Block files | 拦截文件 | ファイルをブロック | file-scan.policy.block | |
+| Allow files | 放行文件 | ファイルを許可 | file-scan.policy.allow | |
+
+### Tidy
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Tidy | 内容体检 | コンテンツ診断 | knowledge-space.tidy.name | Agent knowledge base only: the sidebar item and its page, which finds duplicate, overlapping, and conflicting documents. Refer to the feature by this name |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする | knowledge-space.tidy.enabled | Switch on the Tidy page's settings card |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 | knowledge-space.tidy.conflicts | Switch on the settings card, and the title of the dialog that turns it on |
+| Copies & overlap | 重复与近似 | 重複・類似 | knowledge-space.tidy.overlapKind | Tab on the Tidy page for duplicate and overlapping documents |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 | knowledge-space.tidy.conflict | Tab on the Tidy page, and the label on a conflict card |
+| Use this statement | 采用这一篇的说法 | この記述を採用 | knowledge-space.tidy.adopt | Button under each side of a conflict; rewrites the other document's passage |
+| Dismissed | 已忽略 | 無視済み | knowledge-space.tidy.dismissed | Status filter option on the Tidy page |
+| Reviewed | 已确认 | 確認済み | knowledge-space.tidy.reviewed | Status filter option on the Tidy page |
+
+### MCP Connector
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| MCP Connector | MCP Connector | MCP Connector | knowledge-space.agents.button | Button on the agent knowledge base list and the panel it opens; untranslated in every UI language |
+| My connections | 我的连接 | 自分の接続 | knowledge-space.agents.connectionsTitle | Section of the MCP Connector panel listing the member's own connections |
+| Create connection token | 创建连接令牌 | 接続トークンを作成 | knowledge-space.agents.createToken | Button under **My connections**. The token works only with MCP Connector; it is not a personal access token |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス | knowledge-space.agents.workspaceTitle | Section of the MCP Connector panel that only the workspace Owner and Admins see |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 | knowledge-space.agents.allowAgents | Switch under **Workspace access** |
+| Member connections | 成员连接 | メンバーの接続 | knowledge-space.agents.membersConnections | List under **Workspace access** where the Owner and Admins can disconnect any member's connection |
 
 ### Chunking Mode Labels
 
@@ -653,3 +874,53 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 |:-------------|:-------------|:--------------|:---------|:------|
 | Chunking Setting | 分段模式 | チャンキングモード | dataset-documents.embedding.mode | Section heading |
 | Custom | 自定义 | カスタム | dataset-documents.embedding.custom | Chunking Setting value for General-mode documents during processing |
+
+### Evaluation
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Evaluation | 评测 | Evaluation | evaluation.title | Sidebar entry and page title for Workflow apps, snippets, and classic knowledge bases |
+| Evaluation | 评估 | 評価 | agent-v-2.agentDetail.sections.evaluation | An Agent's sidebar entry; zh differs from the other targets' 评测 |
+| Evaluation Framework | 判定框架 | 評価フレームワーク | evaluation.judgeFramework.title | |
+| Judge Model | 判定模型 | Judge Model | evaluation.judgeModel.title | |
+| Add Metric | 添加指标 | Add Metric | evaluation.metrics.add | |
+| Custom metrics | 自定义指标 | Custom metrics | evaluation.metrics.custom.footerTitle | Entry in the **Add Metric** menu |
+| Variable Mapping | 变量映射 | Variable Mapping | evaluation.metrics.custom.mappingTitle | Custom evaluator card |
+| Judgment Conditions | 判定条件 | Judgment Conditions | evaluation.conditions.title | |
+| Add Condition | 添加条件 | Add Condition | evaluation.conditions.addCondition | Not the Knowledge Retrieval metadata filter's 条件追加 (ja) |
+| Input Fields | 输入字段 | Input Fields | evaluation.batch.tabs.input-fields | Batch test panel tab |
+| Download XLSX Template | 下载测试集模版 | Download XLSX Template | evaluation.batch.downloadTemplate | zh 模版 as stored |
+| Upload & Run Test | 上传并运行测试 | Upload & Run Test | evaluation.batch.uploadAndRun | evaluation.pipeline.uploadAndRun has the same strings and no render site |
+| Run Test | 运行测试 | Run Test | evaluation.batch.run | |
+| Test History | 测试历史 | Test History | evaluation.batch.tabs.history | Batch test panel tab; evaluation.history.title has the same strings |
+| Test Details | 测试详情 | Test Details | evaluation.results.title | |
+| Export | 导出 | Export | evaluation.results.export | In **Test Details**; not common.operation.export (ja エクスポート) |
+| Cancel run | 取消任务 | Cancel run | evaluation.history.actions.cancel | A run's menu in **Test History** |
+| Retry run | 重试任务 | Retry run | evaluation.history.actions.retry | |
+| Download result | 下载结果文件 | Download result | evaluation.history.actions.downloadResultFile | |
+| Download test file | 下载测试文件 | Download test file | evaluation.history.actions.downloadTestFile | |
+| Publish as Evaluation Workflow | 发布为评测工作流 | 評価ワークフローとして公開 | workflow.common.publishAsEvaluationWorkflow | **Publish** menu, before the first publish |
+| Switch to Evaluation Workflow | 切换为评测工作流 | 評価ワークフローに切り替える | workflow.common.switchToEvaluationWorkflow | **Publish** menu of a published standard workflow |
+| Switch to Standard Workflow | 切换为标准工作流 | 標準ワークフローに切り替える | workflow.common.switchToStandardWorkflow | **Publish** menu of an evaluation workflow |
+| Records | 记录 | 記録 | dataset-hit-testing.records | Classic knowledge base, **Retrieval Testing** page |
+| AND | 且 | AND | evaluation.conditions.logical.and | Joins judgment conditions; not the If/Else node's and (ja かつ) |
+| OR | 或 | OR | evaluation.conditions.logical.or | |
+| Number | 数值 | Number | evaluation.conditions.valueTypes.number | Output type in the judgment condition picker |
+| Boolean | 布尔 | Boolean | evaluation.conditions.valueTypes.boolean | |
+| String | 文本 | String | evaluation.conditions.valueTypes.string | Shown for every output type other than Number and Boolean |
+
+### Evaluation Run Status Labels
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| Pending | 等待中 | Pending | evaluation.history.status.pending | **Test History**; docs show statuses in inline code, not bold |
+| Running | 运行中 | Running | evaluation.history.status.running | |
+| Completed | 已完成 | Completed | evaluation.history.status.completed | |
+| Failed | 失败 | Failed | evaluation.history.status.failed | |
+| Cancelled | 已取消 | Cancelled | evaluation.history.status.cancelled | |
+
+### LLM Node Config
+
+| English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
+|:-------------|:-------------|:--------------|:---------|:------|
+| context | 上下文 | コンテキスト | workflow-models.nodes.llm.context | LLM node field; stored lowercase and shown as CONTEXT. Docs write **Context**, as the Knowledge Retrieval and Agent Knowledge Retrieval node pages already do (an exception to recording the stored case). The variable inserted into the prompt is "Context" (common.promptEditor.context.item.title). |

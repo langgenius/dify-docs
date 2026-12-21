@@ -44,9 +44,10 @@
 | moderation model | 内容审核模型 | モデレーションモデル |
 | TTS model | 文字转语音模型 | TTSモデル |
 | Speech2Text model | 语音转文字模型 | 音声認識モデル |
-| token | token | token |
+| token | token | トークン |
 | API token | API 令牌 | APIトークン |
 | access token | 访问令牌 | アクセストークン |
+| personal access token | 个人访问令牌 | 個人アクセストークン |
 | API key | API 密钥 | API キー |
 | credential | 凭据 | 認証情報 |
 | custom model | 自定义模型 | カスタムモデル |
@@ -123,6 +124,7 @@
 | Top K | Top K | Top K |
 | score threshold | 分数阈值 | スコアしきい値 |
 | similarity score | 相似度分数 | 類似度スコア |
+| scanner | 扫描服务 | スキャナー |
 
 ### Configuration & Parameters
 
@@ -149,6 +151,17 @@
 | build chat | 构建对话 | ビルドチャット |
 | build note | 构建笔记 | ビルドノート |
 | artifact | 产物 | 成果物 |
+| Dify agent | Dify Agent | Dify エージェント |
+| external agent | 外部 Agent | 外部エージェント |
+| A2A | A2A | A2A |
+| Agent Card | Agent Card | Agent Card |
+| skill (Agent Card) | skill | スキル |
+| Task (A2A) | Task | Task |
+| Message (A2A) | Message | Message |
+| part (A2A) | part | part |
+| wait limit | 等待时限 | 待機上限 |
+| time budget | 时间预算 | 時間予算 |
+| Traceability | Traceability | Traceability |
 
 ### Skills
 
@@ -193,6 +206,36 @@
 | Editor | 编辑者 | エディター |
 | Normal | 普通成员 | メンバー |
 
+### Human Input and IM
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| IM | IM | IM |
+| IM identity | IM 身份 | IM アカウント |
+| bind / binding | 绑定 | バインド |
+| external contact | 外部联系人 | 外部連絡先 |
+| card | 卡片 | カード |
+| link message | 链接消息 | リンクメッセージ |
+| new Human Input node | 新版人工介入节点 | 新しい人間の入力ノード |
+| old Human Input node | 旧版人工介入节点 | 旧バージョンの人間の入力ノード |
+
+### Evaluation
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| evaluation | 评测 | 評価 |
+| test set | 测试集 | テストセット |
+| test case | 测试用例 | テストケース |
+| judge model | 判定模型 | 判定モデル |
+| metric | 指标 | 指標 |
+| judgment condition | 判定条件 | 判定条件 |
+| reference answer | 参考答案 | 参照回答 |
+| success criteria | 成功标准 | 成功基準 |
+| evaluation workflow | 评测工作流 | 評価ワークフロー |
+| custom evaluator | 自定义评测器 | カスタム評価器 |
+| custom metric | 自定义指标 | カスタム指標 |
+| snippet | Snippet | スニペット |
+
 ## UI Labels
 
 ### Sidebar & Navigation
@@ -202,10 +245,14 @@
 | Home | 主页 | ホーム |
 | Studio | 工作室 | スタジオ |
 | Knowledge | 知识库 | ナレッジ |
-| Web apps | WEB APPS | Webアプリ |
+| Agents | Agents | Agents |
+| Dify agents | Dify Agent | Dify エージェント |
+| External agents | 外部 Agent | 外部エージェント |
+| Published apps | 已发布应用 | 公開済みアプリ |
 | Integrations | 集成 | 連携 |
 | Tools | 工具 | ツール |
 | Skills | Skills | Skills |
+| Contacts | 联系人 | Contacts |
 
 ### App Detail Tabs
 
@@ -215,6 +262,8 @@
 | Access Point | 访问入口 | アクセスポイント |
 | Monitoring | 监测 | 監視 |
 | Monitoring | 监控 | モニタリング |
+| Monitoring | 监测 | モニタリング |
+| Logs | 日志 | ログ |
 | Logs | 日志 | ログ |
 | Annotations | 标注 | 注釈 |
 
@@ -236,11 +285,14 @@
 | English | Chinese | Japanese |
 |:--------|:--------|:---------|
 | Title | 标题 | タイトル |
-| End User or Account | 用户或账户 | エンドユーザーまたはアカウント |
+| End user or account | 用户或账户 | エンドユーザーまたはアカウント |
 | User Rate | 用户反馈 | ユーザーレート |
 | Op. Rate | 管理员反馈 | 操作レート |
 | TRIGGER BY | 触发方式 | トリガー方法 |
 | Test With Params | 按此参数测试 | パラメータ付きテスト |
+| Export logs | 导出日志 | ログをエクスポート |
+| Export as CSV | 导出 CSV | CSV をエクスポート |
+| Last export | 上一次导出 | 前回のエクスポート |
 
 ### Knowledge Detail Tabs
 
@@ -248,6 +300,7 @@
 |:--------|:--------|:---------|
 | Documents | 文档 | ドキュメント |
 | API Access | 访问 API | API アクセス |
+| MCP Connector | MCP Connector | MCP Connector |
 | API Access | API 访问 | API アクセス |
 | API access | API 访问 | API アクセス |
 | Retrieval Testing | 召回测试 | 検索テスト |
@@ -260,7 +313,22 @@
 | English | Chinese | Japanese |
 |:--------|:--------|:---------|
 | My Account | 我的账户 | マイアカウント |
+| Account | 账户 | アカウント |
+| Personal access tokens | 个人访问令牌 | 個人アクセストークン |
+| Create token | 创建令牌 | トークンを作成 |
+| Expiration | 有效期 | 有効期間 |
+| Never | 永不 | 無期限 |
+| Resources | 资源 | リソース |
+| Manage workspaces | 管理工作空间 | ワークスペースの管理 |
+| All | 全部 | すべて |
+| Selected | 指定项 | 選択した項目 |
+| None | 无 | なし |
+| Authorize difyctl | 授权 difyctl | difyctl を認証 |
+| Authorize | 授权 | 認証する |
 | Members | 成员 | メンバー |
+| Invited | 已邀请 | 招待済み |
+| Resend invitation | 重新发送邀请 | 招待を再送信 |
+| Revoke invitation | 撤回邀请 | 招待を取り消す |
 | Model Provider | 模型供应商 | モデルプロバイダー |
 | Data Source | 数据来源 | データソース |
 | Custom Endpoint | 自定义端点 | カスタム API |
@@ -282,6 +350,7 @@
 | Usage Priority | 使用优先级 | 使用優先順位 |
 | API Key | API Key | API キー |
 | Add API Key | 添加 API 密钥 | API キーを追加 |
+| Channels | 渠道 | チャネル |
 
 ### Integrations Hub
 
@@ -311,7 +380,32 @@
 | Exclude selected | 排除选定 | 選択したものを除外する |
 | Only selected | 仅选定 | 選択されたもののみ |
 | Endpoints | API 端点 | エンドポイント |
-| Add API Key | 添加 API Key | APIキーを追加してください |
+| Add API key | 添加 API 密钥 | APIキーを追加 |
+| File Security Scan | 文件安全扫描 | ファイルセキュリティスキャン |
+| Add scanner | 添加扫描服务 | スキャナーを追加 |
+| Custom Endpoint | 自定义端点 | カスタム API |
+| Endpoint URL | 端点 URL | エンドポイント URL |
+| Test | 测试 | テスト |
+| Error | 异常 | エラー |
+
+### Channels
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Connect | 连接 | 接続 |
+| Replace | 替换 | 交換する |
+| Sync now | 立即同步 | 今すぐ同期 |
+| View details | 查看详情 | 詳細を見る |
+| Test connection | 测试连接 | 接続をテスト |
+| App credentials | 应用凭据 | アプリの認証情報 |
+| Configure callbacks | 配置回调 | コールバックを設定 |
+| Callback URL | 回调 URL | コールバック URL |
+| Save and continue | 保存并继续 | 保存して続行 |
+| Added | 新增 | 追加済み |
+| Not matched | 未匹配 | 一致なし |
+| Failed | 失败 | 失敗 |
+| Removed | 已移除 | 削除済み |
+| Skipped | 已跳过 | スキップ |
 
 ### Billing
 
@@ -322,6 +416,9 @@
 | Team | Team | Team |
 | Upgrade | 升级 | アップグレード |
 | Knowledge Data Storage | 知识库数据存储空间 | ナレッジベースのデータストレージ |
+| Knowledge Documents | 知识库文档数 | ナレッジドキュメント数 |
+| App Runs | 应用运行次数 | アプリ実行回数 |
+| App Request Rate Limit | 应用请求速率上限 | アプリのリクエスト上限 |
 
 ### App Type Selectors
 
@@ -349,6 +446,8 @@
 | Agent data capture | Agent 数据采集 | Agent データ収集 |
 | Capture content | 采集内容 | 内容を収集 |
 | Capture Agent internals | 采集 Agent 内部过程 | Agent の内部処理を収集 |
+| Tracing app performance | 追踪应用性能 | アプリのパフォーマンスの追跡 |
+| Authorize App content capture | 授权 App 正文采集 | App のコンテンツ収集を許可 |
 | Branding | 品牌设置 | ブランディング |
 | Custom Frontend | 自定义前端 | カスタムフロントエンド |
 
@@ -432,6 +531,9 @@
 | System Variables | 系统变量 | システム変数 |
 | Error Handling | 异常处理 | 例外処理 |
 | Fail Branch | 异常分支 | 例外分岐 |
+| Default Value | 默认值 | デフォルト値 |
+| None | 无 | 処理なし |
+| Output Variables | 输出变量 | 出力変数 |
 
 ### Collaboration
 
@@ -476,6 +578,9 @@
 | Low | 低 | 低 |
 | Upload Method | 上传方式 | アップロード方法 |
 | Upload Limit | 上传数量限制 | アップロード制限 |
+| Support File Types | 支持的文件类型 | サポートされたファイルタイプ |
+| Upload File Types | 上传文件类型 | アップロードされたファイルのタイプ |
+| Local Upload | 本地上传 | ローカル アップロード |
 
 ### Debug Controls
 
@@ -486,6 +591,9 @@
 | ReAct | ReAct | ReAct |
 | Agent Settings | Agent 设置 | エージェント設定 |
 | TRACING | 追踪 | 実行追跡 |
+| RESULT | 结果 | 結果 |
+| Start Run | 开始运行 | 実行開始 |
+| Restart | 重新开始 | リフレッシュ |
 
 ### Agent Node Config
 
@@ -496,7 +604,40 @@
 | Edit in Agents | 在 Agents 中编辑 | Agents で編集 |
 | Make a copy | 创建副本 | コピーを作成 |
 | New output | 新建输出 | 新しい出力 |
+| Start from Scratch | 从空白开始 | ゼロから始める |
 | Output Routes | 输出路由 | 出力ルート |
+| Insert | 插入 | 挿入 |
+| Continue agent session | 延续 Agent 会话 | Agent のセッションを継続 |
+| Required | 必填 | 必須 |
+| Show advanced options | 显示高级选项 | 詳細オプションを表示 |
+| Default | 默认值 | 既定値 |
+| Save to Agents | 保存到 Agents | Agents に保存 |
+
+### Human Input Node Config
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Recipients | 收件人 | 受信者 |
+| Initiator | 发起人 | 開始者 |
+| Message template | 消息模板 | メッセージテンプレート |
+| Insert Request URL | 插入请求 URL | リクエスト URL を挿入 |
+| Test message | 测试消息 | メッセージをテスト |
+| Test channel | 测试渠道 | テストチャネル |
+| Save and test | 保存并测试 | 保存してテスト |
+| Debug Mode | 调试模式 | デバッグモード |
+| Migrate now | 立即迁移 | 今すぐ移行 |
+| Form Content | 表单内容 | フォームコンテンツ |
+| Save Response As | 保存响应为 | レスポンスを次の名前で保存 |
+| Pre-populate Field | 预填充字段 | フィールドを事前入力 |
+| User Actions | 用户操作 | ユーザーアクション |
+
+### Loop Node Config
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Loop Variables | 循环变量 | ループ変数 |
+| Loop Termination Condition | 循环终止条件 | ループ終了条件 |
+| Maximum Loop Count | 最大循环次数 | 最大ループ回数 |
 
 ### Agent Configure
 
@@ -529,6 +670,55 @@
 | Knowledge | 知识 | ナレッジ |
 | Agent Knowledge Base | Agent 知识库 | Agent ナレッジベース |
 | Access URL | 访问 URL | アクセス URL |
+| Set limit | 设置上限 | 上限を設定 |
+| Call limit per run | 单次运行调用上限 | 1 回の実行あたりの呼び出し上限 |
+| Maximum calls | 最大调用次数 | 最大呼び出し回数 |
+| Not executed | 未执行 | 未実行 |
+
+### External Agents
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Connect external agent | 连接外部 Agent | 外部エージェントを接続 |
+| A2A endpoint | A2A 端点 | A2A エンドポイント |
+| Authentication | 身份验证 | 認証 |
+| Bearer token | Bearer token | Bearer トークン |
+| Token | Token | トークン |
+| Verify connection | 验证连接 | 接続を検証 |
+| Connection verified. Authentication was not exercised. | 连接已验证。此次未检验身份认证。 | 接続を検証しました。認証の確認は行われていません。 |
+| Could not verify the Agent Card. | 无法验证 Agent Card。 | Agent Card を検証できませんでした。 |
+| Save | 保存 | 保存 |
+| Overview | 概览 | 概要 |
+| Test agent | 测试 Agent | エージェントをテスト |
+| Task | 任务 | タスク |
+| Run test | 运行测试 | テストを実行 |
+| Result | 结果 | 結果 |
+| Stop test | 停止测试 | テストを停止 |
+| Manage agent | 管理 Agent | エージェントを管理 |
+| Disable agent | 停用 Agent | エージェントを無効化 |
+| Delete agent | 删除 Agent | エージェントを削除 |
+| Edit connection | 编辑连接 | 接続を編集 |
+| Connection verification | 连接验证 | 接続の検証 |
+| Check for updates | 检查更新 | 更新を確認 |
+| Edit info | 编辑信息 | 情報を編集 |
+| Tracing | 追踪 | トレース |
+| The agent did not return a trace for this test. | Agent 未返回此次测试的追踪。 | このテストのトレースはエージェントから返されませんでした。 |
+| Default input formats | 默认输入格式 | デフォルトの入力形式 |
+| Default output formats | 默认输出格式 | デフォルトの出力形式 |
+| Provider documentation | 提供商文档 | プロバイダーのドキュメント |
+| View documentation | 查看文档 | ドキュメントを表示 |
+| Calls | 调用次数 | 呼び出し数 |
+| Reported tokens | 已报告的 Token 数 | 報告されたトークン数 |
+| Average call duration | 平均调用时长 | 平均呼び出し時間 |
+| Token reporting coverage | Token 报告覆盖率 | トークン使用量の報告率 |
+| External | 外部 | 外部 |
+| Also connect {{count}} other unconnected nodes | 同时连接另外 {{count}} 个未连接的节点 | 未接続の他の {{count}} 個のノードも接続する |
+| External agent wait limit | 外部 Agent 等待时限 | 外部エージェントの待機上限 |
+| Wait limit | 等待时限 | 待機上限 |
+| End waiting | 结束等待 | 待機を終了 |
+| Request cancellation | 请求取消 | キャンセルを要求 |
+| Cancel and retry | 取消并重试 | キャンセルして再試行 |
+| Max retries | 最大重试次数 | 最大再試行回数 |
 
 ### Question Classifier Node Config
 
@@ -581,6 +771,37 @@
 | Multimodal | 多模态 | マルチモーダル |
 | TOP K | Top K | トップ K |
 | Fast | 快速 | 高速 |
+| Personal agents | 个人 Agent | 個人エージェント |
+| File security scan | 文件安全扫描 | ファイルセキュリティスキャン |
+| Scanner | 扫描服务 | スキャナー |
+| When the scanner is unavailable | 扫描服务不可用时 | スキャナーが利用できない場合 |
+| When a file cannot be scanned (encrypted or too large) | 文件无法扫描时（已加密或过大） | ファイルをスキャンできない場合（暗号化されている、またはサイズが大きすぎる） |
+| Block files | 拦截文件 | ファイルをブロック |
+| Allow files | 放行文件 | ファイルを許可 |
+
+### Tidy
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Tidy | 内容体检 | コンテンツ診断 |
+| Enable Tidy | 开启内容体检 | コンテンツ診断を有効にする |
+| Detect factual conflicts | 检测事实冲突 | 事実の矛盾を検出 |
+| Copies & overlap | 重复与近似 | 重複・類似 |
+| Possible conflict | 可能存在冲突 | 矛盾の可能性 |
+| Use this statement | 采用这一篇的说法 | この記述を採用 |
+| Dismissed | 已忽略 | 無視済み |
+| Reviewed | 已确认 | 確認済み |
+
+### MCP Connector
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| MCP Connector | MCP Connector | MCP Connector |
+| My connections | 我的连接 | 自分の接続 |
+| Create connection token | 创建连接令牌 | 接続トークンを作成 |
+| Workspace access | 工作空间访问权限 | ワークスペースのアクセス |
+| Allow members to connect personal agents | 允许成员连接个人 Agent | メンバーによる個人エージェントの接続を許可 |
+| Member connections | 成员连接 | メンバーの接続 |
 
 ### Chunking Mode Labels
 
@@ -639,6 +860,56 @@
 |:--------|:--------|:---------|
 | Chunking Setting | 分段模式 | チャンキングモード |
 | Custom | 自定义 | カスタム |
+
+### Evaluation
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Evaluation | 评测 | Evaluation |
+| Evaluation | 评估 | 評価 |
+| Evaluation Framework | 判定框架 | 評価フレームワーク |
+| Judge Model | 判定模型 | Judge Model |
+| Add Metric | 添加指标 | Add Metric |
+| Custom metrics | 自定义指标 | Custom metrics |
+| Variable Mapping | 变量映射 | Variable Mapping |
+| Judgment Conditions | 判定条件 | Judgment Conditions |
+| Add Condition | 添加条件 | Add Condition |
+| Input Fields | 输入字段 | Input Fields |
+| Download XLSX Template | 下载测试集模版 | Download XLSX Template |
+| Upload & Run Test | 上传并运行测试 | Upload & Run Test |
+| Run Test | 运行测试 | Run Test |
+| Test History | 测试历史 | Test History |
+| Test Details | 测试详情 | Test Details |
+| Export | 导出 | Export |
+| Cancel run | 取消任务 | Cancel run |
+| Retry run | 重试任务 | Retry run |
+| Download result | 下载结果文件 | Download result |
+| Download test file | 下载测试文件 | Download test file |
+| Publish as Evaluation Workflow | 发布为评测工作流 | 評価ワークフローとして公開 |
+| Switch to Evaluation Workflow | 切换为评测工作流 | 評価ワークフローに切り替える |
+| Switch to Standard Workflow | 切换为标准工作流 | 標準ワークフローに切り替える |
+| Records | 记录 | 記録 |
+| AND | 且 | AND |
+| OR | 或 | OR |
+| Number | 数值 | Number |
+| Boolean | 布尔 | Boolean |
+| String | 文本 | String |
+
+### Evaluation Run Status Labels
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| Pending | 等待中 | Pending |
+| Running | 运行中 | Running |
+| Completed | 已完成 | Completed |
+| Failed | 失败 | Failed |
+| Cancelled | 已取消 | Cancelled |
+
+### LLM Node Config
+
+| English | Chinese | Japanese |
+|:--------|:--------|:---------|
+| context | 上下文 | コンテキスト |
 
 ## General Guidelines
 

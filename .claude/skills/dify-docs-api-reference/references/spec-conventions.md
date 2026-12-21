@@ -29,12 +29,14 @@ Imperative verb, Title Case, verb-object order (`Upload File`, not `File Upload`
 | `List` | GET | Collection (paginated array) |
 | `Download` | GET | Binary file content |
 | `Create` | POST | New persistent resource |
+| `Preview` | POST | Show what an operation would do, changing nothing |
 | `Send` | POST | Message or request dispatch |
 | `Submit` | POST | Feedback or input on existing resource |
 | `Upload` | POST | File upload |
 | `Convert` | POST | Format transformation |
 | `Run` | POST | Execute workflow or process |
 | `Stop` | POST | Halt running task |
+| `Cancel` | POST/DELETE | Withdraw a background task or job, pending or running |
 | `Configure` | POST | Enable/disable setting |
 | `Rename` | POST | Rename existing resource |
 | `Update` | PUT/PATCH | Modify fields on existing resource |
@@ -65,10 +67,11 @@ A developer arrives with a task; each operation answers, in order: what does thi
 - **Must add value.** `"Session identifier."` is a label, not a description. Write `"The \`user\` identifier provided in API requests."`
 - **Concepts live in guides; operations link.** Never re-explain auth, SSE parsing, or end-user identity inline — one clause plus the guide link: [Get Started](/en/api-reference/guides/get-started), [SSE Streaming](/en/api-reference/guides/streaming), [End User Identity](/en/api-reference/guides/end-user-identity), [Human Input Flow](/en/api-reference/guides/human-input-flow), [Errors](/en/api-reference/guides/errors).
 - **Terminology consistency.** All user-facing text within a spec uses one term per concept: "chunk" not "segment", "knowledge base" not "dataset". Code-derived names (paths, field names, schema names) stay as-is.
+- **No release numbers.** The spec describes the current release for Community Edition and Dify Cloud readers alike. Where the two behave differently, name the product (Dify Cloud, self-hosted Dify), never a version, and remove the difference once the next Community Edition release closes it.
 - **Nullable/conditional fields.** Explain when the field is present or `null`.
 - **Backtick all values**: literal values, field names, code references.
 - **Space between numbers and units**: `100 s`, `15 MB`, not `100s`, `15MB`.
-- **One concern per paragraph.** Split multi-concern text with `\n\n`, and turn enumerations (operator sets, event lists, mode choices) into bullets. Inline code renders as chips wider than its character count, so code-dense text crowds a paragraph sooner than prose does. This holds for every `description`: endpoint, parameter, response, schema field, and shared components (`securitySchemes` renders on every page).
+- **One concern per paragraph.** Split multi-concern text with `\n\n`, and turn enumerations (operator sets, event lists, mode choices) into bullets. A paragraph or list item keeps to the style guide's limit of about three rendered lines, four at most. Inline code renders as chips wider than its character count, so count a code span at about one and a half times its length; code-dense text reaches the limit sooner than prose does. This holds for every `description`: endpoint, parameter, response, schema field, and shared components (`securitySchemes` renders on every page).
 - **No spaces around em dashes** (`early—HTTP`, never `early — HTTP`); choose other marks as formatting guide § Punctuation says.
 
 ### Endpoint vs parameter descriptions

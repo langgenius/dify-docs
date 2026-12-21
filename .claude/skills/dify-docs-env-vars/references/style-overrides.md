@@ -6,7 +6,7 @@ Rules specific to env var documentation. They override or extend the shared styl
 
 - Use `(empty)` for empty-string defaults, not `""` or blank.
 - For empty defaults with a fallback: `(empty; falls back to X)` or `(empty; defaults to X)`.
-- Never include real or example secret keys — GitHub push protection blocks `sk-*` patterns. Use descriptions like `(pre-filled in .env.example; must be replaced for production)`.
+- Never include real or example secret keys — GitHub push protection blocks `sk-*` patterns. Use descriptions like `(development key in the bundled defaults; must be replaced for production)`.
 - Add an `Example:` line only when the default is empty (it shows what to set); omit it for concrete defaults, which already show the format (e.g., `TRIGGER_URL`, `SERVER_CONSOLE_API_URL`).
 - Segment long descriptions at semantic boundaries with `<br/><br/>` — what it does / behavior detail / when to change it. A description running past roughly two sentences usually needs a break (formatting-guide § Tables carries the cell-break mechanics).
 
@@ -21,7 +21,7 @@ Rules specific to env var documentation. They override or extend the shared styl
 - **Keep**: "URL-encoded in the connection string, so `@`, `:`, `%` are safe to use", "HMAC-SHA256", "Requires Milvus >= 2.5.0", "Falls back to `CONSOLE_API_URL`"
 - **Remove**: "Dify's storage dispatcher lazily imports the selected backend", "Sends POST to /v1/sandbox/run with X-Api-Key header"
 
-**No specific recommended values for tuning parameters.** For numeric tuning parameters without clear boundaries (connection pool sizes, worker counts, timeouts, buffer sizes), do not prescribe values. Describe the symptom that indicates the value needs changing: "If you experience connection rejections under load, try increasing this value." Exception: when a value has a well-established recommendation (e.g., PostgreSQL `shared_buffers` = 25% of RAM), include it with a reference link.
+**No specific recommended values for tuning parameters.** For numeric tuning parameters without clear boundaries (connection pool sizes, worker counts, timeouts, buffer sizes), do not prescribe values. Describe the symptom that indicates the value needs changing: "If you experience connection rejections under load, try increasing this value." Exception: when a value has a well-established recommendation (e.g., PostgreSQL `shared_buffers` = 25% of RAM), include it with a reference link. Leave the symptom out when the description already implies it: a row that says it caps how many tool calls are saved doesn't also need "Raise it when the saved calls stop at this many."
 
 ## Description anti-patterns
 

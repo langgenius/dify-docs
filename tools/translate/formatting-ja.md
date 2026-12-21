@@ -181,15 +181,51 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 **Exception:** Pages whose frontmatter sets `mode: "custom"` or `mode: "frame"` (the chrome-less landing pages: `home.mdx`, the two `use-dify/getting-started/introduction.mdx` pages, and `self-host/deploy/overview.mdx`) carry no disclaimer. Do not add one when creating or updating these pages.
 
-## Enterprise Tip Callouts
+## Plan Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+A plan `<Tip>` on a Cloud page (`writing-guides/style-guide.md` § Paid Feature Callouts) ends with a sentence that points to the pricing page, not a bare 詳細 link, which reads as a word-for-word "Learn more." Keep the plan names in English, as plain text:
 
 ```mdx
 <Tip>
-Dify Enterprise では、…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
+…は Professional と Team で利用できます。詳しくは [料金プラン](https://dify.ai/jp/pricing) を参照してください。
 </Tip>
 ```
+
+## Enterprise Tip Callouts
+
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Japanese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/ja/`:
+
+```mdx
+<Tip>
+Dify Enterprise では、[…](https://enterprise-docs.dify.ai/ja/…)…できます。詳しくは [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。
+</Tip>
+```
+
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: [Dify Cloud の料金](https://dify.ai/ja/pricing) を確認するか、Dify Enterprise については [営業担当](https://share-na2.hsforms.com/176RpklY3TLeHo6qmuAdRKQ40s9fk) までお問い合わせください。 When the Sandbox plan includes the capability: [Dify Cloud で無料で試せます](https://cloud.dify.ai)。
+
+## Who Can Do This? Blocks
+
+The permission block (`writing-guides/style-guide.md` § Permission Requirements) has a standard Japanese rendering. The label is a noun phrase, the form Japanese help sites use for this cue, and the block answers it with です:
+
+```mdx
+<Callout icon="user-lock" className="who-can">
+<span className="who-can-title">この操作を実行できるユーザー</span> オーナー、管理者、エディターです。
+</Callout>
+```
+
+| English | Japanese |
+|:--------|:---------|
+| The Owner, Admins, and Editors. | オーナー、管理者、エディターです。 |
+| The Owner, Admins, and the Editor who created the app. | オーナー、管理者、アプリを作成したエディターです。 |
+| The Owner and Admins, or anyone else with the `<Permission>` permission. | オーナーと管理者、および `<権限>` 権限を持つその他のメンバーです。 |
+| …, or anyone else with the `<Permission>` permission on the app. | …、およびアプリに対する `<権限>` 権限を持つその他のメンバーです。 |
+| …, or anyone else with both `<A>` and `<B>`. | …、および `<A>` と `<B>` の両方の権限を持つその他のメンバーです。 |
+| …, or anyone else with all of these permissions: | …、および次の権限をすべて持つその他のメンバーです。 |
+| Opening a run's details also needs `Create apps`. | 実行の詳細を開くには、`アプリを作成` 権限も必要です。 |
+
+Role names follow the glossary on Community Edition and Dify Cloud pages (エディター for Editor) and the Enterprise glossary on Enterprise pages from 3.11.x (編集者). Permission names are the console's Japanese labels in inline code.
+
+A task's first action follows the English form (style guide § Patterns to Use, **Location-first instructions**): 「<画面> で **<項目>** をクリックします。」, or 「<画面> で **A** > **B** をクリックします。」 for a path. The surfaces are **<ナビゲーションのラベル>** で, アプリで, ナレッジベースで, and **設定** で, as in 「**連携** で **ツールプラグイン** をクリックします。」 Use the navigation's label, which can differ from the page heading: the navigation says 連携 where the Integrations page heading says 統合. For the verbs, use クリック for click, 選択 for select, チェックを外す for clear, 移動 for go to, オンにする and オフにする for turn on and turn off, and ダイアログ for dialog.
 
 ## Translatable Elements
 

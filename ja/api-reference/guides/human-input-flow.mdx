@@ -10,6 +10,15 @@ description: 一時停止中の人間の入力フォームを API で扱うエ�
 
 各エンドポイントのリファレンスは [人間の入力 API](/ja/api-reference/human-input/get-human-input-form) を参照してください。
 
+## API で扱えるフォーム
+
+アプリでフォームを扱うには、人間の入力ノードが、実行を開始したエンドユーザーにフォームを送る必要があります。
+
+- **旧バージョンの人間の入力ノード**：Web アプリ配信が有効になっている
+- **新しい人間の入力ノード**：受信者に **開始者** が含まれている
+
+それ以外のフォームでは、`form_token` は `null` になります。ほかの受信者に送られたトークンを使うと、404 `not_found` が返ります。
+
 ## フロー
 
 以下のフローは Workflow アプリと Chatflow アプリの両方に共通します。両者は手順 1 のエントリエンドポイントだけが異なります。
@@ -18,16 +27,26 @@ description: 一時停止中の人間の入力フォームを API で扱うエ�
   <Step title="アプリをストリーミングモードで起動">
 
     1. Workflow アプリは [ワークフローを実行](/ja/api-reference/workflow-runs/run-workflow) を、Chatflow アプリは [チャットメッセージを送信](/ja/api-reference/chat-messages/send-chat-message) を呼び出します。その際、エンドユーザーの `user` 識別子を渡します。
-    2. SSE ストリームで `human_input_required` イベントを監視し、その `form_token` を取得します。
+    2. SSE ストリームで `human_input_required` イベントを監視し、その `form_token` を取得します。手順 5 で監視を再開する場合に備えて、`workflow_run_id` も保持しておきます。
 
-        `form_token` が `null` の場合、フォームは Web アプリで配信されていません。API が操作できるのは Web アプリ配信のフォームだけです。フォームの配信方法は `approval_channels` に含まれます。手順 5 に進んで受信者の回答を待つか、[実行を停止](#一時停止中の実行を停止) してください。
+        `form_token` が `null` の場合、ノードはフォームを [エンドユーザーに送っていません](#api-で扱えるフォーム)。ほかの受信者がメール、IM、または Dify コンソールで回答します。手順 5 に進んで回答を待つか、[実行を停止](#一時停止中の実行を停止) してください。
 
-        `human_input_required` イベントには実行の `workflow_run_id` も含まれます。手順 5 で監視を再開する必要がある場合に備えて、保持しておきます。
+        `form_token` を取得する前にストリームが切断された場合は、[ワークフローイベントをストリーム](/ja/api-reference/workflow-runs/stream-workflow-events) で再接続します。その際、先に届いた `workflow_started` イベントの `workflow_run_id` と、実行を開始したときと同じ `user` を指定します。`include_state_snapshot=true` も付けてください。新しいストリームは、回答待ちの各フォームの `human_input_required` イベントを、同じ `form_token` のまま再送します。
   </Step>
   <Step title="フォーム定義を取得">
-    `form_token` を指定して [人間の入力フォームを取得](/ja/api-reference/human-input/get-human-input-form) エンドポイントを呼び出します。レスポンスにはレンダリング済みの Markdown、入力フィールド定義、利用可能なアクション、事前入力済みのデフォルト値が含まれます。`expiration_time` を過ぎると、フォームは送信できなくなります。フォームを受信者に表示します。
+    `form_token` を指定して [人間の入力フォームを取得](/ja/api-reference/human-input/get-human-input-form) エンドポイントを呼び出し、受信者にフォームを表示します。`form_content` はフォームの Markdown 本文、`inputs` はフィールド、`user_actions` はボタンです。各フィールドは、本文中の対応するプレースホルダー `{{#$output.<output_variable_name>#}}` の位置に配置します。
 
-    フォームが送信前に期限切れになった場合、一時停止中の実行はノードに設定されたタイムアウト動作に従います。再開後のストリームには `human_input_form_filled` ではなく `human_input_form_timeout` が含まれます。
+    `paragraph` フィールドに事前入力するときは、その `default` を確認します。
+
+    - **`default` が `null`**：フィールドは空のままにします。
+    - **`default.type` が `constant`**：`default.value` を事前入力します。
+    - **`default.type` が `variable`**：`resolved_default_values[output_variable_name]` を事前入力します。これは今回の実行で Dify が解決した値です。空またはキーがない場合は、フィールドを空のままにします。
+
+    `select` フィールドには、`option_source.value` の選択肢を表示します。変数から取得する選択肢は、Dify があらかじめ解決しています。
+
+    `default.selector` と `option_source.selector` は非推奨のため、無視してください。
+
+    `expiration_time` までにフォームが送信されない場合、一時停止中の実行はノードに設定されたタイムアウト動作に従います。この場合、再開後のストリームには `human_input_form_filled` ではなく `human_input_form_timeout` が含まれます。
   </Step>
   <Step title="（ファイル入力時のみ）ローカルファイルをアップロード">
     受信者が `file` または `file-list` 入力にローカルファイルを添付する場合は、[ファイルをアップロード](/ja/api-reference/files/upload-file) で先にアップロードします。このエンドポイントは `id` を返すので、送信時に `upload_file_id` として参照します。実行、アップロード、送信の各呼び出しで一貫した `user` を使用してください（[エンドユーザーの識別](/ja/api-reference/guides/end-user-identity) を参照）。
@@ -48,7 +67,7 @@ description: 一時停止中の人間の入力フォームを API で扱うエ�
 
     再開後のストリームには、送信を確認する `human_input_form_filled`（フォームが期限切れの場合は `human_input_form_timeout`）が含まれます。その後は一時停止しなかった実行と同じように、残りのノードイベントを完了までストリーミングします。
 
-    実行済みノードのステータスを先に再送するには、`include_state_snapshot=true` を付けます。ワークフローに人間の入力ノードが複数連続する場合、ストリームはデフォルトで一時停止のたびに閉じます。`continue_on_pause=true` を渡すと、1 つのストリームですべての一時停止をまたいで接続を維持できます。
+    ワークフローに人間の入力ノードが複数連続する場合、ストリームはデフォルトで一時停止のたびに閉じます。`continue_on_pause=true` を渡すと、1 つのストリームですべての一時停止をまたいで接続を維持できます。
   </Step>
 </Steps>
 
@@ -74,10 +93,6 @@ description: 一時停止中の人間の入力フォームを API で扱うエ�
   受信者からのフィードバックが伴うインタラクティブなフォームでは、事前アップロードのパターンを推奨します。完全に自動化されたインテグレーションで、誰も再入力を待たされない場合のみ、インラインのトレードオフが見合います。
 </Tip>
 
-## 配信方法の前提
-
-人間の入力 API は、人間の入力ノードで Web アプリ配信方法が設定されたフォームのみを対象とします。メール配信のみのフォームは、API に `form_token` を公開しません。
-
 ## 例：ファイル添付付きの送信
 
 このフォームには、`feedback` 段落入力、`attachments` ファイルリスト入力、`approve` / `reject` アクションがあるものとします。
@@ -93,7 +108,7 @@ description: 一時停止中の人間の入力フォームを API で扱うエ�
 
     ```json
     {
-      "form_content": "ドラフトを確認し、承認または修正を依頼してください。",
+      "form_content": "ドラフトを確認し、承認または修正を依頼してください。\n\n{{#$output.feedback#}}\n\n補足ファイルがあれば添付してください：\n\n{{#$output.attachments#}}",
       "inputs": [
         {
           "type": "paragraph",

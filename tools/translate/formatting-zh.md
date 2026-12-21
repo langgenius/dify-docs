@@ -147,13 +147,39 @@ Keep the disclaimer regardless of whether the page has been human-reviewed. The 
 
 ## Enterprise Tip Callouts
 
-The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English and keep the contact-sales URL unchanged:
+The paid-feature `<Tip>` pattern (`writing-guides/style-guide.md` § Paid Feature Callouts) has a standard Chinese rendering. Keep "Dify Enterprise" in English, keep the contact-sales URL unchanged, and link the words that name the capability to the Enterprise docs page under `/zh/`:
 
 ```mdx
 <Tip>
-在 Dify Enterprise 中，你可以…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
+在 Dify Enterprise 中，你可以 [某项能力](https://enterprise-docs.dify.ai/zh/…)…。如需了解更多，请 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk)。
 </Tip>
 ```
+
+When the Tip also names Dify Cloud, the close covers both products. With paid Cloud plans only: 可查看 [Dify Cloud 价格](https://dify.ai/zh/pricing)，或 [联系销售](https://share-na2.hsforms.com/1O3Rajx4URXm88UzneXYpCw40s9fk) 了解 Dify Enterprise。 When the Sandbox plan includes the capability: 可 [在 Dify Cloud 上免费试用](https://cloud.dify.ai)。
+
+## Who Can Do This? Blocks
+
+The permission block (`writing-guides/style-guide.md` § Permission Requirements) has a standard Chinese rendering. The label is a question, as in English:
+
+```mdx
+<Callout icon="user-lock" className="who-can">
+<span className="who-can-title">谁可以执行此操作？</span> 所有者、管理员和编辑者。
+</Callout>
+```
+
+| English | Chinese |
+|:--------|:--------|
+| The Owner, Admins, and Editors. | 所有者、管理员和编辑者。 |
+| The Owner, Admins, and the Editor who created the app. | 所有者、管理员，以及创建该应用的编辑者。 |
+| The Owner and Admins, or anyone else with the `<Permission>` permission. | 所有者和管理者，以及其他拥有 `<权限>` 权限的成员。 |
+| …, or anyone else with the `<Permission>` permission on the app. | …，以及其他对该应用拥有 `<权限>` 权限的成员。 |
+| …, or anyone else with both `<A>` and `<B>`. | …，以及其他同时拥有 `<A>` 和 `<B>` 权限的成员。 |
+| …, or anyone else with all of these permissions: | …，以及其他同时拥有以下全部权限的成员： |
+| Opening a run's details also needs `Create apps`. | 打开运行详情还需要 `创建应用` 权限。 |
+
+Write "or anyone else" as 以及其他…的成员, not 或: the sentence lists everyone who can act, and 或 reads as a choice between them. Role names follow the glossary on Community Edition and Dify Cloud pages (管理员 for Admin) and the Enterprise glossary on Enterprise pages from 3.11.x (管理者). Permission names are the console's Chinese labels in inline code.
+
+A task's first action follows the English form (style guide § Patterns to Use, **Location-first instructions**): 「在 <界面> 中，点击 **<项>**。」, or 「在 <界面> 中，点击 **A** > **B**。」 for a path. The surfaces are 在 **<导航标签>** 中, 在应用中, 在知识库中, and 在 **设置** 中, as in 「在 **集成** 中，点击 **工具插件**。」 For the verbs, use 点击 for click, 选择 for select, 取消勾选 for clear, 前往 for go to, 开启 and 关闭 for turn on and turn off, and 弹窗 for dialog.
 
 ## Translatable Elements
 
@@ -253,7 +279,7 @@ Chinese that reads as translated from English loses the reader's trust before th
 - Essay scaffolding carried over from English connectives (换言之、值得注意的是、综上所述、不仅…而且): cut them, because Chinese prose moves without announcing its moves.
 - Rigid 不是…而是… stacks used to contrast every pair of ideas. One is fine; a series reads as a template.
 - Nominalized abstractions (单位生产时间、结构性超出) in place of a plain verb: say what happens, with a concrete verb.
-- 破折号 (——) as sentence punctuation. Use a full-width comma, colon, or parentheses; en dashes stay only in number and date ranges (140–205).
+- 破折号 (——) as sentence punctuation. Use a full-width comma, colon, or parentheses. Number and date ranges take 「～」, as [Numbers](#numbers) says.
 - Sentence after sentence in the same parallel shape. Vary the rhythm.
 
 Full-width punctuation between Chinese clauses (，。：；！？（）「」) is covered under Punctuation above.

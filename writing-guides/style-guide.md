@@ -54,14 +54,14 @@ It's the same split as hiring someone: you choose a person for what they can do,
 
 The second gives the reader a way to think, not a data model. The split gets names a builder will use, one analogy carries it, and the close tells them what a good result needs from them. The end-user fact, true and verified, is left for the task page, where the reader who would ask is.
 
-**A task.** The facts: the **Agents** page has a **Create** button with two options, **Create from Blank** and **Import DSL file**; the create dialog has a required name and optional role and description; a new agent opens in **Configure**; a DSL import carries neither skills nor files.
+**A task.** The facts: the **Agents** page has a **Create** button with two options, **Create from Blank** and **Import App**; the create dialog has a required name and optional role and description; a new agent opens in **Configure**; a DSL import carries neither skills nor files.
 
 Transcribed:
 
 ```mdx
 ## Create an Agent
 
-The **Agents** page has a **Create** button with two options: **Create from Blank** and **Import DSL file**. **Create from Blank** opens a dialog with a name field, an optional role field, and an optional description field. After creation, the agent opens on the **Configure** tab. **Import DSL file** creates an agent from a DSL file. Skills and files are not included in the import.
+The **Agents** page has a **Create** button with two options: **Create from Blank** and **Import App**. **Create from Blank** opens a dialog with a name field, an optional role field, and an optional description field. After creation, the agent opens on the **Configure** tab. **Import App** creates an agent from a DSL file. Skills and files are not included in the import.
 ```
 
 Written:
@@ -69,9 +69,9 @@ Written:
 ```mdx
 ## Create an Agent
 
-From **Agents**, click **Create** > **Create from Blank** and give the agent a name; optionally add a role such as *Research Assistant* and a description. Then you shape everything else in **Configure**.
+In **Agents**, click **Create** > **Create from Blank** and give the agent a name; optionally add a role such as *Research Assistant* and a description. Then you shape everything else in **Configure**.
 
-To create an agent from a shared DSL file, choose **Import DSL file**. Skills and files aren't included, so add them after importing.
+To create an agent from a shared DSL file, click **Create** > **Import App**. Skills and files aren't included, so add them after importing.
 ```
 
 One sentence carries the whole action, its location, and where it lands. The dialog's fields are not described, because the reader is looking at them. The one fact kept from the import path is the one with a cost, and it arrives as the next thing to do. Both versions are correct; only the second is finished.
@@ -94,6 +94,7 @@ A judgment the reader makes comes before the action it governs. A step that ends
 | Copies the same operation for their language or tool | `<CodeGroup>` | Each variant does the same thing; different procedures are tabs. |
 | Copies a command, a value, or a file | A code block | Put each command at the step where the reader runs it. |
 | Meets something only some readers need, or a trap no reader may miss | A callout, typed per the [Formatting Guide](./formatting-guide.md#callouts) | See [Callouts](#callouts). |
+| Needs to know whether they can do the task | A **Who can do this?** block | Before the task's steps; see [Permission Requirements](#permission-requirements). |
 | Needs it only in a specific situation: a troubleshooting entry, a FAQ, an optional deep dive | `<Accordion>`, or `<AccordionGroup>` for a set, titled by the symptom or question | The title lets the reader decide without opening it; never hide a step, a warning, or anything every reader needs. |
 | May not know a term the page uses | A `<Tooltip>` on the term | It shows only on hover, so it holds a definition, never something the reader needs to act. |
 | Looks up the fields of a request, a response, or a schema | `<ParamField>` or `<ResponseField>`, with `<Expandable>` for nested fields | Reference pages only; a guide page uses a table. |
@@ -113,7 +114,7 @@ A section has a main line: what every reader needs, in the order they act on it.
 - **Asides**: context only some readers need, an optional shortcut, a condition that applies to some deployments or plans, or a setting that enables what the section describes. Without a callout, an aside either interrupts the main line or gets cut from a page whose reader needed it.
 - **Traps**: what no reader may miss. A limit the reader needs before acting goes at the start of the section; a fact that contradicts what the interface implies, such as an API-started run labeled WebApp, or one that protects the reader's data or time, such as a download that expires, goes where it applies, even inside a list item.
 
-A step every reader takes, or a condition that decides which way the reader goes, is the main line and stays out of callouts. Callouts stacked one after another mean the main line around them needs reshaping.
+A step every reader takes, or a condition that decides which way the reader goes, is the main line and stays out of callouts. Callouts stacked one after another mean the main line around them needs reshaping. Permission requirements are neither kind: they have their own block, described in [Permission Requirements](#permission-requirements).
 
 ### An Example
 
@@ -171,7 +172,7 @@ Express ideas clearly and concisely. Every sentence should add value. Cut unnece
 
 Choose precision when it prevents confusion. A specific, descriptive term is better than a shorthand that assumes shared context with the reader.
 
-A paragraph carries one idea. Mintlify's content column is narrow, so a paragraph that runs past a few lines renders as a block readers skip; break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
+A paragraph carries one idea. Mintlify's content column is narrow, about 75 characters a line, so a paragraph that runs past three lines renders as a block readers skip; four lines is the most a paragraph should take. Break it where the reader's question changes, typically where setup turns to payoff or problem to solution. Shorten by leaving things out, never by packing more into each sentence.
 
 ## Images
 
@@ -194,42 +195,58 @@ For the mechanics of image syntax, alt text, captions, and storage, see the [For
 
 ## Paid Feature Callouts
 
-Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). The Enterprise `<Tip>` appears on self-host pages, and on Cloud pages where Dify Enterprise goes beyond what Cloud offers. A Cloud page can carry both: badges for what a plan gates, the Tip for what only Enterprise adds.
+Each product copy has its own pattern. Plan badges appear only in the Cloud copy (`en/cloud/`). On self-host pages, the Enterprise and Cloud Tip names Dify Enterprise, Dify Cloud, or both; on Cloud pages it names Enterprise, where Enterprise goes beyond what Cloud offers. A Cloud page can carry both: plan badges for what a plan gates, the Tip for what only Enterprise adds.
 
 ### Cloud pages: plan badges
 
 - `<Badge color="blue">Professional</Badge>`
 - `<Badge color="blue">Team</Badge>`
 
-Pick one of three placements based on the scope of the gated feature.
+In a heading or a sentence, use the badges. Inside a callout, name the plans in plain text: the callout already sets the sentence apart, and badges inside it only add visual noise.
 
-**1. Whole section is the paid feature.** Place the badges inline with the section heading. No additional callout needed.
+Pick one of four placements based on the scope of the gated feature.
+
+**1. Whole page is the paid feature.** Place a `<Tip>` after the page's opening paragraphs. State the subject explicitly.
+
+```mdx
+<Tip>
+Evaluations are available on Professional and Team. [Learn more](https://dify.ai/pricing).
+</Tip>
+```
+
+**2. Whole section is the paid feature.** Place the badges inline with the section heading. No additional callout needed.
 
 ```mdx
 ## Spread Requests Across Keys with Load Balancing <Badge color="blue">Professional</Badge> <Badge color="blue">Team</Badge>
 ```
 
-**2. Paid feature is one item within a section that also covers standard features.** Place the `<Info>` callout AFTER the target paragraph (not before, where it would be ambiguous). State the subject explicitly.
+**3. Paid feature is one item within a section that also covers standard features.** Place a `<Tip>` AFTER the target paragraph (not before, where it would be ambiguous). State the subject explicitly.
 
 ```mdx
 Add one chunk or batch-add several. For documents chunked in Parent-child mode, both parent and child chunks can be added.
 
-<Info>
-Adding chunks is available on <Badge color="blue">Professional</Badge> and <Badge color="blue">Team</Badge>. [Learn more](https://dify.ai/pricing).
-</Info>
+<Tip>
+Adding chunks is available on Professional and Team. [Learn more](https://dify.ai/pricing).
+</Tip>
 ```
 
-**3. Paid feature mentioned in body prose alongside standard features.** Use inline badges directly in the sentence.
+**4. Paid feature mentioned in body prose alongside standard features.** Use inline badges directly in the sentence.
 
 ```mdx
 Unlimited log retention is available on <Badge color="blue">Professional</Badge> and <Badge color="blue">Team</Badge> for the duration of the active subscription. [Learn more](https://dify.ai/pricing).
 ```
 
-### Enterprise Tip
+### Enterprise and Cloud Tips
 
-Where a Community Edition or Cloud capability ends and Dify Enterprise extends it, add a `<Tip>` at that point. It names a different product, not the reader's own, so it is not an audience restatement. Link **Contact sales** to the sales form for the page's language, never to the pricing page, the Enterprise docs, or a webapp. Do not add Enterprise mentions where the reader's edition isn't restricted, and no orphan headings for Enterprise-only features.
+Add a `<Tip>` where the reader would want to know that a product they aren't using does more: where a Community Edition or Cloud capability ends and Dify Enterprise extends it, or where the reader's task has a better way in Dify Enterprise or Dify Cloud. Weigh each case on its own. The Tip names a different product, not the reader's own, so it is not an audience restatement. Don't add one where the reader's own edition already does the job, and no orphan headings for features only another product has.
+
+Name only the products that ship the capability: Dify Enterprise, Dify Cloud, or both. Put the link on the words that name the capability, not in a sentence of its own, and point it to the Enterprise docs page for the capability, in the page's language and without its version folder, as in `https://enterprise-docs.dify.ai/en/administer/sso/introduction`: the site redirects that address to the current version, so the link follows each Enterprise release. Don't link a Cloud docs page from a self-host page, because navigation stays within the reader's product. Where the Enterprise docs have no page for the capability, leave the words unlinked.
+
+Close with a way on for each product the Tip names. For Dify Enterprise, **Contact sales**, linked to the sales form for the page's language, never to the pricing page or a webapp. For Dify Cloud, a free trial at `https://cloud.dify.ai` when the Sandbox plan includes the capability, or the pricing page when only paid plans do.
 
 On a Cloud page, add the Tip only where Enterprise does something no Cloud plan does, such as running an app in separate environments. Where a paid Cloud plan covers it, the plan badges are enough.
+
+Outside these Tips, Enterprise appears in one place: its card in the home page's **Choose How You Run Dify** section, because that section is where the reader picks how to run Dify, and Enterprise is one of the answers.
 
 | Language | Sales form link |
 |:---------|:----------------|
@@ -239,17 +256,61 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 ```mdx
 <Tip>
-  On Dify Enterprise, you can sign in with OAuth or SAML single sign-on instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
+  On Dify Enterprise, you can sign in with [OAuth or SAML single sign-on](https://enterprise-docs.dify.ai/en/administer/sso/introduction) instead of a password. [Contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) to learn more.
 </Tip>
 ```
 
+```mdx
+<Tip>
+  On Dify Cloud (Professional and Team plans) and Dify Enterprise, you can [publish a knowledge pipeline as a template](https://enterprise-docs.dify.ai/en/use/knowledge/knowledge-pipeline/publish-knowledge-pipeline) for others in your workspace to reuse. See [Dify Cloud pricing](https://dify.ai/pricing), or [contact sales](https://share-na2.hsforms.com/14-09ff5HS92Sh4m3f4yrcw40s9fk) about Dify Enterprise.
+</Tip>
+```
+
+## Permission Requirements
+
+When a task needs a role or permission that some readers lack, those readers should find out before the first step, not when a button they were told to click isn't there. State it in a **Who can do this?** block, written the same way on every page so readers learn where to look:
+
+```mdx
+<Callout icon="user-lock" className="who-can">
+<span className="who-can-title">Who can do this?</span> The Owner and Admins, or anyone else with the `Edit and delete credentials` permission.
+</Callout>
+```
+
+It is a `<Callout>` with the `who-can` class rather than an `<Info>`, so readers can tell it from other notes; the site's `style.css` gives it its look. Write the label inside the block as shown: neither the published site nor a local preview displays a `<Callout>`'s `title` prop.
+
+**Where it goes.** Right before the steps of the task it governs. A page that is one task, or that introduces one screen, has one block: before the steps, or after the opening paragraph. A page made of separate tasks, each with its own steps, has a block before each task that needs one, even when two blocks say the same thing, because readers who arrive at a section from search or an AI answer never see the top of the page. Leave the block out where every reader can do the task.
+
+**What it says.** One sentence that answers who, role first: most readers know their role and want a yes or no before anything else.
+
+| Product line | Sentence |
+|:--|:--|
+| Community Edition and Dify Cloud, where roles are fixed | The roles alone: "The Owner, Admins, and Editors." Where the app's creator also qualifies: "The Owner, Admins, and the Editor who created the app." |
+| Dify Enterprise, where roles carry permissions | The roles, then everyone else who holds the permission: "The Owner and Admins, or anyone else with the `Edit and delete credentials` permission." For a permission on one resource, name the resource, and its creator where the permission follows the creator: "The Owner, Admins, Editors, and the app's creator, or anyone else with the `View and manage logs and annotations` permission on the app." For two permissions: "…, or anyone else with both `Create apps` and `Manage tools`." For three or more, end with "…, or anyone else with all of these permissions:" and list them. |
+
+Name every role that holds the permission by default, never "or above" or "at least": an exact list is one a reader can check against their own role. Take the defaults from the code the release ships, not from another page, because pages lag behind changes to role defaults. On Dify Enterprise, "anyone else" covers every other way to hold a permission, such as a custom role, a per-resource exception, or creating the resource, so the sentence is true for every reader; how a member gets a permission belongs to the roles page. Role names follow the glossary. Permission names are their console labels in inline code, linked to the Permission Reference where the docs have one.
+
+A second sentence may carry what the first can't: a scope ("Editors hold it on knowledge bases they can access."), a creator exception ("The app's creator doesn't need `Create apps`."), or another permission that part of the task needs ("Opening a run's details also needs `Create apps`."). It is verified the same way.
+
+The block doesn't describe what a reader without the permission sees, such as a menu item that isn't there: the first sentence already names what they lack. Plan limits stay with [Paid Feature Callouts](#paid-feature-callouts).
+
+Some statements aren't blocks: a permission column in a reference table, a troubleshooting entry, a capability mentioned inside a description, and a section whose subject is permissions. That section states requirements as body text, because a block would set its own subject apart as an aside.
+
 ## Patterns to Use
 
-**Direct instructions.** Use the imperative for required actions: "Click **Generate** to create the output." Reserve "you can" for optional actions to signal choice. A capability the reader may not hold, granted at another permission level, is stated as a fact ("other members can hold it through a custom role"), not written as an instruction. When a task needs a role or permission the reader may not have, say so once, at the task's entry point, in an `<Info>` that names the role ("Creating and managing agents requires the Editor role or above."); don't repeat it per step, and don't add it where every reader of the page holds the permission.
+**Direct instructions.** Use the imperative for required actions: "Click **Generate** to create the output." Reserve "you can" for optional actions to signal choice. When a task needs a role or permission the reader may not have, say who can do it in a **Who can do this?** block (see [Permission Requirements](#permission-requirements)): stated as a fact, never as an instruction, and not repeated per step.
 
 **Task-oriented headings.** "Import Your Data" instead of "Data Import Feature." The section under it answers that heading and stays on it.
 
-**Location-first instructions.** When an operation involves a specific UI location, name the location before the action: "In the **Settings** panel, enable the toggle." This prevents users from completing an action in the wrong place.
+**Location-first instructions.** A task's first action names where the reader starts, then what they click, in one form: "In <surface>, click **<item>**.", or "In <surface>, click **A** > **B**." for a path. Naming the place first keeps readers from acting in the wrong one, and one form lets them find the starting point at a glance. Name the surface the reader is in, not where it sits on screen: the console's left column shows either the main navigation or a resource's own sidebar, and narrow screens move the navigation to the top.
+
+| Starting point | Surface | Example |
+|:--|:--|:--|
+| A page in the main navigation | In **<label>** | In **Integrations**, click **Tool Plugin**. |
+| Inside an app | In your app | In your app, click **Logs**. |
+| Inside a knowledge base | In the knowledge base | In the knowledge base, click **Settings**. |
+| Workspace settings | In **Settings** | In **Settings**, click **Members**. |
+
+The form applies to a task's first action, whether it is step 1 or the first sentence of a short task; later steps name a new location before the action whenever it changes. Click is for anything clickable: navigation items, buttons, links, and tabs. Select is for choosing an option from a list, a dropdown, or a checkbox, and clear for unchecking one, so each verb tells readers what kind of control to look for. Write go to (not navigate to), turn on and turn off for switches, and dialog (not modal or pop-up).
 
 **User outcomes over technical mechanisms.** Focus on what users achieve, not how the system works internally. "Answer follow-up questions coherently" (outcome) over "maintain conversational context across turns" (mechanism).
 
@@ -267,7 +328,7 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 **Adjustable parameter guidance.** When documenting parameters users can tune (thresholds, limits, intervals), describe the trade-off direction—not a recommended value. Tell users what happens when they go higher vs. lower so they can decide based on their own context. For example: "Higher thresholds return fewer, more relevant results; lower thresholds include broader matches."
 
-**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, enable **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do.
+**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, turn on **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
 
 **Limits and quotas.** Match the claim to what the reader can change. A hardcoded product limit gets a plain number ("up to 50 MB") — on Cloud pages every limit reads this way, since readers there have no deployment configuration to change. On self-host pages, a deployment-configurable limit states the default and names the environment variable, linked to the environment variable reference ("up to 15 MB by default; adjust with `UPLOAD_FILE_SIZE_LIMIT`"); presenting a configurable default as a fixed rule breaks on any deployment that changed it.
 
@@ -293,13 +354,15 @@ On a Cloud page, add the Tip only where Enterprise does something no Cloud plan 
 
 **Repeating the UI.** Apply the moment-of-use test: if the interface shows the fact at the moment the reader acts—a button's next state, an unread marker, a notice that appears in context, a Retry label after a failure, the filename of a download—leave it out. Document what the interface cannot say at that moment: hidden affordances (hover-only actions), behavior connecting two screens, what a search field actually matches, and the system rules behind a label. Repeat a UI-visible fact only when it's especially consequential: data loss, permissions, or cost.
 
-**Navigation hand-holding.** State where a surface lives once; don't re-explain routes to standard chrome (the avatar menu, **Settings**). Location-first instructions cover the step being performed, not repeated wayfinding.
+**Navigation hand-holding.** State where a surface lives once, and don't re-explain routes to standard chrome (the avatar menu, **Settings**). A task's first step naming the surface it starts from is location-first, not repeated wayfinding. A page that introduces one screen says in its opening paragraph where that screen is, with the same surface names.
 
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
 
+**Contrasts with pages the reader hasn't read.** A page for one surface among several, such as the setup page for one messaging platform, is read by someone who came for that surface and hasn't seen the others. A sentence that exists because a sibling page differs ("file fields work too", "no event subscription is needed") answers a question only someone holding the whole doc set would ask. Keep the fact only if this page's reader would ask for it on their own.
+
 **Information noise.** If content doesn't provide value beyond what the reader already knows or can see, it hinders rather than helps. Before including a detail, ask: does the reader need this to accomplish their goal? If it repeats the UI (see above) or restates what the previous sentence implied, cut it.
 
-**Sentences that add nothing.** Cut a sentence when the reader learns nothing from it: a "how it works" the "what it does" already implies, or a restatement of the line before. Keep a sentence that carries its own claim, however short; folding it into its neighbor trades a clear sentence for a crowded one.
+**Sentences that add nothing.** Cut a sentence when the reader learns nothing from it: a "how it works" the "what it does" already implies, or a restatement of the line before. The same goes for a lead-in inside a sentence that the words after it make plain, such as "leave it unset" in "To keep no timeout, leave it unset: delete the line or comment it out". Keep a sentence that carries its own claim, however short; folding it into its neighbor trades a clear sentence for a crowded one.
 
 **Repetitive structures.** Vary sentence patterns across related sections to avoid a mechanical feel.
 

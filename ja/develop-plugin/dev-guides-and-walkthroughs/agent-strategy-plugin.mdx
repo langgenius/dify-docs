@@ -160,7 +160,7 @@ extra:
 Dify はこれらのパラメータ宣言から設定インターフェースを自動的に生成します：
 
 <Frame>
-  ![エージェント戦略プラグインの UI](https://assets-docs.dify.ai/2025/01/d011e2eba4c37f07a9564067ba787df8.png)
+  ![エージェント戦略プラグインの UI](/images/develop-plugin/dev-guide/agent-strategy-node-parameters.png)
 </Frame>
 
 ### 2.2 パラメータの取得と実行
@@ -219,7 +219,7 @@ def invoke(
 これにより、ユーザーがコマンドを入力するたびにプラグインが LLM を呼び出し、モデルの出力からツール呼び出しのパラメータを構築し、設定済みのツールをモデルにディスパッチさせて複雑なタスクを完了します。
 
 <Frame>
-  ![ツール生成のためのリクエストパラメータ](https://assets-docs.dify.ai/2025/01/01e32c2d77150213c7c929b3cceb4dae.png)
+  ![ツール生成のためのリクエストパラメータ](/images/develop-plugin/dev-guide/agent-strategy-model-tool-call-output.png)
 </Frame>
 
 ## 4. ツールの呼び出し
@@ -263,7 +263,7 @@ for tool_call_id, tool_call_name, tool_call_args in tool_calls:
 これで、プラグインは Function Calling を自動的に実行できます。例えば、現在時刻の取得です。
 
 <Frame>
-  ![ツール呼び出し](https://assets-docs.dify.ai/2025/01/80e5de8acc2b0ed00524e490fd611ff5.png)
+  ![ツール呼び出し](/images/develop-plugin/dev-guide/agent-strategy-tool-invocation-result.png)
 </Frame>
 
 ## 5. ログの作成
@@ -279,7 +279,7 @@ for tool_call_id, tool_call_name, tool_call_args in tool_calls:
 model_log = self.create_log_message(
             label=f"{params.model.model} Thought",
             data={},
-            metadata={"start_at": model_started_at, "provider": params.model.provider},
+            metadata={"started_at": model_started_at, "provider": params.model.provider},
             status=ToolInvokeMessage.LogMessage.LogStatus.START,
         )
 yield model_log
@@ -303,7 +303,7 @@ yield self.finish_log_message(
 セットアップが完了すると、ワークフローログに実行結果が表示されます：
 
 <Frame>
-  ![エージェント出力の実行結果](https://assets-docs.dify.ai/2025/01/96516388a4fb1da9cea85fc1804ff377.png)
+  ![エージェント出力の実行結果](/images/develop-plugin/dev-guide/agent-strategy-tracing-log.png)
 </Frame>
 
 タスクが複数ラウンドにわたる場合は、ログ呼び出しで `parent` パラメータを設定してログを階層的にネストし、追跡しやすくします：
@@ -319,7 +319,7 @@ yield function_call_round_log
 model_log = self.create_log_message(
     label=f"{params.model.model} Thought",
     data={},
-    metadata={"start_at": model_started_at, "provider": params.model.provider},
+    metadata={"started_at": model_started_at, "provider": params.model.provider},
     status=ToolInvokeMessage.LogMessage.LogStatus.START,
     # add parent log
     parent=function_call_round_log,
@@ -409,21 +409,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -467,12 +457,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity
@@ -633,21 +626,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -691,12 +674,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity
@@ -779,7 +765,7 @@ class BasicAgentAgentStrategy(AgentStrategy):
 ```
   </Tab>
   <Tab title="完全な機能コードの例">
-    モデルの呼び出し、ツールの処理、複数ラウンドのログ記録を網羅した完全なサンプル：
+    モデルの呼び出し、ツールの処理、ネストされたログ記録を網羅した完全なサンプルです。実行するのは 1 ラウンドのみで、モデルを 1 回呼び出し、その呼び出しが要求したツールを実行します。`maximum_iterations` までのループは行いません。
 
 ```python
 import json
@@ -816,7 +802,7 @@ class BasicAgentAgentStrategy(AgentStrategy):
         model_log = self.create_log_message(
             label=f"{params.model.model} Thought",
             data={},
-            metadata={"start_at": model_started_at, "provider": params.model.provider},
+            metadata={"started_at": model_started_at, "provider": params.model.provider},
             status=ToolInvokeMessage.LogMessage.LogStatus.START,
             parent=function_call_round_log,
         )
@@ -888,21 +874,11 @@ class BasicAgentAgentStrategy(AgentStrategy):
         yield self.create_text_message(
             text=f"{response or json.dumps(tool_calls, ensure_ascii=False)}\n"
         )
-        result = ""
+        tool_responses = []
         for tool_call_id, tool_call_name, tool_call_args in tool_calls:
-            tool_instance = tool_instances[tool_call_name]
-            tool_invoke_responses = self.session.tool.invoke(
-                provider_type=ToolProviderType.BUILT_IN,
-                provider=tool_instance.identity.provider,
-                tool_name=tool_instance.identity.name,
-                parameters={**tool_instance.runtime_parameters, **tool_call_args},
-            )
+            tool_instance = tool_instances.get(tool_call_name)
             if not tool_instance:
-                tool_invoke_responses = {
-                    "tool_call_id": tool_call_id,
-                    "tool_call_name": tool_call_name,
-                    "tool_response": f"there is not a tool named {tool_call_name}",
-                }
+                result = f"there is not a tool named {tool_call_name}"
             else:
                 # invoke tool
                 tool_invoke_responses = self.session.tool.invoke(
@@ -946,12 +922,15 @@ class BasicAgentAgentStrategy(AgentStrategy):
                     else:
                         result += f"tool response: {tool_invoke_response.message!r}."
 
-                tool_response = {
+            # Keep every tool's result; a multi-round strategy passes these back to the model
+            tool_responses.append(
+                {
                     "tool_call_id": tool_call_id,
                     "tool_call_name": tool_call_name,
                     "tool_response": result,
                 }
-        yield self.create_text_message(result)
+            )
+            yield self.create_text_message(result)
 
     def _convert_tool_to_prompt_message_tool(
         self, tool: ToolEntity
@@ -1040,7 +1019,7 @@ class BasicAgentAgentStrategy(AgentStrategy):
 宣言ファイルと実装コードが完成したら、プラグインが正しく動作することを確認します。Dify はリモートデバッグに対応しています。**プラグイン管理** に移動して、デバッグキーとリモートサーバーアドレスを取得してください。
 
 <Frame>
-  ![プラグイン管理のデバッグキーとリモートサーバーアドレス](https://assets-docs.dify.ai/2024/12/053415ef127f1f4d6dd85dd3ae79626a.png)
+  ![プラグイン管理のデバッグキーとリモートサーバーアドレス](/images/develop-plugin/dev-guide/plugin-debugging-url-and-key.png)
 </Frame>
 
 プラグインプロジェクトで、`.env.example` を `.env` にコピーし、リモートサーバーアドレスとデバッグキーを入力します。
@@ -1060,7 +1039,7 @@ python -m main
 プラグインはワークスペースに表示され、チームメンバーもアクセスできます。
 
 <Frame>
-  ![プラグインのブラウズ](https://assets-docs.dify.ai/2025/01/c82ec0202e5bf914b36e06c796398dd6.png)
+  ![プラグインのブラウズ](/images/develop-plugin/dev-guide/agent-strategy-debugging-plugin-installed.png)
 </Frame>
 
 ## プラグインのパッケージング（オプション）

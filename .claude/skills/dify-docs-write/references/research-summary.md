@@ -41,6 +41,8 @@ reader block at the top of the drafting turn is filled from this.]
 
 The session that did the research owns the two closing lists: what another page carries and what the screen shows are decisions about the doc set and the product, made with both in view. The drafter owns the rest, sentence by sentence: whether this reader, at this section, would ask for this fact. That judgment needs room, so the summary reaches the drafter slightly fuller than the page will be. A summary trimmed to exactly the page is an outline with facts, and it gets transcribed.
 
+A trap or exception enters a question-headed section only when you can say, in the reader's terms, when they will run into it, as in "a conversation that started in your range but continued past its end". One you can only state from the code, such as a run kept because another log still refers to it, goes in as background: a reader who cannot recognize their own case cannot act on the warning, and a drafter handed it as a reader fact will write it up as one.
+
 ## One section, and the prose it became
 
 A section of the summary for a page about testing a knowledge base:
@@ -58,7 +60,7 @@ A section of the summary for a page about testing a knowledge base:
 
 What the drafter wrote from it:
 
-> When the right chunk is missing or ranked too low, click **Make bad case** under the run's results and pick the reason. Each points to a different fix:
+> When the right chunk is missing or ranked too low, under the run's results, click **Make bad case** and select the reason. Each points to a different fix:
 >
 > - **Retrieval miss**: the chunk didn't come back at all. First check how the document was processed in [Review Processed Documents](...). If it looks fine, widen the search with a deeper [retrieval depth](#retrieval-depth), a higher **Top K**, or a lower **Score Threshold** under [Retrieval Settings](#retrieval-settings).
 > - **Low score**: the chunk came back but ranked too low. The rerank model assigns the scores, so try a different rerank model.

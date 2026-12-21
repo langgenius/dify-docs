@@ -1,5 +1,6 @@
 """Unit tests for tools/check-links.py: run with `python3 -m unittest discover tools/tests`."""
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,6 +90,72 @@ class PlaceholderUrlTest(unittest.TestCase):
     def test_slugs_containing_your_are_still_checked(self):
         self.assertIsNone(check_links.PLACEHOLDER_RE.search(
             "https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/"))
+
+
+def external_media_of(content: str) -> list[tuple[int, str]]:
+    with tempfile.TemporaryDirectory() as d:
+        page = Path(d) / "page.mdx"
+        page.write_text(content, encoding="utf-8")
+        return check_links.find_external_media(page)
+
+
+class ExternalMediaTest(unittest.TestCase):
+    def test_markdown_image_from_url_is_reported(self):
+        content = "Intro.\n\n<Frame>\n  ![Node Panel](https://cdn.example.com/a.png)\n</Frame>\n"
+        self.assertEqual(external_media_of(content), [(4, "https://cdn.example.com/a.png")])
+
+    def test_media_tags_are_reported_across_lines(self):
+        content = '<video controls src="https://cdn.example.com/v.mp4" />\n<img\n  alt="Form"\n  src="https://cdn.example.com/f.png"\n/>\n'
+        self.assertEqual(external_media_of(content), [(1, "https://cdn.example.com/v.mp4"), (2, "https://cdn.example.com/f.png")])
+
+    def test_repo_paths_and_plain_links_pass(self):
+        content = "![Node Panel](/images/use-dify/workflow/a.png)\n\nSee [the diagram](https://example.com/d.png).\n"
+        self.assertEqual(external_media_of(content), [])
+
+    def test_code_is_exempt(self):
+        content = "Use `![alt](https://x.com/a.png)` in Markdown.\n\n```markdown\n![alt](https://x.com/b.png)\n```\n\n![Real](https://x.com/c.png)\n"
+        self.assertEqual(external_media_of(content), [(7, "https://x.com/c.png")])
+
+    def test_longer_and_tilde_fences_are_exempt(self):
+        content = (
+            "````mdx\n```markdown\n![a](https://x.com/a.png)\n```\n![b](https://x.com/b.png)\n````\n"
+            "~~~\n<img src=\"https://x.com/c.png\" />\n~~~\n"
+            "Use `` ![d](https://x.com/d.png) `` inline.\n"
+            "![Real](https://x.com/e.png)\n"
+        )
+        self.assertEqual(external_media_of(content), [(11, "https://x.com/e.png")])
+
+    def test_image_props_and_jsx_values_are_reported(self):
+        content = (
+            '<Card title="Guide" img="https://x.com/card.png" href="/en/a" />\n'
+            '<video poster="https://x.com/p.png" src="/images/v.mp4" />\n'
+            '<img src={"https://x.com/j.png"} />\n'
+            "![Upper](HTTPS://x.com/u.png)\n"
+            '<iframe src="https://www.youtube.com/embed/x" />\n'
+        )
+        self.assertEqual(external_media_of(content), [
+            (1, "https://x.com/card.png"), (2, "https://x.com/p.png"),
+            (3, "https://x.com/j.png"), (4, "HTTPS://x.com/u.png"),
+        ])
+
+
+class DocsJsonAssetTest(unittest.TestCase):
+    def test_logo_and_favicon_urls_are_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "docs.json"
+            path.write_text(json.dumps({
+                "favicon": {"light": "/logo/f.png", "dark": "https://x.com/f.png"},
+                "logo": {"light": "https://x.com/l.svg", "dark": "/logo/d.svg", "href": "https://docs.dify.ai"},
+            }), encoding="utf-8")
+            original = check_links.DOCS_JSON
+            check_links.DOCS_JSON = path
+            try:
+                issues = [msg for _, msg in check_links.check_docs_json()]
+            finally:
+                check_links.DOCS_JSON = original
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(issues[0].startswith("favicon.dark "))
+        self.assertTrue(issues[1].startswith("logo.light "))
 
 
 if __name__ == "__main__":
