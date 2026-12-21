@@ -10,6 +10,7 @@ check_latin_spacing = CHECKER['check_cjk_latin_spacing']
 check_bold_spacing = CHECKER['check_cjk_bold_spacing']
 check_range_hyphen = CHECKER['check_zh_range_hyphen']
 check_ja_sentence_length = CHECKER['check_ja_sentence_length']
+check_images = CHECKER['check_images']
 
 
 class CjkLatinSpacingTests(unittest.TestCase):
@@ -174,6 +175,43 @@ class JaSentenceLengthTests(unittest.TestCase):
     def test_br_still_splits_sentences(self):
         half = 'あ' * 50
         self.assertEqual(check_ja_sentence_length([f'{half}<br/>{half}']), [])
+
+
+class ImageTagTests(unittest.TestCase):
+    def test_framed_img_with_width_is_allowed(self):
+        lines = [
+            '<Frame caption="条件分支的判断条件">',
+            '  <img src="/images/use-dify/workflow/node-panel.png" alt="条件分支的判断条件" width="400" />',
+            '</Frame>',
+        ]
+        self.assertEqual(check_images(lines), [])
+
+    def test_bare_img_and_unsized_framed_img_are_flagged(self):
+        lines = [
+            '<img src="/images/use-dify/workflow/a.png" alt="A" width="400" />',
+            '<Frame caption="B">',
+            '  <img src="/images/use-dify/workflow/b.png" alt="B" />',
+            '</Frame>',
+        ]
+        violations = check_images(lines)
+        self.assertEqual([(v.line, v.rule) for v in violations], [
+            (1, 'I-raw-img-tag'),
+            (3, 'I-raw-img-tag'),
+        ])
+
+    def test_framed_img_still_checks_caption_alt_and_filename(self):
+        lines = [
+            '<Frame caption="预期标题">',
+            '  <img src="/images/use-dify/workflow/Bad_Name.PNG" alt="不同文本" width="400" />',
+            '</Frame>',
+        ]
+        rules = [v.rule for v in check_images(lines)]
+        self.assertEqual(rules, [
+            'I-caption-alt-mismatch',
+            'I-filename-uppercase-ext',
+            'I-filename-non-kebab',
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()

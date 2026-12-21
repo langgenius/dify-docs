@@ -151,11 +151,19 @@ For editorial guidance on whether to include an image at all, see the [Style Gui
 
 ### Syntax
 
-Use a `<Frame>` component wrapping a markdown image. This gives responsive sizing, consistent visual styling, and proper caption support. Do not use raw `<img>` tags.
+Use a `<Frame>` component wrapping a markdown image. This gives responsive sizing, consistent visual styling, and proper caption support. Do not use bare `<img>` tags.
 
 ```mdx
 <Frame>
   ![LLM Node Overview](/images/use-dify/workflow/llm-node-overview.png)
+</Frame>
+```
+
+When a narrow UI screenshot stretches poorly at full column width, wrap an `<img>` tag with an explicit `width` attribute inside `<Frame>`. The alt-text, caption, and filename rules below still apply.
+
+```mdx
+<Frame caption="Condition in the IF/ELSE Node">
+  <img src="/images/use-dify/workflow/human-input-example-refund-ifelse.png" alt="Condition in the IF/ELSE Node" width="400" />
 </Frame>
 ```
 
@@ -450,7 +458,7 @@ Before submitting, verify:
 - [ ] Code blocks have language tags
 - [ ] Internal links use absolute paths (`/en/...`)
 - [ ] Headings the product UI deep-links to carry stable anchor IDs; links to a heading with an ID use the ID
-- [ ] Images use `<Frame>` wrapping markdown `![]()`; alt text is in title case and under 125 characters
+- [ ] Images use `<Frame>` wrapping markdown `![]()` (or `<img width="..." />` inside `<Frame>` when a narrow screenshot needs its width constrained); alt text is in title case and under 125 characters
 - [ ] Images and videos are repo files under the correct `images/<section>/` subfolder, never embedded from a URL
 - [ ] Image filenames use kebab-case, are descriptive, and contain no default tool names
 - [ ] Comparison images (two or more shown together) each have a caption

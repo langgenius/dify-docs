@@ -319,74 +319,100 @@ def check_links(lines: list[str], lang: str) -> list[Violation]:
     return vs
 
 
+def _extract_attr(attrs: str, name: str) -> str | None:
+    m = re.search(rf'\b{name}\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', attrs,
+                  re.IGNORECASE)
+    if not m:
+        return None
+    return m.group(1) if m.group(1) is not None else m.group(2)
+
+
 def check_images(lines: list[str]) -> list[Violation]:
     vs: list[Violation] = []
     in_fence = False
-    raw_img_re = re.compile(r'<img\b', re.IGNORECASE)
+    img_tag_re = re.compile(r'<img\b([^>]*)>', re.IGNORECASE)
+    img_width_re = re.compile(
+        r'\bwidth\s*=\s*(?:"[^"]+"|\'[^\']+\'|\{[^}]+\})', re.IGNORECASE)
     md_img_re = re.compile(r'!\[([^\]]*)\]\(([^)]+)\)')
-    frame_re = re.compile(r'<Frame\b([^>]*)>')
+    frame_open_re = re.compile(r'<Frame\b([^>]*)>')
     caption_re = re.compile(r'caption=\"([^\"]*)\"')
+    token_re = re.compile(
+        r'(<Frame\b[^>]*>)|(</Frame>)|(<img\b[^>]*>)|(!\[[^\]]*\]\([^)]+\))',
+        re.IGNORECASE)
+
+    frame_stack: list[tuple[str | None, list[tuple[int, str, str]]]] = []
+    images: list[tuple[int, str, str]] = []
+
     for i, line in enumerate(lines, 1):
         if FENCE_RE.match(line):
             in_fence = not in_fence
             continue
         if in_fence:
             continue
-        if raw_img_re.search(line):
-            vs.append(Violation(
-                i, 'I-raw-img-tag',
-                'Raw <img> tag; use <Frame> with markdown image.'))
-    # frame/caption pairing
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        fm = frame_re.search(line)
-        if fm:
-            cap_m = caption_re.search(fm.group(1) or '')
-            caption = cap_m.group(1) if cap_m else None
-            alts: list[tuple[int, str, str]] = []
-            j = i + 1
-            while j < len(lines) and '</Frame>' not in lines[j]:
-                for mm in md_img_re.finditer(lines[j]):
-                    alts.append((j + 1, mm.group(1), mm.group(2)))
-                j += 1
-            if caption is not None and alts:
-                alt_line, alt, _ = alts[0]
-                if alt != caption:
+        for tm in token_re.finditer(line):
+            tok = tm.group(0)
+            if tm.group(1):
+                if tok.rstrip().endswith('/>'):
+                    continue
+                fm = frame_open_re.match(tok)
+                attrs = (fm.group(1) or '') if fm else ''
+                cap_m = caption_re.search(attrs)
+                caption = cap_m.group(1) if cap_m else None
+                frame_stack.append((caption, []))
+            elif tm.group(2):
+                if frame_stack:
+                    caption, alts = frame_stack.pop()
+                    if caption is not None and alts:
+                        alt_line, alt, _ = alts[0]
+                        if alt != caption:
+                            vs.append(Violation(
+                                alt_line, 'I-caption-alt-mismatch',
+                                f'Frame caption "{caption}" != alt "{alt}".'))
+            elif tm.group(3):
+                im = img_tag_re.match(tok)
+                attrs = im.group(1) if im else ''
+                inside_frame = bool(frame_stack)
+                has_width = bool(img_width_re.search(attrs))
+                if not (inside_frame and has_width):
                     vs.append(Violation(
-                        alt_line, 'I-caption-alt-mismatch',
-                        f'Frame caption "{caption}" != alt "{alt}".'))
-            i = j + 1
-        else:
-            i += 1
-    in_fence = False
-    for i, line in enumerate(lines, 1):
-        if FENCE_RE.match(line):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        for mm in md_img_re.finditer(line):
-            alt, url = mm.group(1), mm.group(2)
-            if len(alt) > 125:
-                vs.append(Violation(i, 'I-alt-too-long',
-                                    f'Alt text {len(alt)} chars; <125.'))
-            if url.startswith('/images/'):
-                fname = url.rsplit('/', 1)[-1]
-                stem, _, ext = fname.rpartition('.')
-                if ext and ext != ext.lower():
-                    vs.append(Violation(i, 'I-filename-uppercase-ext',
-                                        f'Uppercase ext: {fname!r}.'))
-                if re.search(r'@\d+x', fname):
-                    vs.append(Violation(i, 'I-filename-retina-suffix',
-                                        f'Retina suffix: {fname!r}.'))
-                if re.match(r'^(CleanShot|Screenshot|IMG_|image\d)', fname,
-                            re.IGNORECASE):
-                    vs.append(Violation(i, 'I-filename-default-tool',
-                                        f'Default tool name: {fname!r}.'))
-                if re.search(r'[_\s]', stem) or re.search(r'[A-Z]', stem):
-                    vs.append(Violation(i, 'I-filename-non-kebab',
-                                        f'Not kebab-case: {fname!r}.'))
+                        i, 'I-raw-img-tag',
+                        'Raw <img> tag; use <Frame> with markdown image '
+                        '(or <img width="..." /> inside <Frame> when '
+                        'constraining width).'))
+                alt = _extract_attr(attrs, 'alt')
+                src = _extract_attr(attrs, 'src') or ''
+                if inside_frame and has_width:
+                    alt_val = alt if alt is not None else ''
+                    frame_stack[-1][1].append((i, alt_val, src))
+                    images.append((i, alt_val, src))
+            elif tm.group(4):
+                mm = md_img_re.match(tok)
+                if mm:
+                    entry = (i, mm.group(1), mm.group(2))
+                    if frame_stack:
+                        frame_stack[-1][1].append(entry)
+                    images.append(entry)
+
+    for i, alt, url in images:
+        if len(alt) > 125:
+            vs.append(Violation(i, 'I-alt-too-long',
+                                f'Alt text {len(alt)} chars; <125.'))
+        if url.startswith('/images/'):
+            fname = url.rsplit('/', 1)[-1]
+            stem, _, ext = fname.rpartition('.')
+            if ext and ext != ext.lower():
+                vs.append(Violation(i, 'I-filename-uppercase-ext',
+                                    f'Uppercase ext: {fname!r}.'))
+            if re.search(r'@\d+x', fname):
+                vs.append(Violation(i, 'I-filename-retina-suffix',
+                                    f'Retina suffix: {fname!r}.'))
+            if re.match(r'^(CleanShot|Screenshot|IMG_|image\d)', fname,
+                        re.IGNORECASE):
+                vs.append(Violation(i, 'I-filename-default-tool',
+                                    f'Default tool name: {fname!r}.'))
+            if re.search(r'[_\s]', stem) or re.search(r'[A-Z]', stem):
+                vs.append(Violation(i, 'I-filename-non-kebab',
+                                    f'Not kebab-case: {fname!r}.'))
     return vs
 
 
