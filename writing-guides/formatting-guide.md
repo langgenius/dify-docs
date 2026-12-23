@@ -308,7 +308,7 @@ Use these for callouts instead of italics or raw text. Each serves a different p
 | `<Warning>` | Actions that could cause errors or data loss |
 | `<Danger>` | Security risks, such as a URL or key that grants access to whoever holds it |
 | `<Check>` | The result that shows a procedure worked, at its end |
-| `<Callout className="who-can">` | A task's role or permission requirement, as a **Who can do this?** block; markup and wording in the style guide's [Permission Requirements](./style-guide.md#permission-requirements) |
+| `<Accordion className="who-can">` / `<Callout className="who-can who-can-static">` | A task's role or permission requirement, as a **Who can do this?** block (collapsible on custom-role lines, single-line static on fixed-role lines); markup and wording in the style guide's [Permission Requirements](./style-guide.md#permission-requirements) |
 
 Format:
 

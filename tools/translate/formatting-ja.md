@@ -205,25 +205,36 @@ When the Tip also names Dify Cloud, the close covers both products. With paid Cl
 
 ## Who Can Do This? Blocks
 
-The permission block (`writing-guides/style-guide.md` § Permission Requirements) has a standard Japanese rendering. The label is a noun phrase, the form Japanese help sites use for this cue, and the block answers it with です:
+The permission block (`writing-guides/style-guide.md` § Permission Requirements) has a standard Japanese rendering. Custom-role lines (Enterprise) use a collapsible `<Accordion>` that exposes the default roles in the title; fixed-role lines (Community Edition and Dify Cloud) and Enterprise Owner-only actions use a matching non-collapsible `<Callout>`:
 
 ```mdx
-<Callout icon="user-lock" className="who-can">
-<span className="who-can-title">この操作を実行できるユーザー</span> オーナー、管理者、エディターです。
+<Accordion icon="user-lock" className="who-can" title="実行可能：オーナー、管理者（または該当権限を持つメンバー）">
+その他のメンバーには `認証情報を編集・削除` 権限が必要です。
+</Accordion>
+```
+
+```mdx
+<Callout icon="user-lock" className="who-can who-can-static">
+実行可能：オーナー、管理者、エディター
 </Callout>
 ```
 
 | English | Japanese |
 |:--------|:---------|
-| The Owner, Admins, and Editors. | オーナー、管理者、エディターです。 |
-| The Owner, Admins, and the Editor who created the app. | オーナー、管理者、アプリを作成したエディターです。 |
-| The Owner and Admins, or anyone else with the `<Permission>` permission. | オーナーと管理者、および `<権限>` 権限を持つその他のメンバーです。 |
-| …, or anyone else with the `<Permission>` permission on the app. | …、およびアプリに対する `<権限>` 権限を持つその他のメンバーです。 |
-| …, or anyone else with both `<A>` and `<B>`. | …、および `<A>` と `<B>` の両方の権限を持つその他のメンバーです。 |
-| …, or anyone else with all of these permissions: | …、および次の権限をすべて持つその他のメンバーです。 |
+| `Who can do this: Owner, Admins, and Editors` | `実行可能：オーナー、管理者、エディター` |
+| `Who can do this: Owner, Admins, and the Editor who created the app` | `実行可能：オーナー、管理者、アプリを作成したエディター` |
+| `Who can do this: Owner only` | `実行可能：オーナーのみ` |
+| `Who can do this: Owner, Admins (or members with permission)` | `実行可能：オーナー、管理者（または該当権限を持つメンバー）` |
+| `Who can do this: Owner, Admins, Editors, creator (conditions apply)` | `実行可能：オーナー、管理者、編集者、作成者（条件あり）` |
+| Anyone else needs `<Permission>`. | その他のメンバーには `<権限>` 権限が必要です。 |
+| Anyone else needs `<Permission>` on the app. | その他のメンバーにはアプリに対する `<権限>` 権限が必要です。 |
+| Anyone else needs `<A>` and `<B>`. | その他のメンバーには `<A>` と `<B>` の両方が必要です。 |
+| Anyone else needs all of these permissions: | その他のメンバーには次の権限がすべて必要です： |
 | Opening a run's details also needs `Create apps`. | 実行の詳細を開くには、`アプリを作成` 権限も必要です。 |
+| Additional permissions by action: (`Action \| Additional permissions`) | 操作ごとの追加権限：（`操作 \| 追加権限`） |
+| Permissions vary by action. Anyone else needs the permissions below: (`Action \| Default roles \| Permissions`) | 操作によって必要な権限が異なります。その他のメンバーには以下の権限が必要です：（`操作 \| デフォルトロール \| 必要な権限`） |
 
-Role names follow the glossary on Community Edition and Dify Cloud pages (エディター for Editor) and the Enterprise glossary on Enterprise pages from 3.11.x (編集者). Permission names are the console's Japanese labels in inline code.
+Use `実行可能：` (full-width colon, no trailing space) as the prefix, and full-width parentheses with no leading space for the suffix (`（または該当権限を持つメンバー）`, or `（条件あり）` when sub-actions have different default roles). Role names follow the glossary on Community Edition and Dify Cloud pages (エディター for Editor) and the Enterprise glossary on Enterprise pages from 3.11.x (編集者). Permission names are the console's Japanese labels in inline code.
 
 A task's first action follows the English form (style guide § Patterns to Use, **Location-first instructions**): 「<画面> で **<項目>** をクリックします。」, or 「<画面> で **A** > **B** をクリックします。」 for a path. The surfaces are **<ナビゲーションのラベル>** で, アプリで, ナレッジベースで, and **設定** で, as in 「**連携** で **ツールプラグイン** をクリックします。」 Use the navigation's label, which can differ from the page heading: the navigation says 連携 where the Integrations page heading says 統合. For the verbs, use クリック for click, 選択 for select, チェックを外す for clear, 移動 for go to, オンにする and オフにする for turn on and turn off, and ダイアログ for dialog.
 
