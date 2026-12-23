@@ -225,7 +225,7 @@ The permission block (`writing-guides/style-guide.md` § Permission Requirements
 
 Role names follow the glossary on Community Edition and Dify Cloud pages (エディター for Editor) and the Enterprise glossary on Enterprise pages from 3.11.x (編集者). Permission names are the console's Japanese labels in inline code.
 
-A task's first action follows the English form (style guide § Patterns to Use, **Location-first instructions**): 「<画面> で **<項目>** をクリックします。」, or 「<画面> で **A** > **B** をクリックします。」 for a path. The surfaces are **<ナビゲーションのラベル>** で, アプリで, ナレッジベースで, and **設定** で, as in 「**連携** で **ツールプラグイン** をクリックします。」 Use the navigation's label, which can differ from the page heading: the navigation says 連携 where the Integrations page heading says 統合. For the verbs, use クリック for click, 選択 for select, チェックを外す for clear, 移動 for go to, オンにする and オフにする for turn on and turn off, and ダイアログ for dialog.
+UI instructions follow the style guide's § Patterns to Use, **Starting surfaces and UI verbs**. When the English leads with a starting surface, use 「<画面> で **<項目>** をクリックします。」 (or 「<画面> で **A** > **B** をクリックします。」 for a path), with surfaces **<ナビゲーションのラベル>** で, アプリで, ナレッジベースで, and **設定** で (as in 「**連携** で **ツールプラグイン** をクリックします。」); when the English leads with a goal, keep natural Japanese clause order. Use the navigation's label, which can differ from the page heading: the navigation says 連携 where the Integrations page heading says 統合. For the verbs, use クリック for click, 選択 for select, チェックを外す for clear, 移動 for go to, オンにする and オフにする for turn on and turn off, and ダイアログ for dialog.
 
 ## Translatable Elements
 

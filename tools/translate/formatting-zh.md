@@ -179,7 +179,7 @@ The permission block (`writing-guides/style-guide.md` § Permission Requirements
 
 Write "or anyone else" as 以及其他…的成员, not 或: the sentence lists everyone who can act, and 或 reads as a choice between them. Role names follow the glossary on Community Edition and Dify Cloud pages (管理员 for Admin) and the Enterprise glossary on Enterprise pages from 3.11.x (管理者). Permission names are the console's Chinese labels in inline code.
 
-A task's first action follows the English form (style guide § Patterns to Use, **Location-first instructions**): 「在 <界面> 中，点击 **<项>**。」, or 「在 <界面> 中，点击 **A** > **B**。」 for a path. The surfaces are 在 **<导航标签>** 中, 在应用中, 在知识库中, and 在 **设置** 中, as in 「在 **集成** 中，点击 **工具插件**。」 For the verbs, use 点击 for click, 选择 for select, 取消勾选 for clear, 前往 for go to, 开启 and 关闭 for turn on and turn off, and 弹窗 for dialog.
+UI instructions follow the style guide's § Patterns to Use, **Starting surfaces and UI verbs**. When the English leads with a starting surface, use 「在 <界面> 中，点击 **<项>**。」 (or 「在 <界面> 中，点击 **A** > **B**。」 for a path), with surfaces 在 **<导航标签>** 中, 在应用中, 在知识库中, and 在 **设置** 中 (as in 「在 **集成** 中，点击 **工具插件**。」); when the English leads with a goal, keep natural Chinese clause order. For the verbs, use 点击 for click, 选择 for select, 取消勾选 for clear, 前往 for go to, 开启 and 关闭 for turn on and turn off, and 弹窗 for dialog.
 
 ## Translatable Elements
 
