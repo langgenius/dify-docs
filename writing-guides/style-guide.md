@@ -301,7 +301,7 @@ Some statements aren't blocks: a permission column in a reference table, a troub
 
 **Task-oriented headings.** "Import Your Data" instead of "Data Import Feature." The section under it answers that heading and stays on it.
 
-**Location-first instructions.** A task's first action names where the reader starts, then what they click, in one form: "In <surface>, click **<item>**.", or "In <surface>, click **A** > **B**." for a path. Naming the place first keeps readers from acting in the wrong one, and one form lets them find the starting point at a glance. Name the surface the reader is in, not where it sits on screen: the console's left column shows either the main navigation or a resource's own sidebar, and narrow screens move the navigation to the top.
+**Starting surfaces and UI verbs.** Tell the reader which surface an action starts from whenever they could act in the wrong place, naming the surface itself rather than where it sits on screen: the console's left column shows either the main navigation or a resource's own sidebar, and narrow screens move the navigation to the top.
 
 | Starting point | Surface | Example |
 |:--|:--|:--|
@@ -310,7 +310,9 @@ Some statements aren't blocks: a permission column in a reference table, a troub
 | Inside a knowledge base | In the knowledge base | In the knowledge base, click **Settings**. |
 | Workspace settings | In **Settings** | In **Settings**, click **Members**. |
 
-The form applies to a task's first action, whether it is step 1 or the first sentence of a short task; later steps name a new location before the action whenever it changes. Click is for anything clickable: navigation items, buttons, links, and tabs. Select is for choosing an option from a list, a dropdown, or a checkbox, and clear for unchecking one, so each verb tells readers what kind of control to look for. Write go to (not navigate to), turn on and turn off for switches, and dialog (not modal or pop-up).
+Match sentence order to what the reader needs first. Lead with the surface when the reader's first question is where to go, as in a multi-step procedure that starts from main navigation or workspace settings ("In **Integrations**, click **Tool Plugin**.", or "In <surface>, click **A** > **B**." for a path). Lead with the goal when the reader is scanning a short task or choosing an action ("To stop serving the app in an environment, click **Undeploy** on the **Deploy** tab."). Don't force location-first when it introduces ambiguity or clumsy phrasing; later steps name a new surface whenever the location changes.
+
+Click is for anything clickable: navigation items, buttons, links, and tabs. Select is for choosing an option from a list, a dropdown, or a checkbox, and clear for unchecking one, so each verb tells readers what kind of control to look for. Write go to (not navigate to), turn on and turn off for switches, and dialog (not modal or pop-up).
 
 **User outcomes over technical mechanisms.** Focus on what users achieve, not how the system works internally. "Answer follow-up questions coherently" (outcome) over "maintain conversational context across turns" (mechanism).
 
@@ -354,7 +356,7 @@ The form applies to a task's first action, whether it is step 1 or the first sen
 
 **Repeating the UI.** Apply the moment-of-use test: if the interface shows the fact at the moment the reader acts—a button's next state, an unread marker, a notice that appears in context, a Retry label after a failure, the filename of a download—leave it out. Document what the interface cannot say at that moment: hidden affordances (hover-only actions), behavior connecting two screens, what a search field actually matches, and the system rules behind a label. Repeat a UI-visible fact only when it's especially consequential: data loss, permissions, or cost.
 
-**Navigation hand-holding.** State where a surface lives once, and don't re-explain routes to standard chrome (the avatar menu, **Settings**). A task's first step naming the surface it starts from is location-first, not repeated wayfinding. A page that introduces one screen says in its opening paragraph where that screen is, with the same surface names.
+**Navigation hand-holding.** State where a surface lives once, and don't re-explain routes to standard chrome (the avatar menu, **Settings**). Naming the surface a task starts from is orientation, not repeated wayfinding. A page that introduces one screen says in its opening paragraph where that screen is, with the same surface names.
 
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
 

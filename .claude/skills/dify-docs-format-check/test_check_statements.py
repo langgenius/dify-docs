@@ -1,5 +1,5 @@
 """Regression tests for check-statements.py: who-can blocks, old-form statements,
-terms, and first steps."""
+and UI terms."""
 
 import io
 import runpy
@@ -14,7 +14,6 @@ line_for = CHECKER['line_for']
 check_who_can_blocks = CHECKER['check_who_can_blocks']
 check_old_forms = CHECKER['check_old_forms']
 check_terms = CHECKER['check_terms']
-check_first_steps = CHECKER['check_first_steps']
 main = CHECKER['main']
 
 CE = 'en/self-host/use-dify/a.mdx'
@@ -323,30 +322,6 @@ class TermTests(unittest.TestCase):
         self.assertEqual(check_terms(CE, ['```', 'A modal opens.', '```']), [])
 
 
-class FirstStepTests(unittest.TestCase):
-    def test_first_step_without_surface_reported(self):
-        self.assertEqual(rules(check_first_steps(CE, ['1. Click **Create**.'])),
-                         [('ST-first-step', 'warning')])
-
-    def test_compliant_or_non_ui_first_steps_pass(self):
-        for line in ('1. In **Studio**, click **Create**.', '1. In your app, click **Logs**.',
-                     '1. Run `docker compose up -d`.'):
-            with self.subTest(line=line):
-                self.assertEqual(check_first_steps(CE, [line]), [])
-
-    def test_nested_list_is_ignored(self):
-        lines = ['1. In **Studio**, click **Create**.', '   1. Click **Save**.']
-        self.assertEqual(check_first_steps(CE, lines), [])
-
-    def test_later_steps_are_ignored(self):
-        lines = ['1. In **Studio**, click **Create**.', '2. Click **Save**.']
-        self.assertEqual(check_first_steps(CE, lines), [])
-
-    def test_first_step_component_reported(self):
-        lines = ['<Steps>', '  <Step title="Create the app">', '    Click **Create**.', '  </Step>', '</Steps>']
-        self.assertEqual([f.line for f in check_first_steps(CE, lines)], [3])
-
-
 class CliTests(unittest.TestCase):
     def run_main(self, args):
         out = io.StringIO()
@@ -392,11 +367,10 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual(line_for('en/quick-start.mdx'), 'shared')
         self.assertEqual(line_for('zh/quick-start.mdx'), 'shared')
 
-    def test_terms_and_first_steps_skip_frozen_and_other(self):
+    def test_terms_skip_frozen_and_other(self):
         for path in (EE_FROZEN, 'writing-guides/style-guide.md'):
             with self.subTest(path=path):
                 self.assertEqual(check_terms(path, ['Navigate to **Settings**.']), [])
-                self.assertEqual(check_first_steps(path, ['1. Click **Create**.']), [])
 
     MISSED = [
         (CE, 'Only workspace owners and admins see **Contacts** in the main navigation, and only they can add, change, or bind people.'),
@@ -440,11 +414,6 @@ class ReviewFixTests(unittest.TestCase):
         lines = [OPEN, SPAN + EE_SENTENCE, '', 'Exporting logs requires the Owner or Admin role.']
         self.assertEqual(rules(check_who_can_blocks(EE, lines)), [('WC-markup', 'error')])
         self.assertEqual([f.line for f in check_old_forms(EE, lines)], [4])
-
-    def test_multiline_step_tag_is_not_step_text(self):
-        lines = ['<Steps>', '  <Step', '    title="Select a model"', '  >',
-                 '    In **Studio**, click **Create**.', '  </Step>', '</Steps>']
-        self.assertEqual(check_first_steps(CE, lines), [])
 
 
 class CliReviewFixTests(CliTests):

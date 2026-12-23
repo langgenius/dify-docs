@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Statements checker for Dify docs: "Who can do this?" blocks, old-form
-permission statements, starting-point terms, and first steps.
+permission statements, and UI terms.
 
 The rules come from writing-guides/style-guide.md § Permission Requirements and
-§ Patterns to Use, Location-first instructions. Block errors fail the run; old forms, terms, and
-first steps are warnings to report, not to fix unasked.
+§ Patterns to Use, Starting surfaces and UI verbs. Block errors fail the run; old forms
+and terms are warnings to report, not to fix unasked.
 
 Usage:
     python3 check-statements.py [--summary] <file> [<file> ...]
@@ -145,9 +145,6 @@ COMPONENT_OPEN_RE = re.compile(r'^\s*<([A-Z][A-Za-z]*)\b[^>]*?(/?)>')
 WHO_CAN_OPEN_RE = re.compile(r'<Callout\b([^>]*\bclassName="who-can"[^>]*)>')
 WHO_CAN_TITLE = 'who-can-title'
 TABLE_RE = re.compile(r'^\s*\|')
-FIRST_STEP_RE = re.compile(r'^1\.\s+(.*)$')
-STEP_OPEN_RE = re.compile(r'^\s*<Step\b')
-STEPS_OPEN_RE = re.compile(r'^\s*<Steps\b')
 
 
 @dataclass
@@ -377,7 +374,7 @@ def check_old_forms(path: str, lines: list[str]) -> list[Finding]:
     return findings
 
 
-# ---------- terms and first steps (English) ----------
+# ---------- UI terms (English) ----------
 
 def _english_and_checked(path: str) -> bool:
     return lang_for(path) == 'en' and line_for(path) not in SKIPPED_LINES
@@ -399,52 +396,9 @@ def check_terms(path: str, lines: list[str]) -> list[Finding]:
     return findings
 
 
-def _first_step_issue(text: str) -> bool:
-    prose = INLINE_CODE_RE.sub('', text).strip()
-    return bool(re.search(r'\b(?:click|select)\b', prose, re.I)) and not prose.startswith('In ')
-
-
-def check_first_steps(path: str, lines: list[str]) -> list[Finding]:
-    if not _english_and_checked(path):
-        return []
-    keep = _scannable(lines)
-    findings: list[Finding] = []
-    message = 'a first step starts from its surface: "In <surface>, click **<item>**."'
-    in_steps = False
-    seen_first_step = False
-    awaiting_step_text = False
-    in_step_tag = False
-    for i, text in enumerate(lines):
-        if not keep[i]:
-            continue
-        if in_step_tag:
-            in_step_tag = '>' not in text
-            continue
-        if STEPS_OPEN_RE.match(text):
-            in_steps, seen_first_step = True, False
-            continue
-        if text.strip().startswith('</Steps>'):
-            in_steps = False
-            continue
-        if in_steps and STEP_OPEN_RE.match(text):
-            awaiting_step_text = not seen_first_step
-            seen_first_step = True
-            in_step_tag = '>' not in text
-            continue
-        if awaiting_step_text and text.strip() and not text.strip().startswith('<'):
-            awaiting_step_text = False
-            if _first_step_issue(text):
-                findings.append(Finding(i + 1, 'ST-first-step', 'warning', message))
-            continue
-        m = FIRST_STEP_RE.match(text)
-        if m and _first_step_issue(m.group(1)):
-            findings.append(Finding(i + 1, 'ST-first-step', 'warning', message))
-    return findings
-
-
 # ---------- CLI ----------
 
-ALL_CHECKS = (check_who_can_blocks, check_old_forms, check_terms, check_first_steps)
+ALL_CHECKS = (check_who_can_blocks, check_old_forms, check_terms)
 LINE_ORDER = ('ce', 'cloud', 'shared', 'ee')
 
 
