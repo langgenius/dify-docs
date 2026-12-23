@@ -3,8 +3,9 @@
 
 Checks a list of .mdx or .md files against the deterministic rules in
 writing-guides/formatting-guide.md, plus one rule from the user-guide rule
-pack (Li-envvar-no-reference, on en/self-host/use-dify/ pages). Prints a
-grouped report to stdout.
+pack (Li-envvar-no-reference, on en/self-host/use-dify/ pages) and one from
+writing-guides/style-guide.md (Li-page-subject, from Vague cross-references).
+Prints a grouped report to stdout.
 
 Usage:
     python3 check-format-en.py <file> [<file> ...]
@@ -374,6 +375,19 @@ def check_code_blocks(lines: list[str]) -> list[Violation]:
 
 # ---------- links ----------
 
+# A linked page as the subject of a sentence ("The [Command Index](…) lists
+# them"). Source: writing-guides/style-guide.md, Vague cross-references: the
+# reader is the subject and the page is what they open. The sentence starts at
+# the line start (after a list marker or a quote), after ". ", "! ", or "? ",
+# or at the start of a table cell.
+PAGE_SUBJECT_RE = re.compile(
+    r'(?:^\s*(?:[-*+]\s+|\d+[.)]\s+|>\s*)?|[.!?]\s+|\|\s*)'
+    r'(?:The\s+)?\[[^\]\n]+\]\([^)\n]+\)'
+    r'(?:\s+(?:page|guide|section|reference|table))?'
+    r'\s+(?:lists|explains|describes|covers|shows|says|walks|tells'
+    r'|documents|details|outlines|introduces|contains)\b')
+
+
 def check_links(lines: list[str]) -> list[Violation]:
     vs: list[Violation] = []
     in_fence = False
@@ -384,6 +398,11 @@ def check_links(lines: list[str]) -> list[Violation]:
             continue
         if in_fence:
             continue
+        if PAGE_SUBJECT_RE.search(_strip_inline_code(line)):
+            vs.append(Violation(
+                i, 'Li-page-subject',
+                'A linked page is the subject of the sentence; make the '
+                'reader the subject: "See [X](...) for ...".'))
         for m in link_re.finditer(_strip_inline_code(line)):
             text, url = m.group(1), m.group(2)
             t = text.strip().lower().rstrip('.')

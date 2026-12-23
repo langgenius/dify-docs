@@ -9,6 +9,7 @@ from pathlib import Path
 CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-en.py')))
 check_env = CHECKER['check_env_var_references']
 check_images = CHECKER['check_images']
+check_links = CHECKER['check_links']
 lint_file = CHECKER['lint_file']
 
 REFERENCE = """\
@@ -164,6 +165,46 @@ class EnvVarReferenceTests(unittest.TestCase):
         page.write_bytes(b'Intro.\r\n\r\nSet `TRIGGER_URL`.\r\n')
         lines = [v.line for v in lint_file(page)['env_vars']]
         self.assertEqual(lines, [3])
+
+
+class PageSubjectTests(unittest.TestCase):
+    """Li-page-subject: a linked page as the subject of a sentence."""
+
+    def flags(self, text):
+        return [v.line for v in check_links(text.split('\n'))
+                if v.rule == 'Li-page-subject']
+
+    def test_linked_page_with_the_is_flagged(self):
+        self.assertEqual(self.flags(
+            'The [Command Index](/en/cli/reference/command-index) lists them.'),
+            [1])
+
+    def test_linked_page_after_a_sentence_is_flagged(self):
+        self.assertEqual(self.flags(
+            'Runs can fail. [Run Apps](/en/cli/run-apps) explains why.'), [1])
+
+    def test_page_noun_after_the_link_is_flagged(self):
+        self.assertEqual(self.flags(
+            'The [Manage Members](/en/x) guide describes roles.'), [1])
+
+    def test_list_item_and_table_cell_are_flagged(self):
+        self.assertEqual(self.flags(
+            '- [Run Apps](/en/x) covers modes.\n'
+            '| A | [Errors](/en/y) lists codes. |'), [1, 2])
+
+    def test_reader_as_subject_passes(self):
+        self.assertEqual(self.flags(
+            'See the [Command Index](/en/x) for each command\'s requirements.'),
+            [])
+
+    def test_link_mid_sentence_passes(self):
+        self.assertEqual(self.flags(
+            'Turn it on in [Settings](/en/x) shows nothing new.'), [])
+
+    def test_inline_and_fenced_code_pass(self):
+        self.assertEqual(self.flags(
+            'Write `[X](/en/x) lists` literally.\n\n```mdx\n'
+            'The [X](/en/x) lists them.\n```\n'), [])
 
 
 class ImageTagTests(unittest.TestCase):
