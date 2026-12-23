@@ -48,7 +48,7 @@ Run the pipeline's task analysis, at the depth the change sets, for each command
 
 ## Content ownership (S3, S7)
 
-Each cross-cutting fact lives on one page. The research summary applies this table to the page: what the page owns, it states in full; anything else it needs, it states in one line, only where the reader needs it to act, and links the owner. The Upgrade page restates old-to-new facts as migration steps; that is its job, not a second home. Connect Your Coding Agent over MCP is the other exception: its reader doesn't read the CLI pages, so it states in full what that reader needs, such as what an agent can build and run, the limits, the rate limit, and its own errors, even where Build Apps or Results, Errors, and Exit Codes owns the same fact for CLI readers. When one of those facts changes, change both pages.
+Each cross-cutting topic lives on one page. The research summary applies this table to the page: what the page owns, it states in full; anything else it needs, it states in a sentence or two where the reader needs it to act, linking the owner only when the reader gains by going there rather than sending them away for a sentence (per `writing-guides/style-guide.md` § "Organize and Present the Content"). The Upgrade page restates old-to-new facts as migration steps; that is its job, not a second home. Connect Your Coding Agent over MCP is the other exception: its reader doesn't read the CLI pages, so it states in full what that reader needs, such as what an agent can build and run, the limits, the rate limit, and its own errors, even where Build Apps or Results, Errors, and Exit Codes owns the same fact for CLI readers. When one of those facts changes, change both pages.
 
 | Content | Owner |
 |---|---|
@@ -105,4 +105,4 @@ Upgrade Across Dify 1.18.0 stands alone. A page that owns a Troubleshooting tabl
 
 ## Checks (S7)
 
-In each check pass, after the format and terminology checks: `python3 tools/check-links.py --internal` must print `Broken links: 0` and `Broken anchors: 0`. A `<Badge>` in a heading joins the anchor slug (`## Agent Knowledge Bases <Badge color="blue">Cloud</Badge>` is `#agent-knowledge-bases-cloud`) unless the heading carries an explicit `{#id}`. Then confirm against the Content ownership table that no owned fact is re-explained on the changed page.
+In each check pass, after the format and terminology checks: `python3 tools/check-links.py --internal` must print `Broken links: 0` and `Broken anchors: 0`. A `<Badge>` in a heading joins the anchor slug (`## Agent Knowledge Bases <Badge color="blue">Cloud</Badge>` is `#agent-knowledge-bases-cloud`) unless the heading carries an explicit `{#id}`. Then confirm against the Content ownership table that no owned topic is re-taught on the changed page; a one- or two-sentence reason the reader needs on the spot stays inline.
