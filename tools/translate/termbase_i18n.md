@@ -317,6 +317,10 @@
 |:--------|:--------|:---------|
 | My Account | 我的账户 | マイアカウント |
 | Account | 账户 | アカウント |
+| Name | 用户名 | 名前 |
+| Email | 邮箱 | メール |
+| Preferences | 偏好设置 | ユーザー設定 |
+| Display Language | 界面语言 | 表示言語 |
 | Personal access tokens | 个人访问令牌 | 個人アクセストークン |
 | Create token | 创建令牌 | トークンを作成 |
 | Expiration | 有效期 | 有効期間 |
