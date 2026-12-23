@@ -22,17 +22,20 @@ SHARED = 'en/cli/a.mdx'
 EE = 'en/3.14.x/use/a.mdx'
 EE_FROZEN = 'en/3.12.x/use/a.mdx'
 
-OPEN = '<Callout icon="user-lock" className="who-can">'
-SPAN = '<span className="who-can-title">Who can do this?</span> '
-CLOSE = '</Callout>'
+STATIC_OPEN = '<Callout icon="user-lock" className="who-can who-can-static">'
+STATIC_CLOSE = '</Callout>'
+ACC_CLOSE = '</Accordion>'
+
+EE_TITLE = 'Who can do this: Owner, Admins (or members with permission)'
+EE_BODY = 'Anyone else needs `Edit and delete credentials`.'
 
 
-def block(sentence, open_tag=OPEN, span=SPAN):
-    return [open_tag, span + sentence, CLOSE]
+def ee_block(body=EE_BODY, title=EE_TITLE, icon='user-lock', cls='who-can'):
+    return [f'<Accordion icon="{icon}" className="{cls}" title="{title}">', body, ACC_CLOSE]
 
 
-EE_SENTENCE = ('The Owner and Admins, or anyone else with the '
-               '`Edit and delete credentials` permission.')
+def fixed_block(text='Who can do this: Owner, Admins, and Editors', open_tag=STATIC_OPEN):
+    return [open_tag, text, STATIC_CLOSE]
 
 
 def rules(findings):
@@ -60,84 +63,148 @@ class LineForTests(unittest.TestCase):
 
 
 class WhoCanTests(unittest.TestCase):
-    def test_ee_block_passes(self):
-        self.assertEqual(check_who_can_blocks(EE, block(EE_SENTENCE)), [])
+    def test_ee_accordion_passes(self):
+        self.assertEqual(check_who_can_blocks(EE, ee_block()), [])
 
-    def test_ee_block_without_clause_fails(self):
-        self.assertEqual(rules(check_who_can_blocks(EE, block('The Owner and Admins.'))),
-                         [('WC-shape', 'error')])
-
-    def test_ce_block_with_clause_fails(self):
-        self.assertEqual(rules(check_who_can_blocks(CE, block(EE_SENTENCE))),
-                         [('WC-shape', 'error')])
-
-    def test_cloud_block_with_clause_fails(self):
-        self.assertEqual(rules(check_who_can_blocks(CLOUD, block(EE_SENTENCE))),
-                         [('WC-shape', 'error')])
-
-    def test_ce_role_list_passes(self):
-        self.assertEqual(check_who_can_blocks(CE, block('The Owner, Admins, and Editors.')), [])
-
-    def test_ee_resource_form_passes(self):
-        sentence = ("The Owner, Admins, Editors, and the app's creator, or anyone else with "
-                    "the `View and manage logs and annotations` permission on the app. "
-                    "Opening a run's details also needs `Create apps`.")
-        self.assertEqual(check_who_can_blocks(EE, block(sentence)), [])
+    def test_ee_conditions_apply_suffix_passes(self):
+        title = 'Who can do this: Owner, Admins, Editors, creator (conditions apply)'
+        body = ("Anyone else needs `View and manage logs and annotations` on the app. "
+                "Opening a run's details also needs `Create apps`.")
+        self.assertEqual(check_who_can_blocks(EE, ee_block(body=body, title=title)), [])
 
     def test_ee_two_permission_form_passes(self):
-        sentence = 'The Owner and Admins, or anyone else with both `Create apps` and `Manage tools`.'
-        self.assertEqual(check_who_can_blocks(EE, block(sentence)), [])
+        body = 'Anyone else needs `Create apps` and `Manage tools`.'
+        self.assertEqual(check_who_can_blocks(EE, ee_block(body=body)), [])
 
     def test_ee_list_form_passes(self):
-        lines = [OPEN, SPAN + 'The Owner and Admins, or anyone else with all of these permissions:',
-                 '', '- `Create apps`', '- `Manage tools`', '- `Edit and delete credentials`', CLOSE]
+        lines = [
+            f'<Accordion icon="user-lock" className="who-can" title="{EE_TITLE}">',
+            'Anyone else needs all of these permissions:',
+            '', '- `Create apps`', '- `Manage tools`', '- `Edit and delete credentials`',
+            ACC_CLOSE,
+        ]
         self.assertEqual(check_who_can_blocks(EE, lines), [])
 
     def test_ee_linked_permission_name_passes(self):
-        # Review Focus 3: the link target's dots must not end the who-sentence.
-        sentence = ('The Owner and Admins, or anyone else with the '
-                    '[`Create apps`](/en/3.14.x/use/workspace/permission-reference#create-apps) permission.')
-        self.assertEqual(check_who_can_blocks(EE, block(sentence)), [])
+        body = ('Anyone else needs '
+                '[`Create apps`](/en/3.14.x/use/workspace/permission-reference#create-apps).')
+        self.assertEqual(check_who_can_blocks(EE, ee_block(body=body)), [])
+
+    def test_ee_body_without_anyone_else_fails(self):
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(body='The Owner and Admins.'))),
+                         [('WC-shape', 'error')])
+
+    def test_ee_bad_suffix_fails(self):
+        title = 'Who can do this: Owner, Admins · or with required permission'
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(title=title))),
+                         [('WC-shape', 'error')])
+
+    def test_ee_missing_suffix_fails(self):
+        title = 'Who can do this: Owner, Admins'
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(title=title))),
+                         [('WC-shape', 'error')])
+
+    def test_ee_static_callout_fails(self):
+        self.assertEqual(rules(check_who_can_blocks(EE, fixed_block())),
+                         [('WC-markup', 'error')])
+
+    def test_ee_owner_only_static_callout_passes(self):
+        self.assertEqual(check_who_can_blocks(EE, fixed_block('Who can do this: Owner only')), [])
+        self.assertEqual(check_who_can_blocks('zh/3.13.x/use/a.mdx', fixed_block('可操作角色：仅所有者')), [])
+        self.assertEqual(check_who_can_blocks('ja/3.13.x/use/a.mdx', fixed_block('実行可能：オーナーのみ')), [])
+
+    def test_ee_table_body_with_anyone_else_needs_passes(self):
+        lines = [
+            '<Accordion icon="user-lock" className="who-can" title="Who can do this: Owner, Admins, Editors, creator (or members with permission)">',
+            'Anyone else needs `View and manage logs and annotations` on the app.',
+            '',
+            'Additional permissions by action:',
+            '',
+            '| Action | Additional permissions |',
+            '|:--|:--|',
+            '| View Workflow run details | `Create apps` |',
+            '</Accordion>',
+        ]
+        self.assertEqual(check_who_can_blocks(EE, lines), [])
+
+    def test_ce_static_callout_passes(self):
+        self.assertEqual(check_who_can_blocks(CE, fixed_block()), [])
+
+    def test_ce_static_callout_with_creator_passes(self):
+        text = 'Who can do this: Owner, Admins, and the Editor who created the app'
+        self.assertEqual(check_who_can_blocks(CE, fixed_block(text)), [])
+
+    def test_ce_accordion_fails(self):
+        self.assertEqual(rules(check_who_can_blocks(CE, ee_block())),
+                         [('WC-markup', 'error')])
+
+    def test_cloud_accordion_fails(self):
+        self.assertEqual(rules(check_who_can_blocks(CLOUD, ee_block())),
+                         [('WC-markup', 'error')])
+
+    def test_ce_static_with_anyone_else_fails(self):
+        text = 'Who can do this: Owner and Admins, or anyone else with `X`.'
+        self.assertEqual(rules(check_who_can_blocks(CE, fixed_block(text))),
+                         [('WC-shape', 'error')])
+
+    def test_retired_expanded_callout_fails(self):
+        lines = [
+            '<Callout icon="user-lock" className="who-can">',
+            '<span className="who-can-title">Who can do this?</span> The Owner and Admins.',
+            '</Callout>',
+        ]
+        self.assertEqual(rules(check_who_can_blocks(CE, lines)), [('WC-markup', 'error')])
 
     def test_wrong_label_fails(self):
-        span = '<span className="who-can-title">Who can use this?</span> '
-        self.assertEqual(rules(check_who_can_blocks(EE, block(EE_SENTENCE, span=span))),
+        title = 'Who can use this: Owner, Admins (or members with permission)'
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(title=title))),
                          [('WC-label', 'error')])
 
     def test_wrong_icon_fails(self):
-        open_tag = '<Callout icon="lock" className="who-can">'
-        self.assertEqual(rules(check_who_can_blocks(EE, block(EE_SENTENCE, open_tag=open_tag))),
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(icon='lock'))),
                          [('WC-icon', 'error')])
 
-    def test_class_before_icon_passes(self):
-        # Review Focus 2/3: attribute order doesn't matter.
-        open_tag = '<Callout className="who-can" icon="user-lock">'
-        self.assertEqual(check_who_can_blocks(EE, block(EE_SENTENCE, open_tag=open_tag)), [])
+    def test_attribute_order_passes(self):
+        lines = [
+            f'<Accordion className="who-can" title="{EE_TITLE}" icon="user-lock">',
+            EE_BODY,
+            ACC_CLOSE,
+        ]
+        self.assertEqual(check_who_can_blocks(EE, lines), [])
+
+    def test_class_order_on_static_callout_passes(self):
+        open_tag = '<Callout className="who-can-static who-can" icon="user-lock">'
+        self.assertEqual(check_who_can_blocks(CE, fixed_block(open_tag=open_tag)), [])
 
     def test_indented_block_inside_step_passes(self):
         lines = ['<Steps>', '  <Step title="Open settings">']
-        lines += ['    ' + line for line in block(EE_SENTENCE)]
+        lines += ['    ' + line for line in ee_block()]
         lines += ['  </Step>', '</Steps>']
         self.assertEqual(check_who_can_blocks(EE, lines), [])
 
     def test_one_line_block_passes(self):
-        self.assertEqual(check_who_can_blocks(EE, [OPEN + SPAN + EE_SENTENCE + CLOSE]), [])
+        line = f'<Accordion icon="user-lock" className="who-can" title="{EE_TITLE}">{EE_BODY}</Accordion>'
+        self.assertEqual(check_who_can_blocks(EE, [line]), [])
 
     def test_or_above_inside_block_fails(self):
-        self.assertEqual(rules(check_who_can_blocks(CE, block('The Owner and Admins or above.'))),
+        self.assertEqual(rules(check_who_can_blocks(CE, fixed_block('Who can do this: Editor or above'))),
                          [('WC-shape', 'error')])
 
-    def test_finding_points_at_the_callout_line(self):
-        lines = ['Intro.', ''] + block('The Owner and Admins.')
+    def test_custom_role_inside_ee_block_fails(self):
+        body = 'Anyone else needs `Create apps` via a custom role.'
+        self.assertEqual(rules(check_who_can_blocks(EE, ee_block(body=body))),
+                         [('WC-shape', 'error')])
+
+    def test_finding_points_at_the_block_line(self):
+        lines = ['Intro.', ''] + ee_block(body='The Owner and Admins.')
         self.assertEqual([f.line for f in check_who_can_blocks(EE, lines)], [3])
 
     def test_frozen_ee_folder_is_skipped(self):
-        # Review Focus 4.
-        self.assertEqual(check_who_can_blocks(EE_FROZEN, block('The Owner and Admins.')), [])
+        self.assertEqual(check_who_can_blocks(EE_FROZEN, ee_block(body='The Owner and Admins.')), [])
 
     def test_other_tree_is_skipped(self):
         self.assertEqual(check_who_can_blocks('writing-guides/style-guide.md',
-                                              block('The Owner and Admins.')), [])
+                                              ee_block(body='The Owner and Admins.')), [])
 
 
 class OldFormTests(unittest.TestCase):
@@ -280,7 +347,8 @@ class OldFormTests(unittest.TestCase):
         self.assertEqual(check_old_forms(CE, lines), [])
 
     def test_who_can_block_is_skipped(self):
-        self.assertEqual(check_old_forms(EE, block(EE_SENTENCE)), [])
+        self.assertEqual(check_old_forms(EE, ee_block()), [])
+        self.assertEqual(check_old_forms(CE, fixed_block()), [])
 
     def test_opt_out_covers_only_the_next_statement(self):
         # Review Focus 5.
@@ -344,14 +412,14 @@ class CliTests(unittest.TestCase):
 
     def test_error_exits_one(self):
         with tempfile.TemporaryDirectory() as root:
-            ee = self.write(root, 'en/3.14.x/use/a.mdx', block('The Owner and Admins.'))
+            ee = self.write(root, 'en/3.14.x/use/a.mdx', ee_block(body='The Owner and Admins.'))
             code, _ = self.run_main([ee])
         self.assertEqual(code, 1)
 
     def test_summary_lists_files_per_line(self):
         with tempfile.TemporaryDirectory() as root:
             ce = self.write(root, 'en/self-host/use-dify/a.mdx', ['Creating apps requires the Editor role or above.'])
-            ee = self.write(root, 'en/3.14.x/use/a.mdx', block('The Owner and Admins.'))
+            ee = self.write(root, 'en/3.14.x/use/a.mdx', ee_block(body='The Owner and Admins.'))
             _, out = self.run_main(['--summary', ce, ee])
         lines = out.splitlines()
         self.assertIn('ce: 1 files', lines)
@@ -401,17 +469,19 @@ class ReviewFixTests(unittest.TestCase):
         self.assertEqual([f.line for f in check_old_forms(CE, lines)], [7])
 
     def test_block_markup_in_code_fence_is_skipped(self):
-        lines = ['```mdx'] + block('The Owner and Admins.') + ['```']
+        lines = ['```mdx'] + ee_block(body='The Owner and Admins.') + ['```']
         self.assertEqual(check_who_can_blocks(EE, lines), [])
 
-    def test_label_outside_a_detected_block_is_reported(self):
-        for open_tag in ('<Callout icon="user-lock" class="who-can">', '<Callout'):
+    def test_stray_markup_outside_a_detected_block_is_reported(self):
+        for open_tag in ('<Accordion icon="user-lock" class="who-can" title="Who can do this: Owner (or members with permission)">',
+                         '<Callout icon="user-lock" class="who-can who-can-static">'):
             with self.subTest(open_tag=open_tag):
-                lines = [open_tag, SPAN + EE_SENTENCE, CLOSE]
+                lines = [open_tag, EE_BODY, ACC_CLOSE]
                 self.assertEqual(rules(check_who_can_blocks(EE, lines)), [('WC-markup', 'error')])
 
     def test_unclosed_block_is_reported_and_hides_nothing(self):
-        lines = [OPEN, SPAN + EE_SENTENCE, '', 'Exporting logs requires the Owner or Admin role.']
+        lines = [f'<Accordion icon="user-lock" className="who-can" title="{EE_TITLE}">',
+                 EE_BODY, '', 'Exporting logs requires the Owner or Admin role.']
         self.assertEqual(rules(check_who_can_blocks(EE, lines)), [('WC-markup', 'error')])
         self.assertEqual([f.line for f in check_old_forms(EE, lines)], [4])
 
@@ -459,39 +529,60 @@ class JaParityFixTests(unittest.TestCase):
 
 
 class ZhJaBlockTests(unittest.TestCase):
-    """Forms approved for tools/translate/formatting-{zh,ja}.md § Who Can Do This? Blocks (2026-12-18)."""
+    """Forms approved for tools/translate/formatting-{zh,ja}.md § Who Can Do This? Blocks (2026-12-21)."""
 
-    ZH_OPEN = OPEN
-    ZH_SPAN = '<span className="who-can-title">谁可以执行此操作？</span> '
-    JA_SPAN = '<span className="who-can-title">この操作を実行できるユーザー</span> '
-
-    def test_zh_forms(self):
+    def test_zh_ee_forms(self):
         cases = [
-            ('zh/3.14.x/use/a.mdx', '所有者和管理者，以及其他拥有 `编辑和删除凭据` 权限的成员。', []),
-            ('zh/3.14.x/use/a.mdx', '所有者和管理者。', [('WC-shape', 'error')]),
-            ('zh/self-host/use-dify/a.mdx', '所有者、管理员和编辑者。', []),
-            ('zh/self-host/use-dify/a.mdx', '所有者、管理员，以及创建该应用的编辑者。', []),
-            ('zh/self-host/use-dify/a.mdx', '所有者和管理员，以及其他拥有 `X` 权限的成员。', [('WC-shape', 'error')]),
-            ('zh/self-host/use-dify/a.mdx', '编辑者及以上角色。', [('WC-shape', 'error')]),
+            ('可操作角色：所有者、管理者（或拥有对应权限的成员）',
+             '其他成员需要 `编辑和删除凭据` 权限。', []),
+            ('可操作角色：所有者、管理者、编辑者、创建者（含附加条件）',
+             '其他成员需要对该应用的 `查看与管理日志与标注` 权限。打开运行详情还需要 `创建应用` 权限。', []),
+            ('可操作角色：所有者、管理者（或拥有对应权限的成员）',
+             '所有者和管理者。', [('WC-shape', 'error')]),
+            ('可操作角色：所有者、管理者 · 或拥有对应权限',
+             '其他成员需要 `编辑和删除凭据` 权限。', [('WC-shape', 'error')]),
         ]
-        for path, sentence, expected in cases:
-            with self.subTest(sentence=sentence):
-                self.assertEqual(rules(check_who_can_blocks(path, block(sentence, span=self.ZH_SPAN))), expected)
+        for title, body, expected in cases:
+            with self.subTest(title=title, body=body):
+                self.assertEqual(rules(check_who_can_blocks('zh/3.14.x/use/a.mdx', ee_block(body=body, title=title))), expected)
 
-    def test_ja_forms(self):
+    def test_zh_fixed_forms(self):
         cases = [
-            ('ja/3.14.x/use/a.mdx', 'オーナーと管理者、および `認証情報を編集・削除` 権限を持つその他のメンバーです。', []),
-            ('ja/3.14.x/use/a.mdx', 'オーナー、管理者、編集者、アプリの作成者、およびアプリに対する `ログと注釈の表示と管理` 権限を持つその他のメンバーです。実行の詳細を開くには、`アプリを作成` 権限も必要です。', []),
-            ('ja/3.14.x/use/a.mdx', 'オーナーと管理者です。', [('WC-shape', 'error')]),
-            ('ja/self-host/use-dify/a.mdx', 'オーナー、管理者、エディターです。', []),
-            ('ja/self-host/use-dify/a.mdx', 'オーナーと管理者、および `X` 権限を持つその他のメンバーです。', [('WC-shape', 'error')]),
+            ('可操作角色：所有者、管理员、编辑者', []),
+            ('可操作角色：所有者、管理员、创建该应用的编辑者', []),
+            ('可操作角色：所有者、管理员，其他成员需要 `X` 权限', [('WC-shape', 'error')]),
+            ('可操作角色：编辑者及以上角色', [('WC-shape', 'error')]),
         ]
-        for path, sentence, expected in cases:
-            with self.subTest(sentence=sentence):
-                self.assertEqual(rules(check_who_can_blocks(path, block(sentence, span=self.JA_SPAN))), expected)
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(rules(check_who_can_blocks('zh/self-host/use-dify/a.mdx', fixed_block(text))), expected)
+
+    def test_ja_ee_forms(self):
+        cases = [
+            ('実行可能：オーナー、管理者（または該当権限を持つメンバー）',
+             'その他のメンバーには `認証情報を編集・削除` 権限が必要です。', []),
+            ('実行可能：オーナー、管理者、編集者、作成者（条件あり）',
+             'その他のメンバーにはアプリに対する `ログと注釈の表示と管理` 権限が必要です。実行の詳細を開くには、`アプリを作成` 権限も必要です。', []),
+            ('実行可能：オーナー、管理者（または該当権限を持つメンバー）',
+             'オーナーと管理者です。', [('WC-shape', 'error')]),
+        ]
+        for title, body, expected in cases:
+            with self.subTest(title=title, body=body):
+                self.assertEqual(rules(check_who_can_blocks('ja/3.14.x/use/a.mdx', ee_block(body=body, title=title))), expected)
+
+    def test_ja_fixed_forms(self):
+        cases = [
+            ('実行可能：オーナー、管理者、エディター', []),
+            ('実行可能：オーナー、管理者、アプリを作成したエディター', []),
+            ('実行可能：オーナーと管理者、その他のメンバーには `X` 権限が必要です', [('WC-shape', 'error')]),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(rules(check_who_can_blocks('ja/self-host/use-dify/a.mdx', fixed_block(text))), expected)
 
     def test_english_label_on_a_zh_page_fails(self):
-        self.assertEqual(rules(check_who_can_blocks('zh/self-host/use-dify/a.mdx', block('所有者、管理员和编辑者。'))),
+        self.assertEqual(rules(check_who_can_blocks('zh/self-host/use-dify/a.mdx',
+                                                    fixed_block('Who can do this: 所有者、管理员、编辑者'))),
                          [('WC-label', 'error')])
 
 

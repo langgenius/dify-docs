@@ -268,30 +268,42 @@ Outside these Tips, Enterprise appears in one place: its card in the home page's
 
 ## Permission Requirements
 
-When a task needs a role or permission that some readers lack, those readers should find out before the first step, not when a button they were told to click isn't there. State it in a **Who can do this?** block, written the same way on every page so readers learn where to look:
+When a task needs a role or permission that some readers lack, those readers should find out before the first step, not when a button they were told to click isn't there. State it in a **Who can do this?** block, rendered as a compact single-line bar so it sits cleanly above the steps without crowding multi-task pages or stacking heavily above a `<Warning>`.
+
+On **Dify Enterprise**, where roles carry permissions, use a collapsible `<Accordion>` with `icon="user-lock"` and `className="who-can"`. The summary line names the built-in roles that hold the permission by default, so most readers get a yes or no without clicking; expanding the block shows the exact permissions and any additional conditions:
 
 ```mdx
-<Callout icon="user-lock" className="who-can">
-<span className="who-can-title">Who can do this?</span> The Owner and Admins, or anyone else with the `Edit and delete credentials` permission.
+<Accordion icon="user-lock" className="who-can" title="Who can do this: Owner, Admins (or members with permission)">
+Anyone else needs `Edit and delete credentials`.
+</Accordion>
+```
+
+On **Community Edition and Dify Cloud**, where roles are fixed and there is no separate permission name to expand into, use a non-collapsible single-line `<Callout>` with `icon="user-lock"` and `className="who-can who-can-static"`. Use the same static bar on **Dify Enterprise** for an Owner-only action that no RBAC permission can grant (such as transferring workspace ownership: `Who can do this: Owner only`):
+
+```mdx
+<Callout icon="user-lock" className="who-can who-can-static">
+Who can do this: Owner, Admins, and Editors
 </Callout>
 ```
 
-It is a `<Callout>` with the `who-can` class rather than an `<Info>`, so readers can tell it from other notes; the site's `style.css` gives it its look. Write the label inside the block as shown: neither the published site nor a local preview displays a `<Callout>`'s `title` prop.
+The site's `style.css` styles both components to match. Never use raw HTML `<details>` tags for this block: Mintlify strips them from the rendered page.
 
-**Where it goes.** Right before the steps of the task it governs. A page that is one task, or that introduces one screen, has one block: before the steps, or after the opening paragraph. A page made of separate tasks, each with its own steps, has a block before each task that needs one, even when two blocks say the same thing, because readers who arrive at a section from search or an AI answer never see the top of the page. Leave the block out where every reader can do the task.
+**Where it goes.** Directly under the heading of the task it governs — right below the frontmatter on a page that covers one task or one screen, and directly under the section heading on a multi-task page (before any intro paragraph, `<Note>`, or steps). Never insert the block between two body paragraphs or at the bottom of a prerequisites list. A page made of separate tasks, each with its own steps, has a block under each task heading that needs one, even when two blocks say the same thing, because readers who arrive at a section from search or an AI answer never see the top of the page. Leave the block out where every reader can do the task.
 
-**What it says.** One sentence that answers who, role first: most readers know their role and want a yes or no before anything else.
+**What it says.** Lead with the default roles, because most readers know their role and want an immediate yes or no.
 
-| Product line | Sentence |
+| Case | Form |
 |:--|:--|
-| Community Edition and Dify Cloud, where roles are fixed | The roles alone: "The Owner, Admins, and Editors." Where the app's creator also qualifies: "The Owner, Admins, and the Editor who created the app." |
-| Dify Enterprise, where roles carry permissions | The roles, then everyone else who holds the permission: "The Owner and Admins, or anyone else with the `Edit and delete credentials` permission." For a permission on one resource, name the resource, and its creator where the permission follows the creator: "The Owner, Admins, Editors, and the app's creator, or anyone else with the `View and manage logs and annotations` permission on the app." For two permissions: "…, or anyone else with both `Create apps` and `Manage tools`." For three or more, end with "…, or anyone else with all of these permissions:" and list them. |
+| Fixed roles (Community Edition, Dify Cloud while roles are fixed) or Enterprise Owner-only actions | Single-line `<Callout className="who-can who-can-static">` with the roles alone: `Who can do this: Owner, Admins, and Editors` (or `Who can do this: Owner, Admins, and the Editor who created the app`; on Enterprise for Owner-only actions, `Who can do this: Owner only`). |
+| Enterprise: single permission | Collapsible `<Accordion className="who-can">`, title `Who can do this: <roles> (or members with permission)`. Body: `Anyone else needs \`<Permission>\`.` (add `on the app` / `on the knowledge base` / `on the agent` for a resource permission). |
+| Enterprise: multiple required permissions | Same title. For two permissions: `Anyone else needs \`<A>\` and \`<B>\`.` (name each scope when they differ, e.g. `on the app` and `in the workspace`). For three or more: `Anyone else needs all of these permissions:` followed by a bullet list. |
+| Enterprise: base permission + one extra sub-action permission | Same title. Follow the first sentence with `<Action> also needs \`<X>\`.` (for example, `Publishing a draft or restoring a version also needs \`Publish Skill\`.`). |
+| Enterprise: base permission + two or more sub-action extra permissions (same default roles) | Same title. Follow the first sentence with `Additional permissions by action:` and a two-column table (`Action \| Additional permissions`). |
+| Enterprise: sub-actions with different default roles | Title uses `(conditions apply)` after the broadest default roles (`Who can do this: Owner, Admins, Editors (conditions apply)`). Body: `Permissions vary by action. Anyone else needs the permissions below:` followed by a three-column table (`Action \| Default roles \| Permissions`). |
 
-Name every role that holds the permission by default, never "or above" or "at least": an exact list is one a reader can check against their own role. Take the defaults from the code the release ships, not from another page, because pages lag behind changes to role defaults. On Dify Enterprise, "anyone else" covers every other way to hold a permission, such as a custom role, a per-resource exception, or creating the resource, so the sentence is true for every reader; how a member gets a permission belongs to the roles page. Role names follow the glossary. Permission names are their console labels in inline code, linked to the Permission Reference where the docs have one.
+Name every role that holds the permission by default, never "or above" or "at least": an exact list is one a reader can check against their own role. Take the defaults from the code the release ships, not from another page, because pages lag behind changes to role defaults. On Dify Enterprise, "Anyone else" covers every other way to hold a permission, such as a custom role, a per-resource exception, or creating the resource, so the sentence is true for every reader without naming custom roles; how a member gets a permission belongs to the roles page. Role names follow the glossary. Permission names are their console labels in inline code.
 
-A second sentence may carry what the first can't: a scope ("Editors hold it on knowledge bases they can access."), a creator exception ("The app's creator doesn't need `Create apps`."), or another permission that part of the task needs ("Opening a run's details also needs `Create apps`."). It is verified the same way.
-
-The block doesn't describe what a reader without the permission sees, such as a menu item that isn't there: the first sentence already names what they lack. Plan limits stay with [Paid Feature Callouts](#paid-feature-callouts).
+The block doesn't describe what a reader without the permission sees, such as a menu item that isn't there: naming who can act already explains why someone else can't. Plan limits stay with [Paid Feature Callouts](#paid-feature-callouts).
 
 Some statements aren't blocks: a permission column in a reference table, a troubleshooting entry, a capability mentioned inside a description, and a section whose subject is permissions. That section states requirements as body text, because a block would set its own subject apart as an aside.
 
