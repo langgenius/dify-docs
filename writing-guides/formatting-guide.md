@@ -46,6 +46,8 @@ Use bold for:
   - Example: `Click **Save and Authorize** to confirm.`
 - **Key terms** when first introduced or when emphasis is critical.
 
+Permission names are the exception: write them in inline code, such as `Create apps`. A permission is the name of a setting rather than something to click, and inline code keeps it apart from the buttons around it.
+
 Do not use bold for general emphasis in running text. If everything is bold, nothing stands out.
 
 When enumerating the possible values of a column or menu in prose, leave the values unbolded—bold marks the element the reader must find or click, not every string the UI can display.
@@ -149,11 +151,19 @@ For editorial guidance on whether to include an image at all, see the [Style Gui
 
 ### Syntax
 
-Use a `<Frame>` component wrapping a markdown image. This gives responsive sizing, consistent visual styling, and proper caption support. Do not use raw `<img>` tags.
+Use a `<Frame>` component wrapping a markdown image. This gives responsive sizing, consistent visual styling, and proper caption support. Do not use bare `<img>` tags.
 
 ```mdx
 <Frame>
   ![LLM Node Overview](/images/use-dify/workflow/llm-node-overview.png)
+</Frame>
+```
+
+When a narrow UI screenshot stretches poorly at full column width, wrap an `<img>` tag with an explicit `width` attribute inside `<Frame>`. The alt-text, caption, and filename rules below still apply.
+
+```mdx
+<Frame caption="Condition in the IF/ELSE Node">
+  <img src="/images/use-dify/workflow/human-input-example-refund-ifelse.png" alt="Condition in the IF/ELSE Node" width="400" />
 </Frame>
 ```
 
@@ -298,6 +308,7 @@ Use these for callouts instead of italics or raw text. Each serves a different p
 | `<Warning>` | Actions that could cause errors or data loss |
 | `<Danger>` | Security risks, such as a URL or key that grants access to whoever holds it |
 | `<Check>` | The result that shows a procedure worked, at its end |
+| `<Callout className="who-can">` | A task's role or permission requirement, as a **Who can do this?** block; markup and wording in the style guide's [Permission Requirements](./style-guide.md#permission-requirements) |
 
 Format:
 
@@ -340,7 +351,7 @@ Format:
     ```
   </Step>
   <Step title="Start Dify">
-    Navigate to the docker directory and start the containers.
+    Go to the docker directory and start the containers.
   </Step>
 </Steps>
 ````
@@ -405,6 +416,7 @@ Use for showing multiple code variants of the same operation:
 | Field names | Bold | `**Temperature**` |
 | Status indicators | Inline code | `` `Edited` ``, `` `Healthy` `` |
 | Messages the product displays | Inline code, quoted exactly | `` `Dataset headers must be unique.` `` |
+| Permission names | Inline code | `` `Edit and delete credentials` `` |
 
 - Use the arrow character `>` (not `→`, `->`, or `=>`) for menu paths.
 
@@ -446,7 +458,7 @@ Before submitting, verify:
 - [ ] Code blocks have language tags
 - [ ] Internal links use absolute paths (`/en/...`)
 - [ ] Headings the product UI deep-links to carry stable anchor IDs; links to a heading with an ID use the ID
-- [ ] Images use `<Frame>` wrapping markdown `![]()`; alt text is in title case and under 125 characters
+- [ ] Images use `<Frame>` wrapping markdown `![]()` (or `<img width="..." />` inside `<Frame>` when a narrow screenshot needs its width constrained); alt text is in title case and under 125 characters
 - [ ] Images and videos are repo files under the correct `images/<section>/` subfolder, never embedded from a URL
 - [ ] Image filenames use kebab-case, are descriptive, and contain no default tool names
 - [ ] Comparison images (two or more shown together) each have a caption
