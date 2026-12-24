@@ -641,6 +641,9 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `S3_SECRET_KEY` | （空） | S3 Secret Key。使用 IAM 角色时不需要。 |
 | `S3_ADDRESS_STYLE` | `auto` | S3 寻址方式：`auto`、`path` 或 `virtual`。控制存储桶名称出现在 URL 路径中（`path`）还是作为子域名（`virtual`）。仅在 `S3_USE_AWS_MANAGED_IAM` 为 `false` 时生效。 |
 | `S3_USE_AWS_MANAGED_IAM` | `false` | 使用 AWS IAM 角色（EC2 实例配置文件、ECS 任务角色）代替显式的 access key/secret key。启用后从实例元数据自动发现凭证。 |
+| `S3_CONNECT_TIMEOUT` | `10` | 与 S3 端点建立连接的超时时间（秒）。必须大于 0。 |
+| `S3_READ_TIMEOUT` | `15` | 从 S3 执行单次 Socket 读取的超时时间（秒），而非下载整个对象的总时长。必须大于 0。 |
+| `S3_TCP_KEEPALIVE` | `true` | 在 S3 客户端 Socket 上启用 TCP keepalive 探测，减少防火墙或 NAT 网关静默断开空闲或长时传输的情况。 |
 
 </Accordion>
 
@@ -2046,6 +2049,8 @@ Agent 的地址必须使用 HTTPS 和 443 端口。Dify 不跟随重定向，因
 |---|---|---|
 | `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 承载所有外部 Agent 工作的 Celery 队列。`worker_external_agents` 按此变量确定要监听的队列，不读取 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`。<br/><br/>修改此值时，在 `api-worker.env` 中为 API、Worker 和 Beat 设置相同的值；任务发到没有 Worker 监听的队列，就不会运行。 |
 | `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` 中的进程数，每个进程同一时间处理一项外部 Agent 工作。<br/><br/>发送任务后，Dify 监听答复期间会一直占用一个进程，最长 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`；等待耗时较长的任务完成时，不占用进程。<br/><br/>如果大量任务同时启动，且 Agent 需要数秒才答复，可调高此值。<br/><br/>在 `docker/.env` 中设置，Compose 从这里读取。`CELERY_WORKER_CONCURRENCY` 不影响此 Worker。 |
+| `EXTERNAL_AGENTS_MAX_TASKS_PER_CHILD` | `2000` | `worker_external_agents` 的 prefork 子进程在回收重启前执行的任务数。仅对 `worker_external_agents` 覆盖 `MAX_TASKS_PER_CHILD`。<br/><br/>未设置或留空时，依次回退到 `MAX_TASKS_PER_CHILD` 和 `2000`。必须为正整数；其他非空值会导致容器启动失败。 |
+| `EXTERNAL_AGENTS_MAX_MEMORY_PER_CHILD` | `1048576` | `worker_external_agents` 单个子进程的 RSS 内存上限，单位为 KiB（默认 1 GiB），作为 `--max-memory-per-child` 传给 Celery。每完成一项任务后，Celery 会回收超出此上限的子进程。<br/><br/>设为 `0` 可禁用按内存回收。未设置或留空时使用 `1048576`。非整数或负值会导致容器启动失败。 |
 | `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 单个工作空间同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行，因此会更晚发现已完成的任务。<br/><br/>如果某个工作空间同时发起大量外部 Agent 调用，可调高此值。不能小于 1。 |
 | `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | 同一工作空间内，发往单个 Agent 地址、同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行。此上限保护每个 Agent 不受突发查询冲击，因此只有在你的 Agent 能承受更多请求时才调高。不能小于 1。 |
 | `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 单个进程同时保持打开的请求数上限，发往 Agent 的请求和通过链接下载文件分别计数。API 中同样适用，API 负责验证 Agent，并从粘贴的链接下载测试文件。<br/><br/>达到上限时，新请求不排队，立即失败：如果是发送任务，所在节点会随之失败，报 `io_capacity_exhausted`；如果是状态查询，则留到下一轮查询时再试。<br/><br/>如果节点因该错误码失败，可调高此值。不能小于 1。 |

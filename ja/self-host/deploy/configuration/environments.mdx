@@ -641,6 +641,9 @@ Dify がアップロードファイル、データセットドキュメント、
 | `S3_SECRET_KEY` | （空） | S3 Secret Key。IAM ロール使用時は不要です。 |
 | `S3_ADDRESS_STYLE` | `auto` | S3 アドレッシングスタイル：`auto`、`path`、または `virtual`。バケット名を URL パスに含める（`path`）か、サブドメインとして使用する（`virtual`）かを制御します。`S3_USE_AWS_MANAGED_IAM` が `false` の場合のみ有効です。 |
 | `S3_USE_AWS_MANAGED_IAM` | `false` | 明示的な access key や secret key の代わりに AWS IAM ロールを使用します。対象は EC2 インスタンスプロファイルや ECS タスクロールです。有効時はインスタンスメタデータから資格情報を自動検出します。 |
+| `S3_CONNECT_TIMEOUT` | `10` | S3 エンドポイントへの接続確立のタイムアウト（秒）。0 より大きい値を指定してください。 |
+| `S3_READ_TIMEOUT` | `15` | S3 で 1 回のソケット読み取りを待つタイムアウト（秒）。オブジェクト全体のダウンロード時間ではありません。0 より大きい値を指定してください。 |
+| `S3_TCP_KEEPALIVE` | `true` | S3 クライアントソケットで TCP keepalive プローブを有効にします。アイドル状態や長時間の転送中に、ファイアウォールや NAT ゲートウェイによって接続が通知なく切断されにくくします。 |
 
 </Accordion>
 
@@ -2046,6 +2049,8 @@ Dify にプライベート CA を信頼させるには、次の手順を実行�
 |---|---|---|
 | `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 外部エージェントのすべての処理に使う Celery キュー。`worker_external_agents` は、`CELERY_QUEUES` や `CELERY_WORKER_QUEUES` ではなく、この変数からキューを取得する。<br/><br/>変更する場合は、`api-worker.env` で API、ワーカー、Beat に同じ値を設定する。どのワーカーも待ち受けていないキューに送られたタスクは実行されない。 |
 | `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` のプロセス数。各プロセスは、外部エージェントの処理を一度に 1 件ずつ実行する。<br/><br/>タスクの送信では、Dify が応答を待ち受ける間（最長 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`）、プロセスが占有される。時間のかかるタスクの完了を待つ間は、プロセスを占有しない。<br/><br/>多くのタスクが同時に開始され、エージェントの応答に数秒かかる場合は、値を引き上げる。<br/><br/>Compose が読み込む `docker/.env` で設定する。`CELERY_WORKER_CONCURRENCY` はこのワーカーには影響しない。 |
+| `EXTERNAL_AGENTS_MAX_TASKS_PER_CHILD` | `2000` | `worker_external_agents` の prefork 子プロセスがリサイクルされるまでに実行するタスク数。`worker_external_agents` に限り、`MAX_TASKS_PER_CHILD` を上書きする。<br/><br/>未設定または空の場合、まず `MAX_TASKS_PER_CHILD` に、それもなければ `2000` にフォールバックする。正の整数を指定する。それ以外の空でない値を指定すると、起動時にコンテナが停止する。 |
+| `EXTERNAL_AGENTS_MAX_MEMORY_PER_CHILD` | `1048576` | `worker_external_agents` の子プロセス 1 つあたりの RSS メモリ上限（KiB 単位、デフォルトは 1 GiB）。Celery に `--max-memory-per-child` として渡される。各タスクの完了後、この上限を超えた子プロセスを Celery がリサイクルする。<br/><br/>`0` にするとメモリ上限によるリサイクルを無効化できる。未設定または空の場合は `1048576` が使われる。整数以外または負の値を指定すると、起動時にコンテナが停止する。 |
 | `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 1 つのワークスペースで同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行されるため、タスクの完了に気付くのが遅くなる。<br/><br/>ワークスペースで多数の外部エージェント呼び出しを同時に実行する場合は、値を引き上げる。1 以上を指定する。 |
 | `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | ワークスペース内で、1 つのエージェントアドレスに対して同時に処理できる、ステータス確認とキャンセル要求の最大数。タスクの送信は数に含まない。<br/><br/>上限を超えると、確認は約 2 分待ってから実行される。この上限は、確認の集中から各エージェントを守るためのもの。エージェントがより多くのリクエストを処理できる場合に限り、値を引き上げる。1 以上を指定する。 |
 | `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 1 つのプロセスが同時に開いておけるリクエストの最大数。エージェントへのリクエストと、リンクからのファイルのダウンロードは別々に数える。エージェントの検証や、貼り付けたリンクからのテストファイルのダウンロードを行う API にも適用される。<br/><br/>上限に達すると、新しいリクエストは待機せずにすぐ失敗する。タスクの送信ではノードが `io_capacity_exhausted` で失敗し、ステータス確認は次回の確認時に再試行される。<br/><br/>ノードがこのコードで失敗する場合は、値を引き上げる。1 以上を指定する。 |
