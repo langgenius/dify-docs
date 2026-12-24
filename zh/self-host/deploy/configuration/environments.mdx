@@ -577,8 +577,14 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `ENABLE_OAUTH_BEARER` | `true` | 为 `/openapi/v1/*` 开启 Bearer 令牌鉴权，`difyctl` 登录、个人访问令牌和工作空间访问令牌都要用到它。<br/>如果 `OPENAPI_ENABLED` 为 `true` 而此项为 `false`，所有需要令牌的 `/openapi/v1/*` 调用都返回 503，`difyctl login` 也会在批准环节失败。 |
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | 允许发起设备流登录的 OAuth 客户端 ID，逗号分隔。<br/>新增 ID 即可接入其他客户端，无需改代码；移除 `difyctl` 会让 CLI 登录报 `unsupported_client`。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` 登录的有效天数，从登录时起算。可设为 1～365，超出范围时自动取最接近的边界值。<br/>修改后仅对新登录生效。 |
+| `OAUTH_REFRESH_TOKEN_IDLE_DAYS` | `30` | MCP 客户端通过浏览器 OAuth 登录后的最长闲置天数，超过后刷新令牌过期，用户需重新登录。要控制 `difyctl login` 的有效期，改用 `OAUTH_TTL_DAYS`。<br/><br/>可设为 1～365，超出范围时自动取最接近的边界值。留空或设为非整数时回退为 `30`。 |
+| `OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED` | `true` | 允许 MCP 客户端在发起浏览器登录前，通过 RFC 7591 动态客户端注册（DCR）自动完成注册。使用 OAuth Client ID Metadata Documents 的客户端不受此设置影响。<br/><br/>设为 `false` 时，Dify 会拒绝新的动态注册，并阻止此前通过 DCR 注册的客户端发起新登录。已登录的现有连接仍可正常使用，直至撤销或过期。 |
+| `OAUTH_CLIENT_METADATA_ALLOWED_HOSTS` | （空） | 允许 MCP 客户端 OAuth Client ID Metadata Documents 使用的主机名白名单，逗号分隔。未设置或留空时，允许任意 HTTPS 主机，但仍会经过 Dify 标准的出站请求安全检查。<br/><br/>收紧此白名单仅对新登录生效；现有连接仍可正常使用，直至撤销或过期。<br/><br/>示例：`clients.example.com,mcp.example.org` |
+| `OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR` | `20` | 单个客户端 IP 每小时最多可发起的 MCP 动态客户端注册请求数。每次注册尝试都计入限额，超限返回 `slow_down`。不能小于 1。 |
+| `OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR` | `400` | 整个部署每小时最多可接受的 MCP 动态客户端注册请求数。超限返回 `temporarily_unavailable`。不能小于 1。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | 允许跨域调用 `/openapi/v1/*` 的浏览器来源，逗号分隔。<br/>为空表示全部拒绝：标准部署下没有影响，CLI 等非浏览器客户端也不受 CORS 限制。 |
 | `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录、个人访问令牌或工作空间访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多个 API 副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
+| `DEVICE_FLOW_RATE_LIMIT_PER_IP_PER_HOUR` | `60` | 单个客户端 IP 每小时最多可发起的设备流登录次数（如 `difyctl login`）。浏览器端的批准和拒绝次数由 `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` 单独限制。不能小于 1。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 单个浏览器会话每小时可批准或拒绝的设备流登录次数。<br/>超出后批准请求返回 429，需等待窗口重置。不能设为 `0`。 |
 | `OPENAPI_MCP_ENABLED` | `true` | 开启 MCP 端点 `/openapi/v1/mcp`，同时开启 [文件传输](#文件传输)。仅在 `OPENAPI_ENABLED` 为 `true` 时生效。<br/><br/>设为 `false` 可关闭 MCP 端点，同时保留 `/openapi/v1/*` 的其余部分。此时该端点返回 404。文件传输请求，以及要求以传输方式返回文件结果的操作，都会返回 503 `file_transfers_disabled`。`difyctl` 不使用文件传输，因此仍可正常使用。 |
 | `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 单次 MCP 工具调用返回给编码 Agent 的结果长度上限，单位为字符。超出部分会被截掉，并附上一条提示，让 Agent 缩小请求范围。`dify_skill` 工具的结果从不截断。<br/><br/>整个结果都计入此上限，因此即使应用的 DSL 比上限略短，也可能被截断。Agent 读不全应用的 DSL，就无法安全地修改该应用。如果 Agent 改不了较大的应用，可调高此上限。 |
@@ -2299,6 +2305,8 @@ Dify 使用 Celery Beat 按可配置的计划运行后台维护任务。
 | `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | 匿名 Web 应用用户的连接最多可闲置的天数，超过后由连接清理任务删除。取值范围为 1～36500。调低可更快清除闲置连接，调高则偶尔使用的用户不必频繁重新连接。<br/><br/>以下情况算作使用连接：创建连接、通过 **重新连接** 或 **替换 API Key** 更新连接，或运行时用该连接调用工具，即使调用失败也算。打开应用、点击 **开始使用应用** 和令牌自动刷新都不算。 |
 | `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | 连接清理任务的运行频率（分钟）。取值范围为 1～1440。 |
 | `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | 清理任务每批从数据库读取的连接数。取值范围为 1～1000。每次运行会持续读取，直到不再有超出闲置期限的连接，因此该值不限制删除的总数。 |
+| `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` | `true` | 启用 Beat 定时清理任务，删除已撤销或已过期且超过 `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` 天的 OAuth 访问令牌记录。每天凌晨 5:00 运行。<br/><br/>清理任务通过 `retention` 队列运行，自带的 Worker 会监听该队列。如果自定义了 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`，需将 `retention` 加入其中。 |
+| `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` | `30` | 已撤销或已过期的 OAuth 访问令牌记录在数据库中保留的天数，超过后由清理任务删除。仅在 `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` 为 `true` 时生效。不能小于 1。 |
 
 #### 记录保留与清理
 
