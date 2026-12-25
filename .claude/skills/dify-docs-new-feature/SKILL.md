@@ -36,11 +36,11 @@ An unreleased feature is documented while its spec, design, and code disagree wi
     - a corrections list: where each older source is wrong
     - a surface-state table: spec, design, backend, and shipped UI side by side, each with its age
     - a gate ledger: for each surface that can ship, where its availability switch lives (a frontend gate or flag with its file path, a backend enum or route, a Helm or Compose value if any) and what "on" looks like, at the pinned ref. Gate state at drafting time is not an availability verdict, because development may simply be unfinished; the ledger exists so release time can assert it cheaply.
-11. Pages describe the code at the pinned ref, so the four deliverables are working material for the session, not a document for the owner to review. Report from them only what changes what the feature is, such as a concept the spec promises that the code cut or renamed, and carry it into the pipeline's S4 report (in co-writing, into the briefing). The rest stays in the research record, and when the owner reads the page section by section, a correction that touches a section is shown beside it.
+11. Pages describe the code at the pinned ref, so the four deliverables are working material for the session, not a document for the owner to review. Report from them only what changes what the feature is, such as a concept the spec promises that the code cut or renamed, and carry it into the pipeline's S4 pre-write alignment. The rest stays in the research record, and when the owner walks the drafted page, any correction touching a section is shown beside it.
 
 ## S3 additions: sorting open questions
 
-12. Run the pipeline's task analysis at full depth as written: walk each journey asking "what does the user wonder at this moment?", and answer at once whatever the evidence already answers. The owner's own questions join where the pipeline shows the analysis: the S4 report when the owner reviews only the finished page, beside each section when they read it section by section.
+12. Run the pipeline's S3 pre-write alignment (`task-analysis.md`): establish the simple mental model, real user tasks and IA, must-cover friction points, and borderline candidates, answering at once whatever the evidence already settles. The owner's own questions join in the S4 alignment report and during the English walk.
 13. Sort every open question into exactly one bucket:
     - **ask the developers now**: draft the questions for the owner to send, in plain language, each with what the page would say under each answer, and never contact anyone yourself
     - **verify on a test build**: write that checklist now, before the build exists

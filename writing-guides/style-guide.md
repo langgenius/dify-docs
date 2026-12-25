@@ -2,11 +2,11 @@
 
 ## What a Good Page Does
 
-A good page gives the reader what they came for, at the moment they arrive, in the fewest words that stay clear and accurate. Everything else in this guide serves that.
+A good page establishes a simple, clear mental model up front and carries it through every section, so the reader always knows what they are working with and why. Beyond that mental model, include only what changes what the reader does or decides, and leave the rest to the interface. Everything else in this guide serves that.
 
 Picture the reader mid-task, with a question. The default sentence tells them what to do, where, and what happens: that is what they came for.
 
-A fact earns its place because that reader would ask for it here, not because it is true, verified, absent from the interface, or reported once. A reason earns its place only where the reader would otherwise do the wrong thing; a reader who has just changed a setting does not need to be told why to check it. Where there is a real choice, say which way to lean and why, so they can decide for their own case.
+A fact earns its place because it supports that mental model or changes what the reader does or decides, not because it is true, verified, absent from the interface, or reported once. A reason earns its place only where the reader would otherwise do the wrong thing; a reader who has just changed a setting does not need to be told why to check it. Where there is a real choice, say which way to lean and why, so they can decide for their own case.
 
 The page follows the reader's order, not the product's: what they need first, then each step, with each fact at the step where they act on it. A page for several kinds of readers is written for the task they share, and one reader's case appears as an example, not as the frame.
 
@@ -16,7 +16,7 @@ The page sounds like a person: sentences vary in length and shape because they f
 
 Two failures look like finished writing and are not.
 
-**Transcribed prose** restates a fact list in complete sentences. Every sentence is true, every sentence has the same shape, and none tells the reader what to do about anything. It happens when the writer drafts toward the research, every verified fact in order, instead of toward the reader. Its symptoms: a table kept to hold one fact because a template had a table there, a description of what a dialog shows, a reason attached to an instruction the reader would have followed anyway, a "why" sentence in front of the "do this" sentence. Ask of each sentence what the reader would do differently for having read it, and cut the ones with no answer.
+**Transcribed prose** restates a fact list in complete sentences. Every sentence is true, every sentence has the same shape, and none tells the reader what to do about anything. It happens when the writer drafts toward the research, every verified fact in order, instead of toward the reader. Its symptoms: a table kept to hold one fact because a template had a table there, a description of what a dialog shows, a reason attached to an instruction the reader would have followed anyway, a "why" sentence in front of the "do this" sentence. Ask of each sentence whether it anchors that mental model or changes what the reader does or decides, and cut the ones that do neither.
 
 **Dense prose** packs two or three ideas into one sentence, joined by "so", "which", or a participle, and runs a paragraph on past the point where the reader's question changed. Each sentence is defensible and the page is exhausting. A sentence carrying two separable ideas is two sentences; ideas are separable when the reader can take each one alone, and the connecting word only shows where to look. A paragraph breaks where the topic turns.
 
@@ -342,7 +342,7 @@ Click is for anything clickable: navigation items, buttons, links, and tabs. Sel
 
 **Adjustable parameter guidance.** When documenting parameters users can tune (thresholds, limits, intervals), describe the trade-off direction—not a recommended value. Tell users what happens when they go higher vs. lower so they can decide based on their own context. For example: "Higher thresholds return fewer, more relevant results; lower thresholds include broader matches."
 
-**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, turn on **Citations and Attributions**"); one that is on by default, as when to turn it off and how. The current state is visible where the switch is, so a sentence reporting it gives the reader nothing to do. Where the reader can't see the state and needs it to know whether to act at all, as with a feature an environment variable controls, state the default before the change: "The Dify CLI and personal access tokens are on by default. To turn both off, set `OPENAPI_ENABLED` to `false`."
+**Switches and defaults.** Write a setting as the change the reader might make, not as its default. A switch that is off by default is written as when to turn it on and how ("To show readers which documents an answer came from, turn on **Citations and Attributions**"). For a switch that is on by default, explain how to turn it off only when readers commonly have a reason to disable it; don't add a "how to turn this off" note for every on-by-default feature. Where the reader can't see the state and needs it to act, such as an environment variable that gates an off-by-default feature, state the default before the change: "App Builder is off by default. Enable it by setting `DIFY_BUILDER_ENABLED` to `true`."
 
 **Limits and quotas.** Match the claim to what the reader can change. A hardcoded product limit gets a plain number ("up to 50 MB") — on Cloud pages every limit reads this way, since readers there have no deployment configuration to change. On self-host pages, a deployment-configurable limit states the default and names the environment variable, linked to the environment variable reference ("up to 15 MB by default; adjust with `UPLOAD_FILE_SIZE_LIMIT`"); presenting a configurable default as a fixed rule breaks on any deployment that changed it.
 
@@ -354,17 +354,13 @@ Click is for anything clickable: navigation items, buttons, links, and tabs. Sel
 
 **Excessive bullets.** Use bullet points only for genuinely discrete, enumerable items. When explaining concepts or processes, or when ideas connect, write in paragraphs. Don't fragment continuous reasoning into bullet lists.
 
-**Passive voice overuse.** "The file is uploaded by the user" → "You upload the file."
-
 **Feature-centric framing.** "This feature allows you to..." → "You can..." When an action is optional, "you can" is preferable; when it's required, use the imperative.
 
-**Negative framing.** Say what something is, what happens, and what the reader does. "It's not X" plants the misreading it means to prevent, and a clause that grades the product, such as "with no `failure` to say why" or "an error that reads like an outage", tells the reader nothing to do. A consequence that costs the reader (data, quota, money, access) is still stated, plainly, with the action that avoids it.
+**Negative framing.** Say what something is, what happens, and what the reader does. "It's not X" plants the misreading it means to prevent, and a clause that grades the product tells the reader nothing to do. Real constraints that protect the reader from surprises, data loss, quota limits, or missing prerequisites (such as voice staying off without a Speech-to-Text model, or **Undo** not reverting created variables) are still stated plainly, with how to avoid or recover from them.
 
 **Feature names users don't see.** If a feature's official name doesn't appear in the product UI, don't use it as a sentence subject in body text. Describe what users do instead. "Collaboration lets workspace members edit..." → "You can edit the same workflow alongside your teammates..." Section headings and navigation labels can still use the name.
 
-**Redundant phrases.** Cut "in order to", "it should be noted that", "please note that", and similar filler.
-
-**Repeating context.** Don't restate conditions already established by the section heading or earlier prose. If a section is titled "Configure Webhooks", individual steps shouldn't keep saying "to configure webhooks." The first sentence after a heading should add new information, not paraphrase the heading.
+**Filler and repetition.** Cut filler phrases ("in order to", "it should be noted that", "please note that"), context already established by the section heading or previous sentence, and sentences that only restate what the reader already knows or what the previous sentence implied. The first sentence after a heading should add new information, not paraphrase the heading. Keep a short sentence that carries its own claim; folding it into its neighbor trades clarity for density.
 
 **Repeating the UI.** Apply the moment-of-use test: if the interface shows the fact at the moment the reader acts—a button's next state, an unread marker, a notice that appears in context, a Retry label after a failure, the filename of a download—leave it out. Document what the interface cannot say at that moment: hidden affordances (hover-only actions), behavior connecting two screens, what a search field actually matches, and the system rules behind a label. Repeat a UI-visible fact only when it's especially consequential: data loss, permissions, or cost.
 
@@ -373,10 +369,6 @@ Click is for anything clickable: navigation items, buttons, links, and tabs. Sel
 **Describing the documentation.** Don't narrate the page's own structure or the doc set like "This section covers". Readers want the product, not a tour of the page. Lead with what the user does or needs.
 
 **Contrasts with pages the reader hasn't read.** A page for one surface among several, such as the setup page for one messaging platform, is read by someone who came for that surface and hasn't seen the others. A sentence that exists because a sibling page differs ("file fields work too", "no event subscription is needed") answers a question only someone holding the whole doc set would ask. Keep the fact only if this page's reader would ask for it on their own.
-
-**Information noise.** If content doesn't provide value beyond what the reader already knows or can see, it hinders rather than helps. Before including a detail, ask: does the reader need this to accomplish their goal? If it repeats the UI (see above) or restates what the previous sentence implied, cut it.
-
-**Sentences that add nothing.** Cut a sentence when the reader learns nothing from it: a "how it works" the "what it does" already implies, or a restatement of the line before. The same goes for a lead-in inside a sentence that the words after it make plain, such as "leave it unset" in "To keep no timeout, leave it unset: delete the line or comment it out". Keep a sentence that carries its own claim, however short; folding it into its neighbor trades a clear sentence for a crowded one.
 
 **Repetitive structures.** Vary sentence patterns across related sections to avoid a mechanical feel.
 

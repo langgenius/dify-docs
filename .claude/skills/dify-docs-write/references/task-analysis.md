@@ -1,43 +1,43 @@
-# Task Analysis & Reader Questions (S3)
+# Pre-Write Alignment: Mental Model, Tasks & Friction Points (S3)
 
-The pre-draft half of reader empathy: establish what readers are trying to do and what they will wonder, before any prose exists. (`dify-docs-reader-test` is the post-draft half.)
+The pre-draft half of reader empathy: align on how readers should understand the feature, what they are trying to do, and where they would actually get stuck before any prose exists. (`dify-docs-reader-test` is the post-draft blind-spot check.)
 
-## Output schema (every depth)
+Use this same lightweight shape whether the work is one short page or a multi-page feature. Let the feature's real scope set the length rather than forcing empty slots.
 
+## Output schema
+
+```markdown
+## Mental Model
+[1–2 plain sentences: what this is, what it lets the user do, and how it differs from adjacent features. This anchors the opening and runs through every section.]
+
+## Tasks & IA
+- [Real user goals. List only what readers actually arrive to do; never invent artificial setup/build/maintain splits for a single-task feature.]
+- **Placement & changes**: [page count, nav home, genre and depth, sibling entry points to update]
+
+## Must-Cover Friction Points (typically 3–5)
+- [Question or trap that passes the filter below] (answer: [one sentence + verified evidence, or OPEN])
+
+## Borderline Candidates (at most 2–3, one line each)
+- [Blind-spot question a new reader might ask that isn't an obvious blocker; owner picks keep or cut]
+
+## Out of Scope / Routed Elsewhere
+- **Leave off the page**: [obvious UI mechanics, internal limits, or content owned by another page]
+- **UI findings / product gaps**: [answers that belong in the product UI or have no good answer yet; report, never paper over in prose]
 ```
-## Tasks
-- T1 [journey: set up | build | maintain | verify | consume]: I want to <objective>
-## Questions
-- Q1 (T1): <what the reader wonders or overlooks> — answer: <one sentence + evidence, or OPEN>
-  route: docs → <page/section> | ui-finding | product-gap
-```
 
-A task is something the reader wants to do, phrased so "I want to ___" reads naturally, and it comes from the persona's own journeys through the product. Research findings, issue text, and briefing bullets tell you what is in scope and supply evidence; they don't tell you what readers are trying to do, because an issue bullet is a directive and a reader is not. A task you can't walk as concrete product steps isn't a task. Every question gets one route, and OPEN questions go into the scope report rather than being dropped.
+## Friction Filter (how to avoid filler questions)
 
-## Depths
+Before putting a question under **Must-Cover Friction Points**, run a quick "use it without reading docs" check (preferring a live test on new UI when available). Keep a question only if it fits one of four categories:
 
-**Full (new capability, a gap that is a whole task, new page, rewrite, pre-release feature)**
+1. **Invisible prerequisite**: without it, the feature fails or silently disappears (for example, voice controls staying hidden when no default Speech-to-Text model is set).
+2. **Unexplained choice**: the UI shows an option or setting without explaining what changes when the user picks each value (for example, an unlabeled reasoning-effort dropdown).
+3. **Counter-intuitive consequence or boundary**: an action behaves differently from what a user assumes, especially around data loss, billing, or undo (for example, **Undo** not reverting created variables).
+4. **Adjacent-feature split**: readers can easily confuse this with a nearby surface (for example, Point and Talk vs. App Builder, or single-app MCP vs. workspace MCP).
 
-1. Build the task list from the persona's journeys, with the S2 research as evidence; cluster by journey. Cross-check against S2's community pain themes: each theme maps to a task, or is listed as explicitly out of scope.
-2. Question walk — per task, walk its steps in the product and, at each step, look for four things:
-   - **prereqs**: what must exist or be true before starting?
-   - **mid-task**: what does the reader wonder right here?
-   - **overlooked**: what detail, skipped now, breaks something later?
-   - **success**: how does the reader confirm it worked?
-3. Evidence check: answer immediately whatever S2 already answered, citing the evidence. Everything else is OPEN.
+Self-evident buttons, confirmation dialogs, and routine canvas flows stay off the list. If a question might still trip up a newcomer without fitting cleanly above, put at most 2–3 one-liners under **Borderline Candidates** for a quick keep or cut call, and rely on `dify-docs-reader-test` after drafting to catch any remaining blind spots.
 
-**Delta (changed behavior, or a gap inside a task on a page whose product hasn't changed)**
+## Routing rules
 
-List only the tasks the change or the gap affects. For a change, state what changes for each task (its steps, prerequisites, limits, or outcome) and apply the four prompts to that part. For a gap, apply them to the steps the docs don't yet cover. Either way, cross-check S2's community pain themes as in Full step 1.
-
-**Three-question (correction)**
-
-Answer inside the S4 report: who is the reader; what task are they mid-way through; what must this text answer to keep them moving.
-
-## Routing tests
-
-- **docs** — the answer changes what the reader does and is not visible in the UI at the moment of need. Apply the style guide's "Repeating the UI" filter: UI-discoverable mechanics stay out of pages unless especially consequential.
-- **ui-finding** — the answer belongs at the moment of need (a label, placeholder, tooltip, empty state, or default). A UI→docs help link is justified only when the decision is consequential AND the answer does not fit in a sentence AND the reader can act on what they would read there.
-- **product-gap** — no good answer exists in the product or the docs.
-
-ui-finding and product-gap items go into the S4 and S8 reports for maintainers to route onward. Never compensate for them silently in docs prose.
+- **docs**: changes what the reader does or decides and is not visible in the UI at the moment of need.
+- **ui-finding**: belongs in the interface at the moment of need (label, tooltip, empty state, default). Surface to the owner; do not pad docs to compensate silently.
+- **product-gap**: no good answer exists in product or docs. Report plainly.

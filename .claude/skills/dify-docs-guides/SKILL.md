@@ -23,7 +23,7 @@ Check for feature-related environment variables. In the Dify codebase, run:
 grep -rn "<FEATURE_KEYWORD>" docker/.env.example docker/envs/ api/configs/
 ```
 
-Use the feature's name as it would appear in a variable (e.g. `COLLABORATION`); try 2–3 keyword variants before concluding. No matches → the feature has no env-var surface; skip the env-var guidance below. Matches → record each variable as mandatory or optional plus its default, and queue the `dify-docs-env-vars` pack's procedure in the S4 scope report, to update `en/self-host/deploy/configuration/environments.mdx` in the same session — that reference is the single source of truth for variable semantics.
+Use the feature's name as it would appear in a variable (e.g. `COLLABORATION`); try 2–3 keyword variants before concluding. No matches → the feature has no env-var surface; skip the env-var guidance below. Matches → record each variable as mandatory or optional plus its default, and queue the `dify-docs-env-vars` pack's procedure in the S4 alignment brief, to update `en/self-host/deploy/configuration/environments.mdx` in the same session — that reference is the single source of truth for variable semantics.
 
 ## Drafting rules (S5)
 
@@ -62,6 +62,8 @@ Applies when S2 discovery found related variables. The two product copies fork �
 - **Cloud copy** (`en/cloud/use-dify/`): never any env-var content. A feature that is simply on in Dify Cloud gets nothing; a plan-limited feature gets the plan-gating pattern (`<Badge color="blue">Professional</Badge> and <Badge color="blue">Team</Badge>` in prose with a [Learn more](https://dify.ai/pricing) link — see "Paid Feature Callouts" in the style guide).
 
 In the self-host copy:
+
+Add an environment-variable callout only when a deployment needs a variable set before the feature or setup path works, or when an optional variable meaningfully customizes behavior. An on-by-default feature toggle (such as `WORKFLOW_POINT_AND_TALK_ENABLED=true`) belongs in `environments.mdx` alone. Do not add a "how to turn it off" callout to the user guide.
 
 1. Place the configuration in a callout, never a dedicated H2 section. Configuration enablement is an aside to the page's task flow, and the defaults and mechanics live one click away in the env reference.
 2. Pick the callout type: `<Note>` when the variables are mandatory (the feature does not work at all without them); `<Info>` when they only customize behavior that already works.

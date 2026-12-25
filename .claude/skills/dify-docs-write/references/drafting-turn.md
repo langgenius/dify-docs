@@ -2,22 +2,20 @@
 
 The standard is the style guide's "What a Good Page Does"; the rest of the guide says how to meet it, and the drafter reads all of it. This file is how a drafting turn holds itself to the standard.
 
-## Open the turn with the reader
+## Open the turn with the reader and mental model
 
-Fill this in from the task analysis and put it at the top of the turn that does the drafting, because a drafter who starts from the reader writes toward them:
+Fill this in from the research summary and put it at the top of the turn:
 
-> I'm writing [page or section] for [the persona, in one clause]. They arrive [what they were just doing] and need [what this text has to give them to keep moving]. With that in mind: [the drafting task].
+> I'm writing [page or section] for [the persona, in one clause]. They arrive [what they were just doing] and need [what this text has to give them to keep moving]. The mental model carrying the whole page is [1–2 plain sentences from the summary]. With that in mind, [the drafting task].
 
 ## Per section, before drafting
 
-One line: the reader's moment and the question they bring to this section. One sentence: the judgment the section owes them, the thing they could not get from the interface or from common sense. Draft from those two lines.
+Start each section with two planning lines: the reader's moment and question, and the judgment the section owes them (the thing they could not get from the interface or common sense). Draft from those two lines.
 
-The research summary is the ceiling (in co-writing, the research record's verified facts are), not a checklist. No product fact enters from outside it, and not every fact on it does: a fact enters because that reader would ask for it here, and the rest stays on the summary. What the reader should do with a fact is the drafter's to say. What the summary lists as visible in the UI, or as another page's, stays out even when it would be easy to say. When a sentence depends on what another page carries, open that page; the pages this one links to and its siblings are yours to read, and the reference page still sets the register.
+The research summary is the ceiling, not a draft or a checklist. Write fresh, reader-oriented sentences rather than echoing the summary's exact phrasing. No product fact enters from outside the summary, and not every fact on it enters the page: include a fact only because it supports the mental model or changes what the reader does or decides, and leave the rest on the summary. What the summary lists as visible in the UI, or owned by another page, stays out even when it would be easy to say. Open linked and sibling pages to match terms and avoid overlap; the reference page still sets the register.
 
-## Read it back
+## Read it back once before returning
 
-Before any mechanical check, read the whole draft once as its reader, first time on the page, against the whole style guide: its opening section, "What a Good Page Does", is the standard, and its later sections are the rules a page also has to meet. Read the guide just before the read-back, unless you read it to draft this page in the same turn.
+Before returning the draft, read the whole page once from top to bottom as a first-time reader against `writing-guides/style-guide.md`. Check that the opening makes clear in one pass what this is and what it does, and that every section stays inside that same simple mental model without slipping into code or implementation framing.
 
-Stop at every sentence that stumbles when read aloud, every noun phrase doing a verb's work, every sentence carrying two separable ideas, every fact the reader would not have asked for, every slot kept for a template's sake. Stop as well at a clause hung on a finished sentence behind a semicolon or a colon, a pronoun whose referent is not the nearest noun, and a word or connective the next sentence repeats. Fix those first. The linters measure what is left.
-
-The read-back that counts is of the text you are about to show, after its last edit. Revising moves sentences, so read the revised section again as its reader, then its structure: whether it still opens with the action, keeps the reader's order with each fact at the step where they act on it, and takes the form, prose, list, or steps, that fits what they do there. A rewrite you propose in a co-writing walk or as the fix for a check's mark, or make on the owner's direction, is held to this as much as a draft is, and so is a drafter's section before you show it in a walk. Checking a section's facts and links against sibling pages is not reading it back, and neither is reading the original to find its faults.
+Read aloud mentally to catch sentences that stumble, pack two separable ideas into one clause, leave a pronoun unclear, or lean repeatedly on the same connector (especially em dashes and mid-sentence colons). Cut any sentence that neither supports the mental model nor changes what the reader does or decides, and confirm that each section opens with the action, follows the reader's order, and uses the form (prose, list, table, or steps) that fits what the reader does there. Fix what you find before returning.

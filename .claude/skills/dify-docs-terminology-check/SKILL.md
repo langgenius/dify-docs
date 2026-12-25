@@ -19,7 +19,7 @@ Read-only audit. Verify that documentation terms match the glossary (general ter
    - `## UI Labels` — product UI strings with an `i18n Key` column mapping each label to the codebase.
    When auditing Dify Enterprise pages, also read `writing-guides/ee-glossary.md` in `Dify-Enterprise-Docs` as a supplement.
 2. Locate the Dify codebase. If it is available as an additional working directory, use it; otherwise ask the user for the local path to their Dify repo.
-3. Ask the user: **"Which branch in the Dify codebase should I check UI labels against?"** (e.g., `main`, a feature branch). Default to `main` if they have no preference, except for a Dify Enterprise page: check it against the dify ref its EE version is composed from, named in the release lock (see the Enterprise docs repo's `.claude/skills/ee-ops-docs/references/source-map.md`, § Resolve the refs first).
+3. When invoked from `dify-docs-write`, use the ref pinned at S1 instead of re-asking. Otherwise ask the user: **"Which branch in the Dify codebase should I check UI labels against?"** (e.g., `main`, a feature branch). Default to `main` if they have no preference, except for a Dify Enterprise page: check it against the dify ref its EE version is composed from, named in the release lock (see the Enterprise docs repo's `.claude/skills/ee-ops-docs/references/source-map.md`, § Resolve the refs first).
 
 ## Step 2 — Pin the codebase ref
 

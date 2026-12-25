@@ -44,7 +44,7 @@ A test that runs `difyctl` against a real server is isolated from its first comm
 
 ## Reader tasks (S3)
 
-Run the pipeline's task analysis, at the depth the change sets, for each command or concept a change adds or alters. CLI readers arrive with a job rather than a command name: sign in on a server or in a container, run an app from a script, let a coding agent drive the CLI, recover from an exit code. The questions on the way to that job decide what a page says beyond the CLI's own help: what to set up first, how to confirm it worked, what to do when it fails. They go into the S4 scope report.
+Run the pipeline's S3 pre-write alignment (`task-analysis.md`) for each command or concept a change adds or alters. CLI readers arrive with a job rather than a command name: sign in on a server or in a container, run an app from a script, let a coding agent drive the CLI, recover from an exit code. The questions on the way to that job decide what a page says beyond the CLI's own help: what to set up first, how to confirm it worked, what to do when it fails. They go into the S4 alignment brief.
 
 ## Content ownership (S3, S7)
 

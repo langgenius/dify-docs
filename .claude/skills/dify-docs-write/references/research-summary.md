@@ -1,8 +1,8 @@
-# The Research Summary (S3)
+# The Research Summary (S5)
 
-The summary is what the drafter writes from, so its shape becomes the page's shape and its frame decides what the drafter does with a fact. It opens with its contract, groups facts under the question each section answers, and closes with what the page does not carry.
+The summary is what the drafter writes from, so its shape becomes the page's shape and its frame decides what the drafter does with a fact. It opens with its contract and mental model, groups facts under the question each section answers, and closes with what the page does not carry.
 
-So the summary already has the structure the style guide asks of the page: its sections follow the reader's order and cover the task the page's readers share, at the depth the page's genre allows. Each section also says where its question comes from (a user report, a product change, or a prediction), because a section built only on a prediction is the first to challenge when the owner reviews the summary.
+So the summary already has the structure the style guide asks of the page. Its sections follow the reader's order and cover the task the page's readers share, at the depth the page's genre allows. Each section also says where its question comes from (a user report, a product change, or a prediction), because a section built only on a prediction is the first to challenge when building the summary from the approved S4 brief.
 
 ## The shape
 
@@ -11,11 +11,11 @@ So the summary already has the structure the style guide asks of the page: its s
 
 Every fact in a question-headed section is verified. Add no product fact
 that is not on this sheet, and do not state every fact that is: a fact
-goes on the page because the reader would ask for it at that section. The
-closing lists hold what stays off the page, unverified claims included.
-Facts marked "background" are here so you understand the product; the
-reader would not ask for them, so they stay off the page too, marked in
-place rather than repeated in the lists.
+goes on the page because it supports the mental model or changes what the
+reader does or decides. The closing lists hold what stays off the page,
+unverified claims included. Facts marked "background" are here so you
+understand the product; the reader would not ask for them, so they stay
+off the page too, marked in place rather than repeated in the lists.
 
 ## The writing task
 [The page, its place in the nav, what it links to, and which sections are
@@ -24,6 +24,11 @@ being written.]
 ## Reader
 [The persona, what they were just doing, and what they need next. The
 reader block at the top of the drafting turn is filled from this.]
+
+## Mental model
+[1–2 plain sentences agreed at S4: how the reader should picture this
+feature and how it differs from adjacent features. Weave this model
+through the whole page, not only the opening.]
 
 ## [Section]: [the question the reader brings to it, in their words] ([where it comes from])
 - [A fact that answers it, in product vocabulary, with the actor named and no claim about how long anything takes.]
