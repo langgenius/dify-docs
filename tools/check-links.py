@@ -147,18 +147,18 @@ def resolve_internal_link(url: str, source_file: Path) -> Path | None:
 
     # Try exact path
     candidate = (base / clean).resolve()
+    if candidate.is_dir():
+        for name in ("index.mdx", "index.md"):
+            index = candidate / name
+            if index.is_file():
+                return index
+        return candidate
     if candidate.exists():
         return candidate
 
     # Try with common extensions
     for ext in [".mdx", ".md", ".json"]:
         candidate = (base / (clean + ext)).resolve()
-        if candidate.exists():
-            return candidate
-
-    # Try as directory with index
-    for ext in [".mdx", ".md"]:
-        candidate = (base / clean / ("index" + ext)).resolve()
         if candidate.exists():
             return candidate
 
