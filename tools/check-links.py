@@ -35,7 +35,6 @@ HTML_SRC_RE = re.compile(r'src="([^"]+)"')
 HEADING_RE = re.compile(r"^[ \t]*(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 CUSTOM_ID_RE = re.compile(r"\{#([\w-]+)\}")
 HTML_ID_RE = re.compile(r"""<a\s+[^>]*\bid=["']([\w-]+)["']""", re.IGNORECASE)
-CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 # Mintlify components that generate an anchor. An explicit `id` attribute
 # replaces the default title-derived anchor (per the Tabs docs, `id` defaults
 # to the title), so a tag is matched whole and its attributes decide.
@@ -234,7 +233,7 @@ def extract_anchors(file_path: Path) -> set[str]:
         return anchors
 
     # Strip fenced code blocks so `# comment` lines aren't picked up as headings
-    content = CODE_FENCE_RE.sub("", content)
+    content = blank_code(content, keep_inline=True)
 
     counts: dict[str, int] = {}
     for match in HEADING_RE.finditer(content):
@@ -293,8 +292,8 @@ def anchor_check_skipped(url: str, resolved: Path) -> bool:
     return False
 
 
-def blank_code(content: str) -> str:
-    """Blank out fenced and inline code, keeping line numbers.
+def blank_code(content: str, *, keep_inline: bool = False) -> str:
+    """Blank out fenced and optionally inline code, keeping line numbers.
 
     A fence closes on a line holding only the same character, at least as
     many times as it opened, so a ```` fence can show a ``` block inside it.
@@ -308,7 +307,7 @@ def blank_code(content: str) -> str:
                 fence = m.group(1)
                 out.append("")
             else:
-                out.append(INLINE_CODE_RE.sub("", line))
+                out.append(line if keep_inline else INLINE_CODE_RE.sub("", line))
             continue
         close = line.strip()
         if close and set(close) == {fence[0]} and len(close) >= len(fence):
