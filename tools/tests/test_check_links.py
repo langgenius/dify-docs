@@ -81,6 +81,19 @@ class HeadingLinkTest(unittest.TestCase):
 
 
 class InternalLinkTest(unittest.TestCase):
+    def test_directory_link_resolves_to_index_for_anchor_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            for ext in (".mdx", ".md"):
+                folder = root / ext[1:]
+                folder.mkdir()
+                index = folder / ("index" + ext)
+                index.write_text("## Setup", encoding="utf-8")
+                url = f"./{folder.name}/#missing"
+                target = check_links.resolve_internal_link(url, root / "page.mdx")
+                self.assertEqual(target, index)
+                self.assertFalse(check_links.anchor_check_skipped(url, target))
+
     def test_missing_anchor_is_still_reported(self):
         with tempfile.TemporaryDirectory() as d:
             page = Path(d) / "page.mdx"
