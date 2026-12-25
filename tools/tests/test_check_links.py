@@ -42,6 +42,14 @@ class HeadingAnchorTest(unittest.TestCase):
         content = '<Tab title="Shell">\n\n  ```bash\n  # Install the CLI\n  ```\n\n</Tab>\n'
         self.assertNotIn("install-the-cli", anchors_of(content))
 
+    def test_tilde_fence_preserves_inline_code_in_real_heading(self):
+        content = "~~~bash\n# Example\n~~~\n## Install `Dify`\n"
+        self.assertEqual(anchors_of(content), {"install-dify"})
+
+    def test_shorter_fence_does_not_end_example(self):
+        content = "````md\n```bash\n# Example\n```\n````\n## Install\n"
+        self.assertEqual(anchors_of(content), {"install"})
+
     def test_top_level_heading_with_slash(self):
         self.assertIn("otlp-/-opentelemetry-configuration", anchors_of("### OTLP / OpenTelemetry Configuration\n"))
 
