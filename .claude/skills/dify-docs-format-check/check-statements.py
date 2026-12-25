@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Statements checker for Dify docs: "Who can do this?" blocks, old-form
-permission statements, starting-point terms, and first steps.
+permission statements, and UI terms.
 
 The rules come from writing-guides/style-guide.md § Permission Requirements and
-§ Patterns to Use, Location-first instructions. Block errors fail the run; old forms, terms, and
-first steps are warnings to report, not to fix unasked.
+§ Patterns to Use, Starting surfaces and UI verbs. Block errors fail the run; old forms
+and terms are warnings to report, not to fix unasked.
 
 Usage:
     python3 check-statements.py [--summary] <file> [<file> ...]
@@ -28,18 +28,32 @@ ICON = 'user-lock'
 EE_BLOCK_FROM = (3, 13)
 SKIPPED_LINES = ('ee-frozen', 'other')
 
-# Block label per language.
+# Block label prefix per language (used in <Accordion title="..."> and <Callout className="who-can who-can-static">).
 LABELS = {
-    'en': 'Who can do this?',
-    'zh': '谁可以执行此操作？',
-    'ja': 'この操作を実行できるユーザー',
+    'en': 'Who can do this: ',
+    'zh': '可操作角色：',
+    'ja': '実行可能：',
 }
 
-# The clause that adds everyone else who holds the permission (custom-role lines only).
+# Approved parenthetical suffixes in a collapsible <Accordion className="who-can"> title.
+TITLE_SUFFIXES = {
+    'en': (' (or members with permission)', ' (conditions apply)'),
+    'zh': ('（或拥有对应权限的成员）', '（含附加条件）'),
+    'ja': ('（または該当権限を持つメンバー）', '（条件あり）'),
+}
+
+# The phrase that adds everyone else who holds the permission (custom-role lines only).
 ANYONE_ELSE = {
-    'en': 'anyone else with',
-    'zh': '以及其他',
-    'ja': 'その他のメンバー',
+    'en': 'anyone else needs',
+    'zh': '其他成员需要',
+    'ja': 'その他のメンバーには',
+}
+
+# Owner-only role text allowed in a static who-can bar on custom-role lines (no RBAC permission exists).
+OWNER_ONLY = {
+    'en': 'Owner only',
+    'zh': '仅所有者',
+    'ja': 'オーナーのみ',
 }
 
 # Role names per language and line family. Generic member words (member, 成员,
@@ -142,12 +156,11 @@ HEADING_RE = re.compile(r'^(#{1,6})\s+(.*)$')
 INLINE_CODE_RE = re.compile(r'`[^`\n]*`')
 LINK_RE = re.compile(r'\[([^\]]*)\]\([^)]*\)')
 COMPONENT_OPEN_RE = re.compile(r'^\s*<([A-Z][A-Za-z]*)\b[^>]*?(/?)>')
-WHO_CAN_OPEN_RE = re.compile(r'<Callout\b([^>]*\bclassName="who-can"[^>]*)>')
-WHO_CAN_TITLE = 'who-can-title'
+WHO_CAN_OPEN_RE = re.compile(r'<(Accordion|Callout)\b([^>]*\bclassName="[^"]*\bwho-can\b[^"]*"[^>]*)>')
+CLASS_ATTR_RE = re.compile(r'\bclassName="([^"]*)"')
+TITLE_ATTR_RE = re.compile(r'\btitle="([^"]*)"')
+WHO_CAN_STRAY_RE = re.compile(r'who-can-title|\bclass="[^"]*\bwho-can\b')
 TABLE_RE = re.compile(r'^\s*\|')
-FIRST_STEP_RE = re.compile(r'^1\.\s+(.*)$')
-STEP_OPEN_RE = re.compile(r'^\s*<Step\b')
-STEPS_OPEN_RE = re.compile(r'^\s*<Steps\b')
 
 
 @dataclass
@@ -226,25 +239,28 @@ def _scannable(lines: list[str]) -> list[bool]:
     return keep
 
 
-def _who_can_spans(lines: list[str]) -> list[tuple[int, int, bool]]:
-    """(start, end, closed) line indexes, inclusive, of each who-can block outside code.
+def _who_can_spans(lines: list[str]) -> list[tuple[int, int, bool, str]]:
+    """(start, end, closed, tag) line indexes, inclusive, of each who-can block outside code.
     An unclosed block spans its opening paragraph only, so it hides nothing after it."""
     keep = _scannable(lines)
     spans = []
     i = 0
     while i < len(lines):
-        if keep[i] and WHO_CAN_OPEN_RE.search(lines[i]):
+        m = WHO_CAN_OPEN_RE.search(lines[i]) if keep[i] else None
+        if m:
+            tag = m.group(1)
+            close_tag = f'</{tag}>'
             j = i
-            while j < len(lines) and '</Callout>' not in lines[j]:
+            while j < len(lines) and close_tag not in lines[j]:
                 j += 1
             if j < len(lines):
-                spans.append((i, j, True))
+                spans.append((i, j, True, tag))
                 i = j + 1
                 continue
             end = i
             while end + 1 < len(lines) and lines[end + 1].strip():
                 end += 1
-            spans.append((i, end, False))
+            spans.append((i, end, False, tag))
             i = end + 1
         else:
             i += 1
@@ -260,13 +276,23 @@ def _closing_index(lines: list[str], start: int, name: str) -> int:
 
 # ---------- who-can blocks ----------
 
-def _who_sentence(text: str, lang: str) -> str:
-    """The first sentence of the block's text, ignoring dots in code and link targets."""
-    first_line = text.split('\n', 1)[0]
-    flat = LINK_RE.sub(r'\1', first_line)
-    flat = INLINE_CODE_RE.sub('CODE', flat)
-    m = re.search(r'\.(?=\s|$)|。', flat)
-    return flat[:m.end()] if m else flat
+def _class_tokens(attrs: str) -> set[str]:
+    m = CLASS_ATTR_RE.search(attrs)
+    return set(m.group(1).split()) if m else set()
+
+
+def _starts_with_role(text: str, lang: str, family: str) -> bool:
+    if lang == 'en':
+        return bool(re.match(r'(?:The )?(?:' + _role_alt('en') + r')\b', text))
+    return any(text.startswith(w) for w in ROLE_WORDS[lang][family])
+
+
+def _has_anyone_else(text: str, lang: str) -> bool:
+    if lang == 'zh':
+        return ANYONE_ELSE['zh'] in text or ('其他' in text and '权限' in text)
+    if lang == 'en':
+        return ANYONE_ELSE['en'] in text.lower()
+    return ANYONE_ELSE[lang] in text
 
 
 def check_who_can_blocks(path: str, lines: list[str]) -> list[Finding]:
@@ -279,49 +305,88 @@ def check_who_can_blocks(path: str, lines: list[str]) -> list[Finding]:
     findings: list[Finding] = []
     spans = _who_can_spans(lines)
     covered = set()
-    for start, end, closed in spans:
+    for start, end, closed, tag in spans:
         covered.update(range(start, end + 1))
         if not closed:
             findings.append(Finding(start + 1, 'WC-markup', 'error',
-                                    'who-can block is never closed with </Callout>.'))
+                                    f'who-can block is never closed with </{tag}>.'))
             continue
         block_text = '\n'.join(l.strip() for l in lines[start:end + 1])
         m = WHO_CAN_OPEN_RE.search(block_text)
-        attrs = m.group(1)
+        attrs = m.group(2)
+        classes = _class_tokens(attrs)
         if f'icon="{ICON}"' not in attrs:
             findings.append(Finding(start + 1, 'WC-icon', 'error',
                                     f'who-can block without icon="{ICON}".'))
             continue
-        content = block_text[m.end():].split('</Callout>', 1)[0].strip()
-        span = f'<span className="who-can-title">{label}</span>'
-        if not content.startswith(span):
-            findings.append(Finding(start + 1, 'WC-label', 'error',
-                                    f'who-can block must start with {span}'))
-            continue
-        body = content[len(span):].strip()
-        sentence = _who_sentence(body, lang)
-        problems = []
-        clause = ANYONE_ELSE[lang]
-        if family == 'ee' and clause not in sentence:
-            problems.append(f'the who-sentence needs "{clause}" on this line')
-        if family == 'fixed' and clause in sentence:
-            problems.append(f'"{clause}" belongs only to custom-role lines; name the roles alone')
-        if lang == 'en' and not re.match(r'The (?:' + _role_alt('en') + r')\b', sentence):
-            problems.append('the who-sentence starts with the roles ("The Owner …")')
-        if lang != 'en' and not any(sentence.startswith(w) for w in ROLE_WORDS[lang][family]):
-            problems.append('the who-sentence starts with the roles')
-        lowered = body.lower()
-        for word in BLOCK_FORBIDDEN[lang]:
-            if word in lowered:
-                problems.append(f'"{word}" never appears in the block')
-        if problems:
-            findings.append(Finding(start + 1, 'WC-shape', 'error', '; '.join(problems) + '.'))
+        body = block_text[m.end():].split(f'</{tag}>', 1)[0].strip()
+        if tag == 'Accordion':
+            if family == 'fixed':
+                findings.append(Finding(start + 1, 'WC-markup', 'error',
+                                        'collapsible <Accordion className="who-can"> belongs only to custom-role lines; '
+                                        f'use <Callout icon="{ICON}" className="who-can who-can-static"> on fixed-role lines.'))
+                continue
+            tm = TITLE_ATTR_RE.search(attrs)
+            title = tm.group(1) if tm else ''
+            if not title.startswith(label):
+                findings.append(Finding(start + 1, 'WC-label', 'error',
+                                        f'who-can <Accordion> title must start with "{label}".'))
+                continue
+            rest = title[len(label):]
+            problems = []
+            matched_suffix = next((s for s in TITLE_SUFFIXES[lang] if rest.endswith(s)), None)
+            if matched_suffix is None:
+                allowed = ' or '.join(f'"{s.strip()}"' for s in TITLE_SUFFIXES[lang])
+                problems.append(f'title must end with {allowed}')
+            else:
+                roles_part = rest[:-len(matched_suffix)].strip()
+                if not _starts_with_role(roles_part, lang, family):
+                    problems.append('title must list the default roles right after the label')
+            if not body:
+                problems.append('expanded body cannot be empty')
+            elif not _has_anyone_else(body, lang):
+                problems.append(f'expanded body must use "{ANYONE_ELSE[lang]}"')
+            lowered = (title + '\n' + body).lower()
+            for word in BLOCK_FORBIDDEN[lang]:
+                if word in lowered:
+                    problems.append(f'"{word}" never appears in the block')
+            if problems:
+                findings.append(Finding(start + 1, 'WC-shape', 'error', '; '.join(problems) + '.'))
+        else:
+            if 'who-can-static' not in classes:
+                findings.append(Finding(start + 1, 'WC-markup', 'error',
+                                        'expanded <Callout className="who-can"> is retired; use '
+                                        f'<Accordion icon="{ICON}" className="who-can" title="..."> on custom-role lines '
+                                        f'or <Callout icon="{ICON}" className="who-can who-can-static"> on fixed-role lines.'))
+                continue
+            if not body.startswith(label):
+                findings.append(Finding(start + 1, 'WC-label', 'error',
+                                        f'who-can block must start with "{label}".'))
+                continue
+            roles_part = body[len(label):].strip()
+            if family == 'ee' and roles_part != OWNER_ONLY[lang]:
+                findings.append(Finding(start + 1, 'WC-markup', 'error',
+                                        'static <Callout className="who-can who-can-static"> on custom-role lines '
+                                        f'is only for "{OWNER_ONLY[lang]}"; use '
+                                        f'<Accordion icon="{ICON}" className="who-can" title="..."> instead.'))
+                continue
+            problems = []
+            if roles_part != OWNER_ONLY[lang] and not _starts_with_role(roles_part, lang, family):
+                problems.append('the roles must appear right after the label')
+            if _has_anyone_else(roles_part, lang) or (lang == 'en' and 'anyone else' in roles_part.lower()):
+                problems.append('fixed-role lines name the roles alone')
+            lowered = body.lower()
+            for word in BLOCK_FORBIDDEN[lang]:
+                if word in lowered:
+                    problems.append(f'"{word}" never appears in the block')
+            if problems:
+                findings.append(Finding(start + 1, 'WC-shape', 'error', '; '.join(problems) + '.'))
     keep = _scannable(lines)
     for i, text in enumerate(lines):
-        if keep[i] and WHO_CAN_TITLE in text and i not in covered:
+        if keep[i] and WHO_CAN_STRAY_RE.search(text) and i not in covered:
             findings.append(Finding(i + 1, 'WC-markup', 'error',
-                                    'who-can label outside a who-can block; write the opening tag on one line: '
-                                    f'<Callout icon="{ICON}" className="who-can">'))
+                                    'stray who-can markup outside a valid block; write the opening tag on one line '
+                                    f'with className="who-can" (Accordion) or className="who-can who-can-static" (Callout).'))
     return sorted(findings, key=lambda f: f.line)
 
 
@@ -333,7 +398,7 @@ def check_old_forms(path: str, lines: list[str]) -> list[Finding]:
     if line in SKIPPED_LINES or lang is None:
         return []
     keep = _scannable(lines)
-    for start, end, _closed in _who_can_spans(lines):
+    for start, end, _closed, _tag in _who_can_spans(lines):
         for k in range(start, end + 1):
             keep[k] = False
     # Sections whose subject is permissions, down to the next heading of the same or higher level.
@@ -377,7 +442,7 @@ def check_old_forms(path: str, lines: list[str]) -> list[Finding]:
     return findings
 
 
-# ---------- terms and first steps (English) ----------
+# ---------- UI terms (English) ----------
 
 def _english_and_checked(path: str) -> bool:
     return lang_for(path) == 'en' and line_for(path) not in SKIPPED_LINES
@@ -399,52 +464,9 @@ def check_terms(path: str, lines: list[str]) -> list[Finding]:
     return findings
 
 
-def _first_step_issue(text: str) -> bool:
-    prose = INLINE_CODE_RE.sub('', text).strip()
-    return bool(re.search(r'\b(?:click|select)\b', prose, re.I)) and not prose.startswith('In ')
-
-
-def check_first_steps(path: str, lines: list[str]) -> list[Finding]:
-    if not _english_and_checked(path):
-        return []
-    keep = _scannable(lines)
-    findings: list[Finding] = []
-    message = 'a first step starts from its surface: "In <surface>, click **<item>**."'
-    in_steps = False
-    seen_first_step = False
-    awaiting_step_text = False
-    in_step_tag = False
-    for i, text in enumerate(lines):
-        if not keep[i]:
-            continue
-        if in_step_tag:
-            in_step_tag = '>' not in text
-            continue
-        if STEPS_OPEN_RE.match(text):
-            in_steps, seen_first_step = True, False
-            continue
-        if text.strip().startswith('</Steps>'):
-            in_steps = False
-            continue
-        if in_steps and STEP_OPEN_RE.match(text):
-            awaiting_step_text = not seen_first_step
-            seen_first_step = True
-            in_step_tag = '>' not in text
-            continue
-        if awaiting_step_text and text.strip() and not text.strip().startswith('<'):
-            awaiting_step_text = False
-            if _first_step_issue(text):
-                findings.append(Finding(i + 1, 'ST-first-step', 'warning', message))
-            continue
-        m = FIRST_STEP_RE.match(text)
-        if m and _first_step_issue(m.group(1)):
-            findings.append(Finding(i + 1, 'ST-first-step', 'warning', message))
-    return findings
-
-
 # ---------- CLI ----------
 
-ALL_CHECKS = (check_who_can_blocks, check_old_forms, check_terms, check_first_steps)
+ALL_CHECKS = (check_who_can_blocks, check_old_forms, check_terms)
 LINE_ORDER = ('ce', 'cloud', 'shared', 'ee')
 
 
