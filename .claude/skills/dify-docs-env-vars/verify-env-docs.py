@@ -149,10 +149,14 @@ _ROLE_ORDER = {ROLE_TEMPLATE: 0, ROLE_DEFAULTS: 1, ROLE_STOCK: 2}
 
 def env_file_role(name: str) -> Optional[str]:
     """The part a file plays in a stock installation, from its file name.
-    `.env.example` is the one copied to `.env`; `*.defaults` load automatically;
-    any other `*.env.example` is an optional template nobody has created."""
+    `.env.example` is the one copied to `.env`; `*.defaults` load automatically
+    (except `*.client.defaults`, which belong to opt-in KnowledgeFS profiles and
+    clear server secrets in those containers); any other `*.env.example` is an
+    optional template nobody has created."""
     if name == ".env.example":
         return ROLE_STOCK
+    if name.endswith(".client.defaults"):
+        return ROLE_TEMPLATE
     if name.endswith(".defaults"):
         return ROLE_DEFAULTS
     if name.endswith(".env.example"):

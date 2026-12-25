@@ -359,7 +359,7 @@
 | Usage Priority | 使用优先级 | 使用優先順位 |
 | API Key | API Key | API キー |
 | Add API Key | 添加 API 密钥 | API キーを追加 |
-| Channels | 渠道 | チャネル |
+| Notification Channels | 通知渠道 | 通知チャネル |
 
 ### Integrations Hub
 
@@ -415,6 +415,7 @@
 | Failed | 失败 | 失敗 |
 | Removed | 已移除 | 削除済み |
 | Skipped | 已跳过 | スキップ |
+| Remove member | 移除成员 | メンバーを削除 |
 
 ### Billing
 
@@ -631,7 +632,7 @@
 | Message template | 消息模板 | メッセージテンプレート |
 | Insert Request URL | 插入请求 URL | リクエスト URL を挿入 |
 | Test message | 测试消息 | メッセージをテスト |
-| Test channel | 测试渠道 | テストチャネル |
+| Test notification channel | 测试通知渠道 | テスト通知チャネル |
 | Save and test | 保存并测试 | 保存してテスト |
 | Debug Mode | 调试模式 | デバッグモード |
 | Migrate now | 立即迁移 | 今すぐ移行 |
