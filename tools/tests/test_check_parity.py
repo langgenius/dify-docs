@@ -17,3 +17,17 @@ class FenceTest(unittest.TestCase):
                 sections = check_parity.sections_of(text)
                 self.assertEqual([s.title for s in sections], ["", "Real"])
                 self.assertEqual(sections[0].counts["code blocks"], 1)
+
+
+class TableTest(unittest.TestCase):
+    def test_alignment_width_does_not_change_table_counts(self):
+        for separator in ("|:--|--:|", "| :--- | ---: |"):
+            with self.subTest(separator=separator):
+                text = f"| A | B |\n{separator}\n| x | y |"
+                section = check_parity.sections_of(text)[0]
+                self.assertEqual(section.counts["table rows"], 2)
+                self.assertEqual(section.counts["table cells"], 4)
+
+    def test_first_cell_alone_is_not_a_separator(self):
+        section = check_parity.sections_of("| --- | value |")[0]
+        self.assertEqual(section.counts["table rows"], 1)
