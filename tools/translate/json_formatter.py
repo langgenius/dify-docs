@@ -155,6 +155,7 @@ def format_preserving_json_dump(data: Any, fmt: JSONFormat, level: int = 0) -> s
 
         for i, (key, value) in enumerate(items):
             is_last = (i == len(items) - 1)
+            serialized_key = json.dumps(str(key), ensure_ascii=False)
             # Serialize child values at the same structural level (they'll handle their own nesting)
             serialized_value = format_preserving_json_dump(value, fmt, level + 1)
 
@@ -164,7 +165,7 @@ def format_preserving_json_dump(data: Any, fmt: JSONFormat, level: int = 0) -> s
                 value_lines = serialized_value.split('\n')
                 comma = '' if is_last else ','
                 # First line goes on same line as key
-                lines.append(f'{child_indent}"{key}"{colon}{value_lines[0]}')
+                lines.append(f'{child_indent}{serialized_key}{colon}{value_lines[0]}')
                 # Remaining lines keep their indentation
                 for vline in value_lines[1:-1]:
                     lines.append(vline)
@@ -173,7 +174,7 @@ def format_preserving_json_dump(data: Any, fmt: JSONFormat, level: int = 0) -> s
             else:
                 # Single line value
                 comma = '' if is_last else ','
-                lines.append(f'{child_indent}"{key}"{colon}{serialized_value}{comma}')
+                lines.append(f'{child_indent}{serialized_key}{colon}{serialized_value}{comma}')
 
         lines.append(f'{indent}}}')
         return '\n'.join(lines)
