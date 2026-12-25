@@ -539,7 +539,7 @@
         "description": "音声からテキストへの変換のリクエストボディ。",
         "properties": {
           "file": {
-            "description": "文字起こしする音声ファイルです。受け付ける MIME タイプは `audio/mp3`、`audio/m4a`（`audio/x-m4a` も受け付けます）、`audio/wav`、`audio/amr`、`audio/mpga` です。それ以外のタイプ（一般的な `audio/mpeg` を含む）は `unsupported_audio_type` で拒否されます。最大サイズは `30 MB` です。",
+            "description": "文字起こしする音声ファイルです。受け付ける MIME タイプは `audio/mpeg`、`audio/mp3`、`audio/mpga`、`audio/mp4`、`audio/m4a`、`audio/x-m4a`、`audio/wav`、`audio/x-wav`、`audio/amr` です。それ以外のタイプは `unsupported_audio_type` で拒否されます。最大サイズは `30 MiB` です。",
             "format": "binary",
             "type": "string"
           },
@@ -7044,7 +7044,7 @@
         "description": "テキストから音声への変換のリクエストボディ。`message_id` または `text` のいずれかを指定してください。",
         "properties": {
           "message_id": {
-            "description": "回答を音声化するメッセージの ID です。両方が指定された場合、`text` よりも優先されます。メッセージ ID は [会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) から取得します。",
+            "description": "回答を音声化するメッセージの ID です。両方が指定された場合、`text` よりも優先されます。メッセージ ID は [会話履歴メッセージ一覧を取得](/ja/api-reference/conversations/list-conversation-messages) から取得します。\n\n`user` フィールドは、そのメッセージを作成した `user` と一致する必要があります（または両方のリクエストで省略します）。代わりに `text` を送る場合は `message_id` を省略してください。空文字列 `\"\"` を指定すると、`text` が有効でも `422 unprocessable_entity` が返されます。",
             "format": "uuid",
             "type": "string"
           },
@@ -7057,7 +7057,7 @@
             "type": "string"
           },
           "user": {
-            "description": "エンドユーザーの識別子。アプリ側で定義し、アプリ内で一意にします。[エンドユーザーの識別](/ja/api-reference/guides/end-user-identity) を参照してください。",
+            "description": "エンドユーザーの識別子。アプリ側で定義し、アプリ内で一意にします。`message_id` を指定する場合は、そのメッセージの `user` と一致させる必要があります。不要な場合は `null` を渡さずフィールド自体を省略してください（`null` を渡すと `400 invalid_param` が返されます）。[エンドユーザーの識別](/ja/api-reference/guides/end-user-identity) を参照してください。",
             "type": "string"
           },
           "voice": {
@@ -9699,19 +9699,19 @@
             "content": {
               "application/json": {
                 "examples": {
+                  "app_unavailable": {
+                    "summary": "app_unavailable",
+                    "value": {
+                      "code": "app_unavailable",
+                      "message": "App unavailable, please check your app configurations.",
+                      "status": 400
+                    }
+                  },
                   "completion_request_error": {
                     "summary": "completion_request_error",
                     "value": {
                       "code": "completion_request_error",
-                      "message": "[OpenAI] Incorrect model credentials provided, please check and try again.",
-                      "status": 400
-                    }
-                  },
-                  "invalid_param": {
-                    "summary": "invalid_param",
-                    "value": {
-                      "code": "invalid_param",
-                      "message": "Model whisper-1 is disabled.",
+                      "message": "Completion request failed.",
                       "status": 400
                     }
                   },
@@ -9735,7 +9735,15 @@
                     "summary": "provider_not_initialize",
                     "value": {
                       "code": "provider_not_initialize",
-                      "message": "Default model not found for speech2text",
+                      "message": "No valid model provider credentials found. Please go to Settings -> Model Provider to complete your provider credentials.",
+                      "status": 400
+                    }
+                  },
+                  "provider_quota_exceeded": {
+                    "summary": "provider_quota_exceeded",
+                    "value": {
+                      "code": "provider_quota_exceeded",
+                      "message": "Your quota for Dify Hosted OpenAI has been exhausted. Please go to Settings -> Model Provider to complete your own provider credentials.",
                       "status": 400
                     }
                   },
@@ -9750,7 +9758,48 @@
                 }
               }
             },
-            "description": "- `no_audio_uploaded` : 音声ファイルがアップロードされていません（`file` フィールドがありません）。\n- `speech_to_text_disabled` : アプリの公開済みの設定で音声認識が有効になっていません。まだ公開されていない Chatflow アプリや Workflow アプリを呼び出した場合も、このコードが返されます。\n- `provider_not_initialize` : ワークスペースにデフォルト音声認識モデルがないか、そのモデルの認証情報が設定されていません。\n- `invalid_param` : デフォルト音声認識モデルがモデルプロバイダーの設定で無効になっているか、提供元のモデルプロバイダーがアンインストールされています。\n- `model_currently_not_support` : Dify Cloud で、ワークスペースの有料 AI クレジットを使い切っており、切り替わった先のトライアルクレジットではデフォルト音声認識モデルを利用できません。\n- `completion_request_error` : モデルプロバイダーが文字起こしリクエストを拒否したか、処理を完了できませんでした（認証情報が無効な場合など）。"
+            "description": "- `app_unavailable` : アプリケーションが利用できないか、設定が正しくありません。まだ公開されていない Agent アプリを呼び出した場合はこのコードが返されます。\n- `no_audio_uploaded` : 音声ファイルがアップロードされていない（`file` フィールドがない）、またはアップロードされたファイルが空です。\n- `speech_to_text_disabled` : アプリの公開済みの設定で音声認識が有効になっていません。まだ公開されていない Chatflow アプリや Workflow アプリを呼び出した場合も、このコードが返されます。\n- `provider_not_initialize` : ワークスペースにデフォルト音声認識モデルがないか、そのモデルの認証情報が設定されていません。\n- `provider_quota_exceeded` : モデルプロバイダーのクォータが使い切られました。\n- `model_currently_not_support` : Dify Cloud で、ワークスペースの有効なシステムクォータにデフォルト音声認識モデルが含まれていません。\n- `completion_request_error` : モデルプロバイダーが文字起こしリクエストを拒否したか、処理を完了できませんでした。"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "app_abnormal_status": {
+                    "summary": "app_abnormal_status",
+                    "value": {
+                      "code": "app_abnormal_status",
+                      "message": "The app's status is abnormal.",
+                      "status": 403
+                    }
+                  },
+                  "app_api_disabled": {
+                    "summary": "app_api_disabled",
+                    "value": {
+                      "code": "app_api_disabled",
+                      "message": "The app's API service has been disabled.",
+                      "status": 403
+                    }
+                  },
+                  "app_not_found": {
+                    "summary": "app_not_found",
+                    "value": {
+                      "code": "app_not_found",
+                      "message": "The app no longer exists.",
+                      "status": 403
+                    }
+                  },
+                  "workspace_archived": {
+                    "summary": "workspace_archived",
+                    "value": {
+                      "code": "workspace_archived",
+                      "message": "The workspace's status is archived.",
+                      "status": 403
+                    }
+                  }
+                }
+              }
+            },
+            "description": "- `app_not_found` : アプリはすでに存在しません。\n- `app_abnormal_status` : アプリのステータスが異常です。\n- `app_api_disabled` : アプリの API サービスが無効になっています。\n- `workspace_archived` : アプリのワークスペースがアーカイブされています。"
           },
           "413": {
             "content": {
@@ -9767,7 +9816,7 @@
                 }
               }
             },
-            "description": "`audio_too_large` : 音声ファイルが `30 MB` のサイズ上限を超えています。"
+            "description": "`audio_too_large` : 音声ファイルが `30 MiB` のサイズ上限を超えています。"
           },
           "415": {
             "content": {
@@ -44816,8 +44865,15 @@
           "content": {
             "application/json": {
               "examples": {
+                "textToAudioByMessageIdExample": {
+                  "summary": "メッセージ ID 指定",
+                  "value": {
+                    "message_id": "5ad4cb98-f0c7-4085-b384-88c403be6290",
+                    "user": "abc-123"
+                  }
+                },
                 "textToAudioExample": {
-                  "summary": "リクエスト例",
+                  "summary": "テキスト指定",
                   "value": {
                     "streaming": false,
                     "text": "Hello, welcome to our service.",
@@ -44836,6 +44892,17 @@
         "responses": {
           "200": {
             "content": {
+              "application/json": {
+                "examples": {
+                  "messageNotFoundOrEmpty": {
+                    "summary": "message_id に該当する回答なし",
+                    "value": null
+                  }
+                },
+                "schema": {
+                  "nullable": true
+                }
+              },
               "audio/aac": {
                 "schema": {
                   "format": "binary",
@@ -44879,7 +44946,7 @@
                 }
               }
             },
-            "description": "生成された音声を返します。`Content-Type` ヘッダーはプロバイダーが返す音声コンテナ形式を反映し、認識可能な場合はレスポンスのバイト列から検証されます。\n\nレスポンスボディは AAC、FLAC、MP4、MP3、Ogg、WAV、WebM のいずれかです。認識できない出力には、プロバイダーが宣言した形式が設定されます。宣言がない場合は `audio/mpeg` になります。\n\nプロバイダーがストリームを返す場合はチャンク転送エンコーディングで配信されます。リクエストの `streaming` フィールドはこの動作を制御しません。"
+            "description": "生成された音声を返します。`Content-Type` ヘッダーはプロバイダーが返す音声コンテナ形式を反映し、認識可能な場合はレスポンスのバイト列から検証されます。\n\nレスポンスボディは AAC、FLAC、MP4、MP3、Ogg、WAV、WebM のいずれかです。認識できない出力には、プロバイダーが宣言した形式が設定されます。宣言がない場合は `audio/mpeg` になります。\n\nプロバイダーがストリームを返す場合はチャンク転送エンコーディングで配信されます。リクエストの `streaming` フィールドはこの動作を制御しません。\n\n`message_id` を指定したときに、このアプリと `user` に一致するアクセス可能な API メッセージが存在しない（または回答が空である）場合、`text` にフォールバックせず、`200`（`Content-Type: application/json`）でボディ `null` を返します。"
           },
           "400": {
             "content": {
@@ -44936,7 +45003,65 @@
                 }
               }
             },
-            "description": "- `app_unavailable` : アプリケーションが利用できないか、設定が正しくありません。\n- `invalid_param` : テキスト読み上げが有効になっていない、`text` が指定されていない、または利用可能な音声がありません。\n- `provider_not_initialize` : ワークスペースにデフォルト TTS モデルがないか、そのモデルの認証情報が設定されていません。\n- `provider_quota_exceeded` : モデルプロバイダーのクォータが使い切られました。\n- `model_currently_not_support` : 現在のモデルはこの操作をサポートしていません。\n- `completion_request_error` : テキスト読み上げリクエストに失敗しました。"
+            "description": "- `app_unavailable` : アプリケーションが利用できないか、設定が正しくありません。まだ公開されていない Agent アプリを呼び出した場合はこのコードが返されます。\n- `invalid_param` : このアプリでテキスト読み上げが有効になっていない（未公開の Chatflow アプリや Workflow アプリを含む）、利用可能な音声がない、またはリクエストボディが JSON オブジェクトではない（もしくは `user` が文字列ではない）。\n- `provider_not_initialize` : ワークスペースにデフォルト TTS モデルがないか、そのモデルの認証情報が設定されていません。\n- `provider_quota_exceeded` : モデルプロバイダーのクォータが使い切られました。\n- `model_currently_not_support` : 現在のモデルはこの操作をサポートしていません。\n- `completion_request_error` : テキスト読み上げリクエストに失敗しました。"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "app_abnormal_status": {
+                    "summary": "app_abnormal_status",
+                    "value": {
+                      "code": "app_abnormal_status",
+                      "message": "The app's status is abnormal.",
+                      "status": 403
+                    }
+                  },
+                  "app_api_disabled": {
+                    "summary": "app_api_disabled",
+                    "value": {
+                      "code": "app_api_disabled",
+                      "message": "The app's API service has been disabled.",
+                      "status": 403
+                    }
+                  },
+                  "app_not_found": {
+                    "summary": "app_not_found",
+                    "value": {
+                      "code": "app_not_found",
+                      "message": "The app no longer exists.",
+                      "status": 403
+                    }
+                  },
+                  "workspace_archived": {
+                    "summary": "workspace_archived",
+                    "value": {
+                      "code": "workspace_archived",
+                      "message": "The workspace's status is archived.",
+                      "status": 403
+                    }
+                  }
+                }
+              }
+            },
+            "description": "- `app_not_found` : アプリはすでに存在しません。\n- `app_abnormal_status` : アプリのステータスが異常です。\n- `app_api_disabled` : アプリの API サービスが無効になっています。\n- `workspace_archived` : アプリのワークスペースがアーカイブされています。"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "unprocessable_entity": {
+                    "summary": "unprocessable_entity",
+                    "value": {
+                      "code": "unprocessable_entity",
+                      "message": "[{\"type\": \"value_error\", \"loc\": [], \"msg\": \"Value error, Text is required\"}]",
+                      "status": 422
+                    }
+                  }
+                }
+              }
+            },
+            "description": "`unprocessable_entity` : リクエストボディの検証に失敗しました（空でない `text` も有効な `message_id` UUID も指定されていない、またはフィールドの型が不正な場合など）。`message` には検証エラーが JSON 文字列で入ります。"
           },
           "500": {
             "content": {

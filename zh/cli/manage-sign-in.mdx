@@ -8,17 +8,29 @@ description: 续期过期的登录，使用多个服务器或账户，切换工�
 
 ## 续期登录
 
-登录有效 14 天（自部署的服务器可通过 [`OAUTH_TTL_DAYS`](/zh/self-host/deploy/configuration/environments#dify-cli-与编程-api) 调整），期间使用 `difyctl` 也不会延长有效期。过期后，所有用到这次登录的命令都会报 `auth_expired` 错误（退出码 4），重新登录后才能恢复。登录何时过期，可在 [会话列表](#查看和结束会话) 的 `expires_at` 中查看。
+登录有效 14 天（自部署的服务器可通过 [`OAUTH_TTL_DAYS`](/zh/self-host/deploy/configuration/environments#dify-cli-与编程-api) 调整），期间使用 `difyctl` 也不会延长有效期。登录何时过期，可在 [会话列表](#查看和结束会话) 的 `expires_at` 中查看。
+
+过期后，所有用到这次登录的命令都会报 `auth_expired` 错误（退出码 4）。再次运行 [`login`](/zh/cli/get-started#登录) 即可续期。
 
 <Info>
 在自部署的服务器上，`ACCESS_TOKEN_EXPIRE_MINUTES` 和 `REFRESH_TOKEN_EXPIRE_DAYS` 不影响 `difyctl` 登录的有效期。
 </Info>
 
-要续期，再次运行 [`login`](/zh/cli/get-started#登录)。它会先退出当前登录，再开始新的登录。如果新的登录失败，你会一直处于退出状态，直到登录成功为止。
+### 在过期前续期
+
+对同一台服务器直接运行 `login` 会保留当前的有效登录，不会重新发起登录。要提前续期，加上 `--force`：
+
+```bash
+difyctl login --server https://dify.example.com --force
+```
+
+只有在新登录成功后，`difyctl` 才会结束并替换旧会话。如果新登录失败、过期或被取消，原有登录仍保持有效。
+
+使用同一配置目录的所有 `difyctl` 进程共用同一份登录信息，因此 `--force` 会把它们用的登录一并替换。如果其他脚本或工具需要独立登录，用 [`DIFY_CONFIG_DIR`](#使用多个服务器或账户) 为它分配单独的目录。
 
 ## 使用多个服务器或账户
 
-每个 [配置目录](#令牌的存储位置) 只保存一份登录信息，新的登录会替换掉它。要切换服务器，运行 `login` 并用 `--server` 指定新服务器。要切换账户，运行 `login`，然后在浏览器中用另一个账户登录 Dify 并批准。
+每个 [配置目录](#令牌的存储位置) 只保存一份登录信息。要切换服务器，运行 `login` 并用 `--server` 指定新服务器。要在同一台服务器上切换账户，加上 `--force` 运行 `login`，然后在浏览器中用另一个账户登录 Dify 并批准。
 
 要同时登录多个服务器或账户，用 `DIFY_CONFIG_DIR` 为每个登录分配单独的目录，并在用到该登录的每条命令中都设置它：
 
@@ -27,7 +39,13 @@ DIFY_CONFIG_DIR=~/.config/difyctl-staging difyctl login --server https://staging
 DIFY_CONFIG_DIR=~/.config/difyctl-staging difyctl describe account
 ```
 
-在一台机器上，如果用同一账户登录同一台服务器，两个目录无法各自保持登录：在一个目录中登录后，另一个目录的会话随即结束。
+同一台机器上的不同目录，也可用同一账户在同一台服务器上各自保持独立登录。每个目录都有各自的设备 ID 和操作系统凭据存储条目，在一个目录中登录不会结束另一个目录的会话。
+
+<Note>
+无论是在同一台机器、另一台机器还是沙箱中，每个新的配置目录都应从空目录开始并在其中登录。如果要复制现有目录，不要复制 `installation.yml` 以及 [登录相关文件](/zh/cli/reference/configuration#difyctl-保存的文件)（`login.yml`、`login-pending.yml` 和 `tokens.yml`）。
+
+复制 `installation.yml` 会让两个目录拥有相同的设备 ID。如果它们还共用同一个主机名（例如在同一台机器上，或在克隆的沙箱中），在一个目录中登录后，另一个目录的会话就会结束。
+</Note>
 
 ## 切换工作空间 <Badge color="blue">Cloud</Badge> {#switch-your-workspace}
 
@@ -81,7 +99,7 @@ difyctl get console_app --workspace-id 3f6c2a8e-91d4-4b7a-a5e2-6d0c8b1f4e93
 ## 登出
 
 <Tip>
-要切换账户，直接运行 `login` 即可，它会先让你退出当前账户。
+要在同一台服务器上切换账户，直接运行 `difyctl login --server <url> --force` 即可，不必先退出登录（直接运行 `login` 会保留当前的有效登录）。只有在新登录成功后，`difyctl` 才会结束旧会话。
 </Tip>
 
 不再使用某台机器时，运行 `logout`：

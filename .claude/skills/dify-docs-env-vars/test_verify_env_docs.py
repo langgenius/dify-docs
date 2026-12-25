@@ -101,6 +101,15 @@ class SurfaceTest(unittest.TestCase):
         self.assertEqual(set(s.names), {"SECRET_KEY", "INIT_PASSWORD"})
         self.assertEqual(s.defaults(), {})
 
+    def test_client_defaults_do_not_override_stock_defaults(self):
+        s = surface_of(
+            ("envs/databases/db-postgres.defaults", "PGDATA=${PGDATA-/var/lib/postgresql/data/pgdata}\n"),
+            ("envs/knowledge-fs-vectorstores/pgvector.client.defaults", "PGDATA=\nPGVECTOR_SSLMODE=disable\n"),
+        )
+        self.assertIn("PGVECTOR_SSLMODE", s.names)
+        self.assertEqual(s.defaults()["PGDATA"][0], ["/var/lib/postgresql/data/pgdata"])
+        self.assertNotIn("PGVECTOR_SSLMODE", s.defaults())
+
     def test_mapping_records_the_source_not_the_container_variable(self):
         s = surface_of(("envs/sandbox.defaults", "WORKER_TIMEOUT=${SANDBOX_WORKER_TIMEOUT:-15}\n"))
         self.assertIn("SANDBOX_WORKER_TIMEOUT", s.names)

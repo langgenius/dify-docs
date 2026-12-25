@@ -1,0 +1,138 @@
+---
+title: 使用 Claude Code 和 Codex 官方 Dify 插件
+sidebarTitle: Claude Code 与 Codex 插件
+description: 安装官方 Dify 插件，让 Claude Code 和 Codex 连接工作空间、构建应用，并将已发布应用作为工具调用
+tag: 1.21.1
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/cli/claude-code-and-codex-plugin)。
+
+官方 Dify 插件（`dify@dify-plugins`，处于 Beta 阶段）通过 Dify CLI `difyctl` 将 Claude Code 和 Codex 连接到你的 Dify 工作空间。它会在首次配置时安装 `difyctl`，内置 `difyctl` Skill，并可根据日常语言指令引导完成常见任务。
+
+由于插件直接调用本机上的 `difyctl`，编码 Agent 可使用全部 CLI 能力，也能完整处理大型应用。如果你不想在本机安装任何组件，可改用 [模型上下文协议（MCP）连接](/zh/cli/connect-over-mcp)（两种方式的对比详见 [概述](/zh/cli/overview#选择连接方式)）。
+
+## 开始之前
+
+此插件仅支持在你本机运行的本地会话（终端、桌面端应用或 IDE 扩展）。不支持远程和云端会话，例如网页版 Claude Code、从桌面端或移动端发起的云端会话、Codespaces、Gitpod 以及无界面 Linux 容器；在这些环境中，可改为 [通过 MCP 连接](/zh/cli/connect-over-mcp) 或直接安装 `difyctl`。
+
+开始前，确认你的环境满足以下条件：
+
+- **支持的操作系统**：macOS（Intel 或 Apple Silicon）、Linux（x64 或 arm64）或 Windows（x64）
+- **Python**：3.8 及以上版本
+- **`jq`**：构建或修改 Workflow 和 Chatflow 应用时必需
+- **Dify 服务器**：Dify Cloud，或运行 Dify 1.20 及以上版本的自部署服务器
+
+## 安装并连接
+
+<Steps>
+  <Step title="安装插件">
+    <Tabs>
+      <Tab title="Claude Code">
+        在 Claude Code 中运行：
+
+        ```text
+        /plugin marketplace add langgenius/dify --sparse .claude-plugin
+        /plugin install dify@dify-plugins
+        /reload-plugins
+        ```
+
+        或者在终端中安装，然后重启 Claude Code 或运行 `/reload-plugins`：
+
+        ```bash
+        claude plugin marketplace add langgenius/dify --sparse .claude-plugin
+        claude plugin install dify@dify-plugins
+        ```
+
+        运行 `claude plugin list` 确认插件已安装。
+      </Tab>
+      <Tab title="Codex">
+        在终端中添加插件市场并安装插件：
+
+        ```bash
+        codex plugin marketplace add langgenius/dify --sparse .agents/plugins
+        codex plugin add dify@dify-plugins
+        ```
+
+        运行 `codex plugin list` 确认安装成功，然后开启一个新的 Codex 会话。
+
+        <Tip>
+          不配置沙箱也可正常使用，只需在每次运行 `difyctl` 命令时手动批准即可。如果想保持沙箱开启同时减少审批提示，可在 `~/.codex/config.toml` 中允许网络访问，并允许写入 [你的 `difyctl` 配置目录](/zh/cli/manage-sign-in#令牌的存储位置)（填写完整路径，不要使用 `~`）：
+
+          ```toml
+          [sandbox_workspace_write]
+          network_access = true
+          writable_roots = ["/Users/<you>/.config/difyctl"]
+          ```
+
+          仅在你愿意让 Codex 中所有 `workspace-write` 命令都能访问网络时，才启用 `network_access`。
+        </Tip>
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="连接工作空间">
+    直接用日常语言向 Agent 提出要求：
+
+    ```text wrap
+    连接到我的 Dify 工作空间
+    ```
+
+    你也可在 Claude Code 中运行 `/dify:setup`，或在 Codex 中输入 `$` 并选择 `setup`。
+
+    按 Agent 的提示操作，在需要时安装 `difyctl`、完成登录并选择工作空间。
+
+    如果启动 Agent 时已设置了 [令牌环境变量](/zh/cli/access-tokens#把令牌交给编码-agent-或任务)，配置流程会直接使用该令牌，不会打开浏览器登录。
+  </Step>
+</Steps>
+
+<Info>
+  不要在安装此插件的同时运行 `difyctl install skills`。插件已内置 `difyctl` Skill，再单独安装一份可能导致 Skill 加载重复。如果之前单独安装过该 Skill，从 `~/.claude/skills` 或 `~/.agents/skills` 中删除 `difyctl` 文件夹。
+</Info>
+
+插件与终端共用同一个 `difyctl` 二进制文件和配置目录，因此通过插件登录或登出也会同步影响终端中的 `difyctl`。会话有效期、切换工作空间和配置目录位置详见 [管理登录](/zh/cli/manage-sign-in)。
+
+## 你能做什么
+
+直接用日常语言向 Agent 提出要求即可。Claude Code 和 Codex 都会自动将你的需求匹配到对应的引导任务，无需死记命令。在 Claude Code 中，你也可直接运行 `/dify:` 命令；在 Codex 中，输入 `$` 并选择同名项（如 `setup`）。
+
+| 你想做什么 | Agent 会处理什么 | 可选命令 |
+|:--|:--|:--|
+| **连接或切换工作空间** | 配置 `difyctl`、完成登录、选择工作空间，并检查已配置的模型。 | `/dify:setup` |
+| **构建、测试并发布应用** | 与你一起梳理需求规格和方案，在工作空间中构建并测试草稿，仅在你同意后才发布。 | `/dify:new-app` |
+| **将已发布应用作为工具调用** | 连接任意已开启内置 MCP 服务器的已发布应用。 | `/dify:connect-app` |
+| **检查配置或排查问题** | 报告插件、`difyctl`、服务器、登录、工作空间及已配置模型的状态。 | `/dify:doctor` |
+| **退出 Dify 登录** | 向你确认影响范围后，结束当前保存的 `difyctl` 会话。 | `/dify:logout` |
+
+对于 `difyctl` 支持的其他所有操作，同样可用日常语言提出要求，例如 [构建或修改应用](/zh/cli/build-apps)、[运行已发布应用](/zh/cli/run-apps)，或排查失败的运行记录。
+
+### 将已发布应用作为工具调用
+
+通过内置 MCP 服务器连接已发布应用后，该应用会变成一个可供 Agent 调用的工具。这与 [通过 MCP 连接](/zh/cli/connect-over-mcp) 不同：后者是将 Agent 连接到你的 Dify 工作空间，用于构建和管理应用。任何已开启内置 MCP 服务器的已发布应用都支持这种方式。
+
+1. 在应用中，点击 **访问入口**，开启 **MCP 服务**，并复制服务器 URL。不要把该 URL 发到对话中，应像保护 API 密钥一样保管它。
+2. 让 Agent 连接该应用，但不要在对话中粘贴 URL，例如「把我发布的 Dify 应用连接为 MCP 工具」。
+3. 在你自己的终端中运行 Agent 给出的命令，并在提示时输入服务器 URL（输入内容不会显示）。
+4. 在 Claude Code 中，运行 `/mcp`（或重启 Claude Code）以加载工具；在 Codex 中，开启一个新会话。
+
+<Note>
+  在 Claude Code 中，该命令默认将服务器保存到 `user` 范围。避免使用 `project` 范围，以免将包含凭据的服务器 URL 写入共享的 `.mcp.json` 文件。
+</Note>
+
+## 使用限制
+
+- **构建新应用**：仅支持 Workflow 和 Chatflow 应用，且需要先连接 Dify 工作空间。
+- **需在 Dify 中完成的操作**：与 [使用 `difyctl` 构建应用](/zh/cli/build-apps#agent-不能做什么) 相同，OAuth 工具和触发器的授权、从 GitHub 或包文件安装集成以及向知识库上传文件，仍需在 Dify 中自行操作。
+
+## 更新插件
+
+更新插件时，内置的 `difyctl` Skill 也会同步更新。
+
+Codex 会自动检查插件更新。Claude Code 默认不会自动更新来自第三方插件市场的插件；你可在 `/plugin` 中为 `dify-plugins` 开启自动更新。
+
+如需在 Claude Code 中手动更新，在终端中运行以下命令，然后重启 Claude Code 或运行 `/reload-plugins`：
+
+```bash
+claude plugin marketplace update dify-plugins
+claude plugin update dify@dify-plugins
+```
+
+更新插件后，让 Agent 检查配置或重新运行配置流程，以便在有新构建版本时升级 `difyctl`。

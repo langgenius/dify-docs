@@ -371,7 +371,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Usage Priority | 使用优先级 | 使用優先順位 | model-provider.modelProvider.card.usagePriority | New in v1.13.1. Determines fallback order between API Key and AI credits. Cloud only, for providers that AI credits cover; it sits in the popover the provider card's button opens |
 | API Key | API Key | API キー | model-provider.modelProvider.card.apiKeyOption | New in v1.13.1. Model provider credential option alongside AI credits. |
 | Add API Key | 添加 API 密钥 | API キーを追加 | model-provider.modelProvider.auth.addApiKey | Model provider card button until the provider has a key, then **Configure**. The popover it opens holds a second **Add API Key** that opens the key form. Data sources and tool plugins use plugin.auth.common.addApiKey |
-| Channels | 渠道 | チャネル | contacts.imPlatform.title | Settings tab where owners and admins connect the workspace's IM for Human Input requests |
+| Notification Channels | 通知渠道 | 通知チャネル | contacts.imPlatform.title | Settings tab where owners and admins connect the workspace's IM for Human Input requests; renamed from "Channels" in v1.21.1 |
 
 ### Integrations Hub
 
@@ -413,7 +413,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 
 | English (UI) | Chinese (UI) | Japanese (UI) | i18n Key | Notes |
 |:-------------|:-------------|:--------------|:---------|:------|
-| Connect | 连接 | 接続 | contacts.imPlatform.action.connect | Button on an IM's card in **Channels**, and the connect dialog's submit button for IMs without callbacks |
+| Connect | 连接 | 接続 | contacts.imPlatform.action.connect | Button on an IM's card in **Notification Channels**, and the connect dialog's submit button for IMs without callbacks |
 | Replace | 替换 | 交換する | contacts.imPlatform.action.replace | Button on another IM's card when one is already connected |
 | Sync now | 立即同步 | 今すぐ同期 | contacts.imPlatform.action.syncNow | Reads the IM's member directory and binds members by email |
 | View details | 查看详情 | 詳細を見る | contacts.imPlatform.action.viewDetails | Opens the last sync's results |
@@ -427,6 +427,7 @@ For a label not yet in this table, resolve its exact i18n key before writing any
 | Failed | 失败 | 失敗 | contacts.imPlatform.details.filter.failed | Sync result tab |
 | Removed | 已移除 | 削除済み | contacts.imPlatform.details.filter.removed | Sync result tab |
 | Skipped | 已跳过 | スキップ | contacts.imPlatform.details.filter.skipped | Sync result tab |
+| Remove member | 移除成员 | メンバーを削除 | contacts.memberRemoval.remove | Member removal confirmation button in workspace settings; renamed from "Remove" in v1.21.1 |
 
 ### Billing
 
@@ -645,7 +646,7 @@ For these plugin-provided labels, verify the tool schema instead of a core i18n 
 | Message template | 消息模板 | メッセージテンプレート | workflow.nodes.humanInputV2.template.title | New Human Input node panel section |
 | Insert Request URL | 插入请求 URL | リクエスト URL を挿入 | workflow.nodes.humanInputV2.template.insertRequestURL | Button in the message template body |
 | Test message | 测试消息 | メッセージをテスト | workflow.nodes.humanInputV2.template.test | Button in Message template; opens the test area |
-| Test channel | 测试渠道 | テストチャネル | workflow.nodes.humanInputV2.template.testChannel | Channel picker in the Test message area |
+| Test notification channel | 测试通知渠道 | テスト通知チャネル | workflow.nodes.humanInputV2.template.testChannel | Channel picker in the Test message area; renamed from "Test channel" in v1.21.1 |
 | Save and test | 保存并测试 | 保存してテスト | workflow.nodes.humanInputV2.template.saveAndTest | Button that sends the test message |
 | Debug Mode | 调试模式 | デバッグモード | workflow.nodes.humanInputV2.debug.title | New Human Input node switch; the old node's email Debug Mode is a different key |
 | Migrate now | 立即迁移 | 今すぐ移行 | workflow.nodes.humanInputMigration.action.migrateNow | Banner and block-selector action that converts old Human Input nodes |

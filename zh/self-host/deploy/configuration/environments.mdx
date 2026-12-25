@@ -577,8 +577,14 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `ENABLE_OAUTH_BEARER` | `true` | 为 `/openapi/v1/*` 开启 Bearer 令牌鉴权，`difyctl` 登录、个人访问令牌和工作空间访问令牌都要用到它。<br/>如果 `OPENAPI_ENABLED` 为 `true` 而此项为 `false`，所有需要令牌的 `/openapi/v1/*` 调用都返回 503，`difyctl login` 也会在批准环节失败。 |
 | `OPENAPI_KNOWN_CLIENT_IDS` | `difyctl` | 允许发起设备流登录的 OAuth 客户端 ID，逗号分隔。<br/>新增 ID 即可接入其他客户端，无需改代码；移除 `difyctl` 会让 CLI 登录报 `unsupported_client`。 |
 | `OAUTH_TTL_DAYS` | `14` | `difyctl login` 登录的有效天数，从登录时起算。可设为 1～365，超出范围时自动取最接近的边界值。<br/>修改后仅对新登录生效。 |
+| `OAUTH_REFRESH_TOKEN_IDLE_DAYS` | `30` | MCP 客户端通过浏览器 OAuth 登录后的最长闲置天数，超过后刷新令牌过期，用户需重新登录。要控制 `difyctl login` 的有效期，改用 `OAUTH_TTL_DAYS`。<br/><br/>可设为 1～365，超出范围时自动取最接近的边界值。留空或设为非整数时回退为 `30`。 |
+| `OAUTH_DYNAMIC_CLIENT_REGISTRATION_ENABLED` | `true` | 允许 MCP 客户端在发起浏览器登录前，通过 RFC 7591 动态客户端注册（DCR）自动完成注册。使用 OAuth Client ID Metadata Documents 的客户端不受此设置影响。<br/><br/>设为 `false` 时，Dify 会拒绝新的动态注册，并阻止此前通过 DCR 注册的客户端发起新登录。已登录的现有连接仍可正常使用，直至撤销或过期。 |
+| `OAUTH_CLIENT_METADATA_ALLOWED_HOSTS` | （空） | 允许 MCP 客户端 OAuth Client ID Metadata Documents 使用的主机名白名单，逗号分隔。未设置或留空时，允许任意 HTTPS 主机，但仍会经过 Dify 标准的出站请求安全检查。<br/><br/>收紧此白名单仅对新登录生效；现有连接仍可正常使用，直至撤销或过期。<br/><br/>示例：`clients.example.com,mcp.example.org` |
+| `OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_IP_PER_HOUR` | `20` | 单个客户端 IP 每小时最多可发起的 MCP 动态客户端注册请求数。每次注册尝试都计入限额，超限返回 `slow_down`。不能小于 1。 |
+| `OAUTH_CLIENT_REGISTRATION_RATE_LIMIT_PER_HOUR` | `400` | 整个部署每小时最多可接受的 MCP 动态客户端注册请求数。超限返回 `temporarily_unavailable`。不能小于 1。 |
 | `OPENAPI_CORS_ALLOW_ORIGINS` | （空） | 允许跨域调用 `/openapi/v1/*` 的浏览器来源，逗号分隔。<br/>为空表示全部拒绝：标准部署下没有影响，CLI 等非浏览器客户端也不受 CORS 限制。 |
 | `OPENAPI_RATE_LIMIT_PER_TOKEN` | `500` | 每个 `difyctl` 登录、个人访问令牌或工作空间访问令牌在 `/openapi/v1/*` 上的每分钟请求上限，经 Redis 在多个 API 副本间共享。执行操作的 MCP 工具调用也计入其中。<br/><br/>超限返回 429 并附 `Retry-After` 头。如果 Agent 或脚本在正常使用中就收到 429，可调高此值。设为 `0` 可关闭限流。 |
+| `DEVICE_FLOW_RATE_LIMIT_PER_IP_PER_HOUR` | `60` | 单个客户端 IP 每小时最多可发起的设备流登录次数（如 `difyctl login`）。浏览器端的批准和拒绝次数由 `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` 单独限制。不能小于 1。 |
 | `DEVICE_FLOW_APPROVE_RATE_LIMIT_PER_HOUR` | `10` | 单个浏览器会话每小时可批准或拒绝的设备流登录次数。<br/>超出后批准请求返回 429，需等待窗口重置。不能设为 `0`。 |
 | `OPENAPI_MCP_ENABLED` | `true` | 开启 MCP 端点 `/openapi/v1/mcp`，同时开启 [文件传输](#文件传输)。仅在 `OPENAPI_ENABLED` 为 `true` 时生效。<br/><br/>设为 `false` 可关闭 MCP 端点，同时保留 `/openapi/v1/*` 的其余部分。此时该端点返回 404。文件传输请求，以及要求以传输方式返回文件结果的操作，都会返回 503 `file_transfers_disabled`。`difyctl` 不使用文件传输，因此仍可正常使用。 |
 | `OPENAPI_MCP_RESULT_MAX_CHARS` | `40000` | 单次 MCP 工具调用返回给编码 Agent 的结果长度上限，单位为字符。超出部分会被截掉，并附上一条提示，让 Agent 缩小请求范围。`dify_skill` 工具的结果从不截断。<br/><br/>整个结果都计入此上限，因此即使应用的 DSL 比上限略短，也可能被截断。Agent 读不全应用的 DSL，就无法安全地修改该应用。如果 Agent 改不了较大的应用，可调高此上限。 |
@@ -635,6 +641,9 @@ sentinel://<redis_username>:<redis_password>@<sentinel_host>:<sentinel_port>/<re
 | `S3_SECRET_KEY` | （空） | S3 Secret Key。使用 IAM 角色时不需要。 |
 | `S3_ADDRESS_STYLE` | `auto` | S3 寻址方式：`auto`、`path` 或 `virtual`。控制存储桶名称出现在 URL 路径中（`path`）还是作为子域名（`virtual`）。仅在 `S3_USE_AWS_MANAGED_IAM` 为 `false` 时生效。 |
 | `S3_USE_AWS_MANAGED_IAM` | `false` | 使用 AWS IAM 角色（EC2 实例配置文件、ECS 任务角色）代替显式的 access key/secret key。启用后从实例元数据自动发现凭证。 |
+| `S3_CONNECT_TIMEOUT` | `10` | 与 S3 端点建立连接的超时时间（秒）。必须大于 0。 |
+| `S3_READ_TIMEOUT` | `15` | 从 S3 执行单次 Socket 读取的超时时间（秒），而非下载整个对象的总时长。必须大于 0。 |
+| `S3_TCP_KEEPALIVE` | `true` | 在 S3 客户端 Socket 上启用 TCP keepalive 探测，减少防火墙或 NAT 网关静默断开空闲或长时传输的情况。 |
 
 </Accordion>
 
@@ -2038,10 +2047,14 @@ Agent 的地址必须使用 HTTPS 和 443 端口。Dify 不跟随重定向，因
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 承载所有外部 Agent 工作的 Celery 队列。`worker_external_agents` 按此变量确定要监听的队列，不读取 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`。<br/><br/>修改此值时，在 `api-worker.env` 中为 API、Worker 和 Beat 设置相同的值；任务发到没有 Worker 监听的队列，就不会运行。 |
+| `EXTERNAL_AGENTS_QUEUE` | `external_agents` | 承载外部 Agent 任务发送与状态查询的 Celery 队列；在 `EXTERNAL_AGENTS_CONTROL_QUEUE` 未设置或留空时，也承载控制类工作。默认情况下，`worker_external_agents` 监听此队列；如果 `EXTERNAL_AGENTS_CONTROL_QUEUE` 设为了不同名称，也会同时监听该队列。<br/><br/>如需将数据 Worker 与控制 Worker 拆开运行，可在各个 `worker_external_agents` 副本上将 `CELERY_WORKER_QUEUES` 设为该副本负责的队列。填入其他队列名称会导致容器启动失败。<br/><br/>修改 `EXTERNAL_AGENTS_QUEUE` 时，在 `api-worker.env` 中为 API、Worker 和 Beat 设置相同的值；任务发到没有 Worker 监听的队列，就不会运行。 |
+| `EXTERNAL_AGENTS_CONTROL_QUEUE` | （空；默认为 `EXTERNAL_AGENTS_QUEUE`） | 专用于外部 Agent 控制类工作（排队中的 Agent 命令与定期维护）的 Celery 队列，与 `EXTERNAL_AGENTS_QUEUE` 上的任务发送和状态查询分离。任务量较大、拖慢维护或取消操作时，可配置此独立队列。<br/><br/>未设置或留空时，控制类工作使用 `EXTERNAL_AGENTS_QUEUE`。设为不同名称时，自带的 `worker_external_agents` 会同时消费两个队列，除非通过 `CELERY_WORKER_QUEUES` 将某个 Worker 副本限定为只消费其中一个。在 `api-worker.env` 中为 API、Beat 和 `worker_external_agents` 设置相同的值。<br/><br/>示例：`external_agents_control` |
 | `EXTERNAL_AGENTS_WORKER_CONCURRENCY` | `4` | `worker_external_agents` 中的进程数，每个进程同一时间处理一项外部 Agent 工作。<br/><br/>发送任务后，Dify 监听答复期间会一直占用一个进程，最长 `EXTERNAL_AGENTS_SSE_WINDOW_SECONDS`；等待耗时较长的任务完成时，不占用进程。<br/><br/>如果大量任务同时启动，且 Agent 需要数秒才答复，可调高此值。<br/><br/>在 `docker/.env` 中设置，Compose 从这里读取。`CELERY_WORKER_CONCURRENCY` 不影响此 Worker。 |
+| `EXTERNAL_AGENTS_MAX_TASKS_PER_CHILD` | `2000` | `worker_external_agents` 的 prefork 子进程在回收重启前执行的任务数。仅对 `worker_external_agents` 覆盖 `MAX_TASKS_PER_CHILD`。<br/><br/>未设置或留空时，依次回退到 `MAX_TASKS_PER_CHILD` 和 `2000`。必须为正整数；其他非空值会导致容器启动失败。 |
+| `EXTERNAL_AGENTS_MAX_MEMORY_PER_CHILD` | `1048576` | `worker_external_agents` 单个子进程的 RSS 内存上限，单位为 KiB（默认 1 GiB），作为 `--max-memory-per-child` 传给 Celery。每完成一项任务后，Celery 会回收超出此上限的子进程。<br/><br/>设为 `0` 可禁用按内存回收。未设置或留空时使用 `1048576`。非整数或负值会导致容器启动失败。 |
 | `EXTERNAL_AGENTS_WORKSPACE_QUERY_CONCURRENCY` | `20` | 单个工作空间同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行，因此会更晚发现已完成的任务。<br/><br/>如果某个工作空间同时发起大量外部 Agent 调用，可调高此值。不能小于 1。 |
 | `EXTERNAL_AGENTS_ENDPOINT_QUERY_CONCURRENCY` | `5` | 同一工作空间内，发往单个 Agent 地址、同时进行中的状态查询和取消请求数上限，发送任务不计入。<br/><br/>超出上限时，查询会等待约 2 分钟后再执行。此上限保护每个 Agent 不受突发查询冲击，因此只有在你的 Agent 能承受更多请求时才调高。不能小于 1。 |
+| `EXTERNAL_AGENTS_QUERY_DEFER_SECONDS` | `2` | 状态查询或取消请求未能获取并发槽位，或后台查询因前台任务延后时，重新入队前的等待时间（秒）。取值范围为 1～30。 |
 | `EXTERNAL_AGENTS_IO_CONCURRENCY` | `32` | 单个进程同时保持打开的请求数上限，发往 Agent 的请求和通过链接下载文件分别计数。API 中同样适用，API 负责验证 Agent，并从粘贴的链接下载测试文件。<br/><br/>达到上限时，新请求不排队，立即失败：如果是发送任务，所在节点会随之失败，报 `io_capacity_exhausted`；如果是状态查询，则留到下一轮查询时再试。<br/><br/>如果节点因该错误码失败，可调高此值。不能小于 1。 |
 
 ### EXTERNAL_AGENTS_DRAIN_WHILE_DISABLED
@@ -2259,7 +2272,6 @@ OpenTelemetry 提供分布式追踪和指标收集。启用后，Dify 对 Flask 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `CSP_WHITELIST` | （空） | 在 Content Security Policy 头中允许的额外域名。 |
-| `NEXT_TELEMETRY_DISABLED` | `0` | 设为 `1` 可关闭 Next.js 的匿名遥测，Compose 栈默认保持开启。 |
 | `ALLOW_EMBED` | `false` | 允许 Dify 页面在 iframe 中嵌入。为 `false` 时设置 `X-Frame-Options: DENY` 以防止点击劫持。 |
 | `SWAGGER_UI_ENABLED` | `false` | 在 `SWAGGER_UI_PATH` 暴露 Swagger UI 以浏览 API 文档。Swagger 端点绕过认证。 |
 | `SWAGGER_UI_PATH` | `/swagger-ui.html` | Swagger UI 的 URL 路径。 |
@@ -2299,6 +2311,8 @@ Dify 使用 Celery Beat 按可配置的计划运行后台维护任务。
 | `GUEST_CONNECTION_INACTIVITY_DAYS` | `30` | 匿名 Web 应用用户的连接最多可闲置的天数，超过后由连接清理任务删除。取值范围为 1～36500。调低可更快清除闲置连接，调高则偶尔使用的用户不必频繁重新连接。<br/><br/>以下情况算作使用连接：创建连接、通过 **重新连接** 或 **替换 API Key** 更新连接，或运行时用该连接调用工具，即使调用失败也算。打开应用、点击 **开始使用应用** 和令牌自动刷新都不算。 |
 | `GUEST_CONNECTION_CLEANUP_INTERVAL_MINUTES` | `60` | 连接清理任务的运行频率（分钟）。取值范围为 1～1440。 |
 | `GUEST_CONNECTION_CLEANUP_BATCH_SIZE` | `100` | 清理任务每批从数据库读取的连接数。取值范围为 1～1000。每次运行会持续读取，直到不再有超出闲置期限的连接，因此该值不限制删除的总数。 |
+| `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` | `true` | 启用 Beat 定时清理任务，删除已撤销或已过期且超过 `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` 天的 OAuth 访问令牌记录。每天凌晨 5:00 运行。<br/><br/>清理任务通过 `retention` 队列运行，自带的 Worker 会监听该队列。如果自定义了 `CELERY_QUEUES` 或 `CELERY_WORKER_QUEUES`，需将 `retention` 加入其中。 |
+| `OAUTH_ACCESS_TOKEN_RETENTION_DAYS` | `30` | 已撤销或已过期的 OAuth 访问令牌记录在数据库中保留的天数，超过后由清理任务删除。仅在 `ENABLE_CLEAN_OAUTH_ACCESS_TOKENS_TASK` 为 `true` 时生效。不能小于 1。 |
 
 #### 记录保留与清理
 
@@ -2362,6 +2376,7 @@ API 和 Celery 工作进程之间基于 Redis 的事件传输。
 | `WEAVIATE_AUTHORIZATION_ADMINLIST_USERS` | `hello@dify.ai` | 管理员用户。 |
 | `WEAVIATE_DISABLE_TELEMETRY` | `false` | 禁用 Weaviate 遥测。 |
 | `WEAVIATE_ENABLE_TOKENIZER_GSE` | `false` | 启用 GSE 分词器（中文）。 |
+| `WEAVIATE_ENABLE_TOKENIZER_GSE_CH` | `true` | 为原始文本索引启用 Weaviate 的中文 GSE 分词器（`gse_ch`）。 |
 | `WEAVIATE_ENABLE_TOKENIZER_KAGOME_JA` | `false` | 启用 Kagome 分词器（日文）。 |
 | `WEAVIATE_ENABLE_TOKENIZER_KAGOME_KR` | `false` | 启用 Kagome 分词器（韩文）。 |
 | `WEAVIATE_HOST_VOLUME` | `./volumes/weaviate` | 挂载为 Weaviate 数据卷的宿主机路径。中间件栈（[源码部署](/zh/self-host/deploy/advanced-deployments/local-source-code)），在其 `middleware.env` 中设置；完整的 Compose 栈直接挂载 `./volumes/weaviate`。 |

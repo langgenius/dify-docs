@@ -6,17 +6,29 @@ description: Renew an expired sign-in, use several servers or accounts, switch w
 
 ## Renew Your Sign-In
 
-A sign-in lasts 14 days (on a self-hosted server, adjustable with [`OAUTH_TTL_DAYS`](/en/self-host/deploy/configuration/environments#dify-cli-and-programmatic-api)). Using `difyctl` doesn't extend it. After that, every command that uses your sign-in fails with `auth_expired` (exit code 4) until you sign in again. To see when yours expires, check `expires_at` in [your sessions](#see-and-end-your-sessions).
+A sign-in lasts 14 days (on a self-hosted server, adjustable with [`OAUTH_TTL_DAYS`](/en/self-host/deploy/configuration/environments#dify-cli-and-programmatic-api)) and isn't extended by use. To see when yours expires, check `expires_at` in [your sessions](#see-and-end-your-sessions).
+
+Once it expires, every command using it fails with `auth_expired` (exit code 4). Run [`login`](/en/cli/get-started#sign-in) again to renew.
 
 <Info>
 On a self-hosted server, `ACCESS_TOKEN_EXPIRE_MINUTES` and `REFRESH_TOKEN_EXPIRE_DAYS` don't change how long a `difyctl` sign-in lasts.
 </Info>
 
-To renew it, run [`login`](/en/cli/get-started#sign-in) again. It signs you out first, then starts the new sign-in. If the new sign-in fails, you stay signed out until one succeeds.
+### Renew Before It Expires
+
+Running `login` alone for the same server keeps an active sign-in instead of starting a new one. To renew early, pass `--force`:
+
+```bash
+difyctl login --server https://dify.example.com --force
+```
+
+`difyctl` ends and replaces the old session only after the new sign-in succeeds. If it fails, expires, or is canceled, your previous sign-in stays active.
+
+Because every `difyctl` process using the same config folder shares one sign-in, `--force` replaces it for all of them. If another script or tool needs its own sign-in, give it a separate folder with [`DIFY_CONFIG_DIR`](#use-several-servers-or-accounts).
 
 ## Use Several Servers or Accounts
 
-Each [config folder](#where-your-token-lives) holds one sign-in, and a new sign-in replaces it. To switch servers, run `login` with the new `--server`. To switch accounts, run `login` and approve it in a browser signed in to Dify as the other account.
+Each [config folder](#where-your-token-lives) holds one sign-in. To switch servers, run `login` with the new `--server`. To switch accounts on the same server, run `login` with `--force` and approve the request in a browser signed in to Dify as the other account.
 
 To stay signed in to several at once, give each sign-in its own folder with `DIFY_CONFIG_DIR`, and set it on every command that uses it:
 
@@ -25,7 +37,13 @@ DIFY_CONFIG_DIR=~/.config/difyctl-staging difyctl login --server https://staging
 DIFY_CONFIG_DIR=~/.config/difyctl-staging difyctl describe account
 ```
 
-Two folders can't hold separate sign-ins to the same server with the same account on one machine: signing in from one ends the other's session.
+Separate folders on the same machine can also hold independent sign-ins to the same server and account. Each folder keeps its own device ID and OS keychain entry, so signing in from one doesn't end the other's session.
+
+<Note>
+Start each new config folder empty and sign in there, whether on the same machine, another machine, or a sandbox. If you copy an existing folder, leave out `installation.yml` and the [sign-in files](/en/cli/reference/configuration#files-difyctl-keeps) (`login.yml`, `login-pending.yml`, and `tokens.yml`).
+
+Copying `installation.yml` gives both folders the same device ID. If they share a hostname (on the same machine or in cloned sandboxes), signing in from one ends the other's session.
+</Note>
 
 ## Switch Your Workspace <Badge color="blue">Cloud</Badge> {#switch-your-workspace}
 
@@ -79,7 +97,7 @@ To use another folder, set `DIFY_CONFIG_DIR`.
 ## Sign Out
 
 <Tip>
-To switch accounts, run `login` directly. It signs you out of the current account first.
+To switch accounts on the same server, run `difyctl login --server <url> --force` instead of signing out first (`login` alone keeps your active sign-in). `difyctl` ends the old session only after the new sign-in succeeds.
 </Tip>
 
 Run `logout` when you're done with a machine:

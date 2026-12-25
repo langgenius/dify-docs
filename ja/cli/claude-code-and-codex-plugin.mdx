@@ -1,0 +1,138 @@
+---
+title: Claude Code と Codex 向け Dify プラグインの使用
+sidebarTitle: Claude Code と Codex 向けプラグイン
+description: 公式 Dify プラグインで Claude Code と Codex を接続し、アプリ構築や公開済みアプリの呼び出しを行う
+tag: 1.21.1
+---
+
+> このドキュメントは AI によって自動翻訳されています。不正確な部分がある場合は、[英語版](/en/cli/claude-code-and-codex-plugin) を参照してください。
+
+公式 Dify プラグイン（`dify@dify-plugins`、ベータ版）は、Claude Code と Codex を Dify ワークスペースに接続します。接続には Dify の CLI である `difyctl` を使います。このプラグインには `difyctl` スキルが同梱されており、初回セットアップ時に `difyctl` をインストールします。自然な言葉で依頼するだけで、一般的な作業を順に進められます。
+
+手元のコンピューターで `difyctl` を使うため、コーディングエージェントは CLI の全機能を利用でき、規模の大きいアプリもそのまま扱えます。ローカルに何もインストールしたくない場合は、代わりに [Model Context Protocol（MCP）で接続](/ja/cli/connect-over-mcp) してください。両者の比較は [概要](/ja/cli/overview#接続方法の選択) を参照してください。
+
+## 前提条件
+
+このプラグインは、手元のコンピューター上のローカルセッション（ターミナル、デスクトップアプリ、IDE 拡張機能）でのみ動作します。リモートやクラウドのセッションでは動作しません。Web 版 Claude Code や、デスクトップ・モバイルからのクラウドセッションは対象外です。Codespaces、Gitpod、ヘッドレス Linux コンテナなどのリモート環境でも使えません。こうした環境では、[MCP で接続](/ja/cli/connect-over-mcp) するか、`difyctl` を直接インストールしてください。
+
+次の環境が整っていることを確認してください：
+
+- **対応 OS**：macOS（Intel または Apple Silicon）、Linux（x64 または arm64）、Windows（x64）
+- **Python**：バージョン 3.8 以降
+- **`jq`**：Workflow アプリや Chatflow アプリの構築・変更に必要
+- **Dify サーバー**：Dify Cloud、または Dify 1.20 以降のセルフホストのサーバー
+
+## インストールと接続
+
+<Steps>
+  <Step title="プラグインのインストール">
+    <Tabs>
+      <Tab title="Claude Code">
+        Claude Code 内で次を実行します：
+
+        ```text
+        /plugin marketplace add langgenius/dify --sparse .claude-plugin
+        /plugin install dify@dify-plugins
+        /reload-plugins
+        ```
+
+        またはターミナルからインストールし、Claude Code を再起動するか `/reload-plugins` を実行します：
+
+        ```bash
+        claude plugin marketplace add langgenius/dify --sparse .claude-plugin
+        claude plugin install dify@dify-plugins
+        ```
+
+        `claude plugin list` を実行して、プラグインがインストールされたことを確認します。
+      </Tab>
+      <Tab title="Codex">
+        ターミナルからマーケットプレイスを追加し、プラグインをインストールします：
+
+        ```bash
+        codex plugin marketplace add langgenius/dify --sparse .agents/plugins
+        codex plugin add dify@dify-plugins
+        ```
+
+        `codex plugin list` で確認してから、新しい Codex セッションを開始します。
+
+        <Tip>
+          サンドボックスを設定しなくても動作しますが、`difyctl` コマンドを実行するたびに承認が必要になります。サンドボックスをオンにしたまま承認の回数を減らすには、ネットワークアクセスと [`difyctl` の設定フォルダ](/ja/cli/manage-sign-in#トークンの保存場所) への書き込みを許可します。`~/.codex/config.toml` に、`~` を使わないフルパスで設定してください：
+
+          ```toml
+          [sandbox_workspace_write]
+          network_access = true
+          writable_roots = ["/Users/<you>/.config/difyctl"]
+          ```
+
+          `network_access` は、Codex のすべての `workspace-write` コマンドにネットワークアクセスを許可しても問題ない場合だけ有効にしてください。
+        </Tip>
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="ワークスペースへの接続">
+    エージェントに普段の言葉で依頼します：
+
+    ```text wrap
+    Dify のワークスペースに接続してください
+    ```
+
+    Claude Code では `/dify:setup` を実行する方法もあります。Codex では `$` を入力して `setup` を選べます。
+
+    エージェントの案内に従って、必要に応じて `difyctl` をインストールし、サインインしてワークスペースを選びます。
+
+    [トークン用の環境変数](/ja/cli/access-tokens#エージェントやジョブへのトークンの受け渡し) を設定した状態でエージェントを起動すると、ブラウザでのサインインではなく、そのトークンが使われます。
+  </Step>
+</Steps>
+
+<Info>
+  このプラグインと併用して `difyctl install skills` を実行しないでください。プラグインには `difyctl` スキルが同梱されているため、別にインストールするとスキルが重複して読み込まれることがあります。以前に単体のスキルをインストールした場合は、`~/.claude/skills` か `~/.agents/skills` から `difyctl` フォルダを削除してください。
+</Info>
+
+このプラグインは、ターミナルの `difyctl` と同じバイナリと設定フォルダを共有します。そのため、プラグインからサインインやサインアウトを行うと、ターミナルの `difyctl` にも反映されます。セッションの有効期限、ワークスペースの切り替え、設定フォルダの場所については、[サインインの管理](/ja/cli/manage-sign-in) を参照してください。
+
+## できること
+
+エージェントには普段の言葉で依頼してください。Claude Code と Codex のどちらも、依頼内容に合ったガイド付きタスクを自動で選ぶため、コマンドを覚える必要はありません。Claude Code では `/dify:` コマンドも直接実行できます。Codex では `$` を入力して同じ名前（`setup` など）を選びます。
+
+| やりたいこと | エージェントが行うこと | コマンド（任意） |
+|:--|:--|:--|
+| **ワークスペースの接続と切り替え** | `difyctl` のセットアップ、サインイン、ワークスペースの選択、設定済みモデルの確認を行う。 | `/dify:setup` |
+| **アプリの構築、テスト、公開** | 要件と計画を一緒に決め、ワークスペース上でドラフトを構築してテストする。公開は了承を得たときだけ行う。 | `/dify:new-app` |
+| **公開済みアプリをツールとして呼び出す** | 組み込みの MCP サーバーがオンになっている公開済みアプリを接続する。 | `/dify:connect-app` |
+| **セットアップの確認とトラブルシューティング** | プラグイン、`difyctl`、サーバー、サインイン、ワークスペース、設定済みモデルの状態を報告する。 | `/dify:doctor` |
+| **Dify からのサインアウト** | 影響を確認したうえで、保存済みの `difyctl` セッションを終了する。 | `/dify:logout` |
+
+ほかにも、[アプリの構築や変更](/ja/cli/build-apps)、[公開済みアプリの実行](/ja/cli/run-apps)、失敗した実行の調査など、`difyctl` が対応している作業を普段の言葉で依頼できます。
+
+### 公開済みアプリをツールとして呼び出す方法
+
+組み込みの MCP サーバー経由で公開済みアプリを接続すると、そのアプリ 1 つをエージェントから呼び出せるツールにできます。アプリを構築・管理するためにワークスペースへつなぐ [MCP での接続](/ja/cli/connect-over-mcp) とは役割が異なります。組み込みの MCP サーバーがオンになっている公開済みアプリであれば、どれでも利用できます。
+
+1. アプリで **アクセスポイント** をクリックし、**MCP サーバー** をオンにしてサーバー URL をコピーします。この URL は API キーと同様に扱い、チャットには貼り付けないでください。
+2. URL を貼らずに、「公開済みの Dify アプリを MCP ツールとして接続してください」のようにエージェントへ依頼します。
+3. エージェントが提示したコマンドを自分のターミナルで実行し、プロンプトが表示されたらサーバー URL を入力します（入力内容は表示されません）。
+4. Claude Code では `/mcp` を実行するか Claude Code を再起動してツールを読み込みます。Codex では新しいセッションを開始します。
+
+<Note>
+  Claude Code では、このコマンドは既定で `user` スコープにサーバーを保存します。機密のサーバー URL が共有の `.mcp.json` ファイルに書き込まれないよう、`project` スコープは避けてください。
+</Note>
+
+## 制限事項
+
+- **新しいアプリの構築**：Workflow アプリと Chatflow アプリのみに対応しており、接続済みの Dify ワークスペースが必要です。
+- **Dify 側で行う操作**：[`difyctl` でのアプリ構築](/ja/cli/build-apps#エージェントにできないこと) と同様に、一部の準備は自分で行います。対象は、OAuth を使うツールやトリガーの認可、GitHub やパッケージファイルからの統合のインストール、ナレッジベースへのファイルアップロードです。
+
+## プラグインのアップデート
+
+プラグインをアップデートすると、同梱の `difyctl` スキルも一緒に更新されます。
+
+Codex はプラグインのアップデートを自動でチェックします。Claude Code では、サードパーティ製マーケットプレイスのプラグインは既定で自動アップデートされません。`/plugin` の設定から `dify-plugins` の自動アップデートをオンにできます。
+
+Claude Code で手動アップデートするには、ターミナルで次のコマンドを実行します：
+
+```bash
+claude plugin marketplace update dify-plugins
+claude plugin update dify@dify-plugins
+```
+
+Claude Code を手動で更新した場合は、Claude Code を再起動するか `/reload-plugins` を実行してください。プラグインのアップデート後、セットアップの確認をエージェントに依頼するか、セットアップをもう一度実行してください。新しいビルドが公開されていれば、`difyctl` もアップグレードされます。
