@@ -53,7 +53,7 @@ HTML_ITEM_RE = re.compile(r"<li\b", re.I)
 LIST_MARK_RE = re.compile(r"^(\s*)(?:>\s*)*([-*+]|\d+[.)])\s+")
 INLINE_TAG_RE = re.compile(r"<([A-Z][A-Za-z]*)\b")
 COMMENT_RE = re.compile(r"^\s*\{/\*.*\*/\}\s*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
 class Section:
@@ -70,18 +70,21 @@ def sections_of(text: str) -> list[Section]:
     """Split a page into sections; the preamble is level 0."""
     text = FM_RE.sub("", text, count=1)
     out = [Section(0)]
-    in_fence = in_para = in_tag = False
+    fence = None
+    in_para = in_tag = False
     for raw in text.split("\n"):
         line = raw.rstrip()
         cur = out[-1]
-        if FENCE_RE.match(line):
-            if not in_fence:
-                cur.counts["code blocks"] += 1
-                cur.blocks.append("code")
-            in_fence = not in_fence
-            in_para = False
+        if fence is not None:
+            marker = line.lstrip()
+            if len(marker) >= len(fence) and set(marker) == {fence[0]}:
+                fence = None
             continue
-        if in_fence:
+        if opening := FENCE_RE.match(line):
+            fence = opening.group(1)
+            cur.counts["code blocks"] += 1
+            cur.blocks.append("code")
+            in_para = False
             continue
         if in_tag:
             # continuation lines of a tag opened on an earlier line: attributes,
