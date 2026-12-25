@@ -1,0 +1,747 @@
+---
+title: Docker Compose 服务
+sidebarTitle: Docker Compose 服务
+description: 按用例说明默认 Docker Compose 部署中各服务之间如何相互调用
+---
+
+> 本文档由 AI 自动翻译。如有任何不准确之处，请参考 [英文原版](/en/self-host/deploy/configuration/docker-compose-services)。
+
+使用默认的 `COMPOSE_PROFILES`（`weaviate,postgresql,collaboration`）时，Docker Compose 会启动 16 个服务。`init_permissions` 在准备好存储权限后退出，其余 15 个服务持续运行。要了解某项操作涉及哪些服务，请展开下面对应的用例，查看其中的调用。
+
+<Note>
+  这些图由 IceShore 根据 Dify 1.20.0（[`7bef4e1`](https://github.com/langgenius/dify/tree/7bef4e1b2dc21b2c694d3243425dd3fa6288f916/docker)）的 Compose 文件和源代码生成。plugin_daemon 和 sandbox 由独立的仓库构建，因此其内部行为是根据 Dify 的调用方式推断的。
+</Note>
+
+## 概览
+
+箭头从调用方指向被调用的服务。点击图片可放大查看。
+
+<Frame caption="默认 Docker Compose 部署中的服务">
+  ![默认 Docker Compose 部署中的服务](/images/self-host/docker-compose-services.png)
+</Frame>
+
+## 用例
+
+每个用例列出服务之间的调用。T 表示触发，编号与图中一致。
+
+<AccordionGroup>
+  <Accordion title="登录控制台">
+    成员使用邮箱和密码登录（POST /console/api/login）。
+    api 在 PostgreSQL 中核对账户并写入 last_login_at，将刷新令牌和失败次数保存在 Redis 中（失败 5 次后锁定）。
+    访问令牌是不在服务端保存的 JWT，通过 Cookie 返回。
+    web（Next.js）提供页面；其服务端还会从 api 读取系统功能和用户资料。
+    邮箱验证码登录和 GitHub/Google OAuth 登录默认关闭。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="登录控制台">
+      ![登录控制台](/images/self-host/docker-compose-sign-in.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `web` | web（Next.js，3000） | 3000 |
+    | 2 | `web` → `api` | api（/console/api，来自服务端） | 5001 |
+    | 3 | `nginx` → `api` | api（/console/api/login） | 5001 |
+    | 4 | `api` → `db_postgres` | PostgreSQL（账户） | 5432 |
+    | 5 | `api` → `redis` | Redis（刷新令牌） | 6379 |
+    | 6 | `nginx` → `api` | api（/console/api/version） | 5001 |
+    | 7 | `api` → Dify 官方运营的服务（Marketplace 等） | updates.dify.ai（更新检查） | 443 |
+
+    - **T.** 浏览器访问控制台。
+    - **1.** nginx 将 / 和 /explore 转发至 web（3000），由 web 返回页面。
+    - **2.** web 服务端通过 SERVER_CONSOLE_API_URL（http://api:5001）访问 api，转发用户的 Cookie 和 CSRF 令牌，读取系统功能、用户资料和工作空间。
+    - **3.** nginx 将 /console/api/login 转发至 api（5001）。
+    - **4.** 读取账户和工作空间成员关系，写入 last_login_at 和 last_login_ip。
+    - **5.** 设置带 TTL 的 refresh_token:&lt;token&gt; 和 account_refresh_token:&lt;account_id&gt;，并统计失败次数（login_error_rate_limit）。
+    - **6.** nginx 将 /console/api/version 转发至 api（5001）。
+    - **7.** 控制台查询新版本时，api 不经代理，直接调用 CHECK_UPDATE_URL（https://updates.dify.ai）。
+  </Accordion>
+  <Accordion title="在工作室中构建和编辑应用">
+    成员在工作室中构建应用（聊天助手、文本生成应用、Chatflow、Workflow、Agent），进行配置（Workflow 和 Chatflow 需要编辑画布）并发布。
+    api 写入 apps、app_model_configs、workflows 和 sites。
+    api 从 tmpl.dify.ai 获取模板列表，并在 Marketplace 中查找导入 DSL 所需的插件。
+    从 URL 导入 DSL 时经由 ssrf_proxy。
+    编辑时的测试运行与「从 Web 应用运行工作流和 Chatflow」相同。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="在工作室中构建和编辑应用">
+      ![在工作室中构建和编辑应用](/images/self-host/docker-compose-studio-build.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/apps） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（apps、workflows） | 5432 |
+    | 3 | `api` → `redis` | Redis（app_check_dependencies） | 6379 |
+    | 4 | `api` → Dify 官方运营的服务（Marketplace 等） | tmpl.dify.ai、Marketplace | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy（从 URL 导入 DSL） | 3128 |
+    | 6 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 托管 DSL 的 Web 服务器 | 443 |
+
+    - **T.** 在浏览器中使用工作室。
+    - **1.** nginx 将 /console/api/apps 转发至 api（5001）。
+    - **2.** 读写 apps、app_model_configs 和 workflows；创建应用时还会添加 sites 和 installed_apps。
+    - **3.** 导入 DSL 时，将尚未检查的插件依赖保存在 app_check_dependencies: 下。
+    - **4.** api 直接读取模板列表（HOSTED_FETCH_APP_TEMPLATES_MODE=remote），并直接解析 DSL 的插件依赖（marketplace.dify.ai/api/v1/plugins/batch）。
+    - **5.** 从 URL 导入 DSL 时，经由 ssrf_proxy 获取。
+    - **6.** 只转发至公网地址。
+  </Accordion>
+  <Accordion title="协同编辑工作流">
+    多名成员打开同一个工作流或 Chatflow 时，浏览器与 api_websocket 保持 Socket.IO 连接（/socket.io/），由 api_websocket 转发光标、在线状态、画布变更（Loro CRDT 更新）和评论更新，并通过 Redis 在进程之间分发。
+    它只在进行访问检查和为头像 URL 签名时读取 PostgreSQL；草稿通过常规 HTTP API（api）保存。
+    由 collaboration profile 和 ENABLE_COLLABORATION_MODE（默认 true）启用。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="协同编辑工作流">
+      ![协同编辑工作流](/images/self-host/docker-compose-collaboration.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 流（触发） | 80 |
+    | 1 | `nginx` → `api_websocket` | api_websocket（Socket.IO） | 5001 |
+    | 2 | `api_websocket` → `redis` | Redis（socketio、在线状态） | 6379 |
+    | 3 | `api_websocket` → `db_postgres` | PostgreSQL（访问检查、头像） | 5432 |
+
+    - **T.** 编辑器保持打开的 WebSocket。
+    - **1.** nginx 将 /socket.io/ 转发至 api_websocket:5001（NGINX_SOCKET_IO_UPSTREAM）。它运行在 gunicorn 的 GeventWebSocketWorker 上，每个进程最多 1000 个连接。
+    - **2.** 通过 Redis 频道 socketio 分发事件，并读写 workflow_online_users:、workflow_leader:、ws_sid_map: 等键。在线状态保存在哈希中，leader 保存在带 TTL 的键中（SET NX EX）。
+    - **3.** 只读：建立连接时检查用户和编辑权限，加入工作流房间时（user_connect）检查应用访问权限；收到头像请求时（get_online_user_avatars），查找上传的头像文件（upload_files），为其生成签名 URL。collaboration_event 和 graph_event 直接转发，不读取 PostgreSQL。
+  </Accordion>
+  <Accordion title="使用聊天助手、文本生成应用和旧版 Agent 的 Web 应用">
+    终端用户通过 /api/chat-messages 等端点，使用已发布为 Web 应用的聊天助手、文本生成应用或旧版 Agent 进行对话。
+    这三种类型在 api 进程内的线程中运行：关联了知识库时检索 Weaviate，并经由 plugin_daemon 调用模型和工具。
+    自定义工具、MCP 工具和 HTTP 调用经由 ssrf_proxy。
+    对话保存在 PostgreSQL 中，运行中标记保存在 Redis 中（默认不限制并发）。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="使用聊天助手、文本生成应用和旧版 Agent 的 Web 应用">
+      ![使用聊天助手、文本生成应用和旧版 Agent 的 Web 应用](/images/self-host/docker-compose-web-app-chat.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Web 应用用户 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `web` | web（Web 应用页面） | 3000 |
+    | 2 | `nginx` → `api` | api（/api） | 5001 |
+    | 3 | `api` → `db_postgres` | PostgreSQL（conversations、messages） | 5432 |
+    | 4 | `api` → `redis` | Redis（运行中标记和停止标记） | 6379 |
+    | 5 | `api` → `weaviate` | Weaviate（知识检索） | 8080, 50051 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 7 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 8 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+    | 9 | `api` → `ssrf_proxy` | ssrf_proxy（自定义工具和 MCP 工具） | 3128 |
+    | 10 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API | 443 |
+
+    - **T.** 浏览器访问 Web 应用（/chat/&lt;code&gt; 等）；回答以 SSE 形式返回。成员从控制台的 Web 应用列表使用这些应用时，也走同一路径。
+    - **1.** nginx 将 Web 应用页面转发至 web（3000）。
+    - **2.** nginx 将 /api 转发至 api（5001）。
+    - **3.** 读写 end_users、conversations、messages 和 message_agent_thoughts。
+    - **4.** 设置 generate_task_belong，TTL 为 1800 秒；只有设置了单个应用的并发上限时，才在 dify:rate_limit:\{app_id\}:* 下统计并发运行数（默认上限为 0，即不限制，不写入任何内容）；只有用户点击停止时，才设置 generate_task_stopped，有效期 600 秒。
+    - **5.** 应用关联了知识库时，检索数据集对应的 collection。
+    - **6.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **7.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **8.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+    - **9.** 应用包含自定义工具或 MCP 工具时，api 经由 ssrf_proxy（3128）调用它们。
+    - **10.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+  </Accordion>
+  <Accordion title="从 Web 应用运行工作流和 Chatflow">
+    终端用户运行 Workflow 或 Chatflow 的 Web 应用。
+    默认使用流式返回，api 将运行任务放入 Celery，并将 worker 发布到 Redis 的事件以 SSE 形式返回；使用阻塞式返回时，则在 api 进程内运行。
+    worker 执行工作流图，逐个节点调用模型（plugin_daemon）、知识库（Weaviate）、代码（sandbox）、HTTP 请求（ssrf_proxy），遇到 Agent（v2）节点时调用 agent_backend。
+    人工介入节点的通知（邮件、聊天应用）默认不发送。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="从 Web 应用运行工作流和 Chatflow">
+      ![从 Web 应用运行工作流和 Chatflow](/images/self-host/docker-compose-web-app-workflow.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Web 应用用户 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/api/workflows/run、/api/chat-messages） | 5001 |
+    | 2 | `api` → `redis` | Redis（Celery 队列、事件订阅） | 6379 |
+    | 3 | `redis` → `worker` | worker（workflow_based_app_execution） | 6379 |
+    | 4 | `worker` → `db_postgres` | PostgreSQL（workflow_runs、messages） | 5432 |
+    | 5 | `worker` → `redis` | Redis（channel:\{mode\}:\{run_id\}） | 6379 |
+    | 6 | `worker` → `weaviate` | Weaviate（知识检索节点） | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox（代码执行节点） | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy（代码的出站连接） | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP 请求节点） | 3128 |
+    | 10 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API | 443 |
+    | 11 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API（来自代码） | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend（Agent 节点） | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 14 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 15 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+
+    - **T.** 浏览器访问 Web 应用（Workflow 为 /workflow/&lt;code&gt;，Chatflow 为 /chat/&lt;code&gt;；嵌入网站时为 /chatbot/&lt;code&gt;）。
+    - **1.** nginx 将 /api/workflows/run 和 /api/chat-messages 转发至 api（5001）。
+    - **2.** api 订阅 channel:\{app_mode\}:\{workflow_run_id\}，在第一个订阅者接入后，将 workflow_based_app_execution_task 放入 Celery broker（Redis db 1，队列 workflow_based_app_execution）。若设置了单个应用的并发上限（应用的 max_active_requests 或 APP_MAX_ACTIVE_REQUESTS），还会在 dify:rate_limit:\{app_id\}:* 下统计运行数（默认不限制，因此不写入这些键）。
+    - **3.** worker 取出 Celery 任务，执行工作流或 Chatflow 的工作流图。
+    - **4.** 写入 workflow_runs、workflow_node_executions 和 workflow_app_logs，Chatflow 还会写入 conversations 和 messages（默认 WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。写入量随节点数增加而增长。
+    - **5.** 将运行事件发布到 Redis 频道 channel:\{app_mode\}:\{workflow_run_id\}（默认为 pub/sub）；api 订阅后以 SSE 形式返回。
+    - **6.** 存在知识检索节点时，按向量（near_vector）、全文（bm25）或混合方式检索数据集的 collection Vector_index_&lt;id&gt;_Node。HTTP 使用 8080，gRPC 使用 50051。
+    - **7.** 将代码执行节点的 Python 或 JavaScript 代码 POST 到 http://sandbox:8194/v1/sandbox/run 运行（X-Api-Key CODE_EXECUTION_API_KEY）。api 和 worker 通过 ssrf_proxy_network 直接访问 sandbox。
+    - **8.** sandbox 没有直连互联网的路由（ssrf_proxy_network 为 internal 网络）；代码发起的出站连接经由设为 HTTP_PROXY 的 ssrf_proxy。
+    - **9.** HTTP 请求节点、自定义工具和 MCP 工具经由 SSRF_PROXY_HTTP(S)_URL 指定的 ssrf_proxy（3128）。
+    - **10.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **11.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **12.** 存在 Agent（v2）节点时，worker 通过 POST /runs（AGENT_BACKEND_BASE_URL）在 agent_backend 上启动运行并读取其事件；之后的流程与「运行 Agent（Agent v2）」相同。
+    - **13.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **14.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **15.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+  </Accordion>
+  <Accordion title="通过后端服务 API 运行应用">
+    用户自己的应用使用应用 API 密钥（Bearer）调用 /v1/chat-messages、/v1/completion-messages 和 /v1/workflows/run。
+    密钥保存在 api_tokens 中，以 api_token:&lt;scope&gt;:&lt;token&gt; 缓存在 Redis 中，并在 api_token_active: 下标记为已使用（由定时任务写入 last_used_at）。
+    运行流程与「从 Web 应用运行工作流和 Chatflow」相同：流式的工作流和 Chatflow 由 worker 运行，聊天助手和文本生成应用由 api 运行（图中画的是 worker 的路径）。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="通过后端服务 API 运行应用">
+      ![通过后端服务 API 运行应用](/images/self-host/docker-compose-service-api.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | 调用后端服务 API 的应用 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/v1） | 5001 |
+    | 2 | `api` → `redis` | Redis（API 密钥缓存） | 6379 |
+    | 3 | `api` → `redis` | Redis（Celery 队列、事件订阅） | 6379 |
+    | 4 | `redis` → `worker` | worker（workflow_based_app_execution） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（workflow_runs、messages） | 5432 |
+    | 6 | `worker` → `redis` | Redis（channel:\{mode\}:\{run_id\}） | 6379 |
+    | 7 | `worker` → `weaviate` | Weaviate（知识检索节点） | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox（代码执行节点） | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy（代码的出站连接） | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP 请求节点） | 3128 |
+    | 11 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API | 443 |
+    | 12 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API（来自代码） | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend（Agent 节点） | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 15 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 16 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+
+    - **T.** 每个 API 请求对应一次调用。
+    - **1.** nginx 将 /v1 转发至 api（5001）。
+    - **2.** 从 api_token:&lt;scope&gt;:&lt;token&gt; 读取密钥（缓存未命中时回退到 PostgreSQL 的 api_tokens），并设置 api_token_active:&lt;scope&gt;:&lt;token&gt;。
+    - **3.** api 订阅 channel:\{app_mode\}:\{workflow_run_id\}，在第一个订阅者接入后，将 workflow_based_app_execution_task 放入 Celery broker（Redis db 1）。若设置了单个应用的并发上限（应用的 max_active_requests 或 APP_MAX_ACTIVE_REQUESTS），还会在 dify:rate_limit:\{app_id\}:* 下统计运行数（默认不限制，因此不写入这些键）。
+    - **4.** worker 取出 Celery 任务，执行工作流或 Chatflow 的工作流图。
+    - **5.** 写入 workflow_runs、workflow_node_executions 和 workflow_app_logs，Chatflow 还会写入 conversations 和 messages（默认 WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。写入量随节点数增加而增长。
+    - **6.** 将运行事件发布到 Redis 频道 channel:\{app_mode\}:\{workflow_run_id\}（默认为 pub/sub）；api 订阅后以 SSE 形式返回。
+    - **7.** 存在知识检索节点时，按向量（near_vector）、全文（bm25）或混合方式检索数据集的 collection Vector_index_&lt;id&gt;_Node。HTTP 使用 8080，gRPC 使用 50051。
+    - **8.** 将代码执行节点的 Python 或 JavaScript 代码 POST 到 http://sandbox:8194/v1/sandbox/run 运行（X-Api-Key CODE_EXECUTION_API_KEY）。api 和 worker 通过 ssrf_proxy_network 直接访问 sandbox。
+    - **9.** sandbox 没有直连互联网的路由（ssrf_proxy_network 为 internal 网络）；代码发起的出站连接经由设为 HTTP_PROXY 的 ssrf_proxy。
+    - **10.** HTTP 请求节点、自定义工具和 MCP 工具经由 SSRF_PROXY_HTTP(S)_URL 指定的 ssrf_proxy（3128）。
+    - **11.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **12.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **13.** 存在 Agent（v2）节点时，worker 通过 POST /runs（AGENT_BACKEND_BASE_URL）在 agent_backend 上启动运行并读取其事件；之后的流程与「运行 Agent（Agent v2）」相同。
+    - **14.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **15.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **16.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+  </Accordion>
+  <Accordion title="调用发布为 MCP 服务的应用">
+    AI 助手通过 /mcp/server/&lt;server_code&gt;/mcp（Streamable HTTP）调用发布为 MCP 服务的应用。
+    api 查找 app_mcp_servers 并运行应用（AppGenerateService）。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="调用发布为 MCP 服务的应用">
+      ![调用发布为 MCP 服务的应用](/images/self-host/docker-compose-mcp-server.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | MCP 客户端（AI 助手） → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/mcp） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（app_mcp_servers、运行记录） | 5432 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 4 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 5 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+
+    - **T.** 每个 MCP 请求对应一次调用。
+    - **1.** nginx 将 /mcp 转发至 api（5001）。
+    - **2.** 在 app_mcp_servers 中查找应用，并写入运行记录。
+    - **3.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **4.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **5.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+  </Accordion>
+  <Accordion title="向知识库上传文档并建立索引">
+    成员向知识库上传文件。
+    api 将文件放入存储的 upload_files/&lt;tenant&gt;/ 下（默认是卷 ./volumes/app/storage 中的 OpenDAL 本地文件；未绘制），写入 upload_files 和 documents，并将索引任务放入 Celery 队列 priority_dataset。
+    worker 用 Dify 的提取器（ETL_TYPE=dify）提取内容并分段，经由 plugin_daemon 生成嵌入，然后写入 Weaviate。
+    Unstructured 提取和摘要索引默认关闭。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="向知识库上传文档并建立索引">
+      ![向知识库上传文档并建立索引](/images/self-host/docker-compose-knowledge-upload.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/files/upload、/datasets） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（upload_files、documents） | 5432 |
+    | 3 | `api` → `redis` | Redis（priority_dataset） | 6379 |
+    | 4 | `redis` → `worker` | worker（priority_dataset） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（documents、document_segments） | 5432 |
+    | 6 | `worker` → `plugin_daemon` | plugin_daemon（嵌入） | 5002 |
+    | 7 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 嵌入模型 API | 443 |
+    | 8 | `worker` → `weaviate` | Weaviate（Vector_index_&lt;id&gt;_Node） | 8080, 50051 |
+    | 9 | `worker` → `redis` | Redis（索引锁） | 6379 |
+
+    - **T.** 每次上传对应一次调用。
+    - **1.** nginx 将 /console/api/files/upload 和 /datasets 转发至 api（5001）。
+    - **2.** 添加 upload_files 和 documents 的记录。
+    - **3.** 将 priority_document_indexing_task 放入 Celery broker（Redis db 1）。
+    - **4.** worker 从 priority_dataset 队列（自部署时的默认值）取出任务。
+    - **5.** 更新 documents 中的 indexing_status，并写入 document_segments（父子模式下还会写入 child_chunks）。文档的嵌入缓存在 embeddings 表中（按模型、供应商和哈希唯一）。写入量随分段数增加而增长。
+    - **6.** 将分段分批发送至 plugin/\{tenant\}/dispatch/text_embedding/invoke（仅限高质量索引方式）。次数取决于分段数。
+    - **7.** 嵌入插件调用供应商。
+    - **8.** 将向量和文本写入每个数据集各自的 collection Vector_index_&lt;dataset_id&gt;_Node（10 个线程）。全文检索使用 Weaviate 的 BM25，因此以高质量方式索引的知识库不构建 jieba 关键词表；以经济方式索引的知识库不生成向量，只构建 jieba 关键词表（dataset_keyword_tables）。
+    - **9.** 创建 collection 时获取 vector_indexing_lock_&lt;collection&gt;，构建关键词表时获取 keyword_indexing_lock_&lt;dataset_id&gt;。
+  </Accordion>
+  <Accordion title="从数据源导入知识库（网站、Notion、知识流水线）">
+    成员通过网站抓取或 Notion 创建知识库，或运行知识流水线。
+    api 经由 ssrf_proxy 调用 Firecrawl 和 WaterCrawl，不经代理直接调用 Jina Reader 和 Notion。
+    运行知识流水线时，api 将输入保存到存储中，并将运行任务放入 Celery 队列 priority_pipeline。
+    worker 通过数据源插件（经由 plugin_daemon）导入内容，然后按「向知识库上传文档并建立索引」中的方式写入 Weaviate。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="从数据源导入知识库（网站、Notion、知识流水线）">
+      ![从数据源导入知识库（网站、Notion、知识流水线）](/images/self-host/docker-compose-knowledge-sources.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/datasets、/rag/pipelines） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（datasets、documents、pipelines） | 5432 |
+    | 3 | `api` → `ssrf_proxy` | ssrf_proxy（Firecrawl、WaterCrawl） | 3128 |
+    | 4 | `ssrf_proxy` → 知识库数据源（Notion、网站等） | Firecrawl、WaterCrawl | 443 |
+    | 5 | `api` → 知识库数据源（Notion、网站等） | Jina Reader、Notion | 443 |
+    | 6 | `api` → `redis` | Redis（website_crawl_、priority_pipeline） | 6379 |
+    | 7 | `redis` → `worker` | worker（priority_pipeline、priority_dataset） | 6379 |
+    | 8 | `worker` → `plugin_daemon` | plugin_daemon（数据源） | 5002 |
+    | 9 | `plugin_daemon` → 知识库数据源（Notion、网站等） | 数据源（来自插件） | 443 |
+    | 10 | `worker` → `db_postgres` | PostgreSQL（documents、document_segments） | 5432 |
+    | 11 | `worker` → `plugin_daemon` | plugin_daemon（嵌入） | 5002 |
+    | 12 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 嵌入模型 API | 443 |
+    | 13 | `worker` → `weaviate` | Weaviate（Vector_index_&lt;id&gt;_Node） | 8080, 50051 |
+
+    - **T.** 在浏览器中使用知识库创建页面和流水线页面。
+    - **1.** nginx 将 /console/api/datasets 和 /rag/pipelines 转发至 api（5001）。
+    - **2.** api 读写知识库、文档和流水线的记录，以及数据源凭据（datasource_providers、data_source_oauth_bindings）。
+    - **3.** 向 Firecrawl 和 WaterCrawl 发起的抓取请求和结果获取都经由 ssrf_proxy。
+    - **4.** 转发至公网地址。
+    - **5.** api 不经代理，直接调用 https://r.jina.ai/ 和 https://api.notion.com/v1/。
+    - **6.** 保存抓取开始时间（website_crawl_&lt;job_id&gt;），并将索引（priority_dataset）或流水线运行（priority_pipeline）放入队列。
+    - **7.** worker 运行流水线或索引。
+    - **8.** 通过 dispatch/datasource/ 调用数据源插件（get_website_crawl、get_online_document_page_content、online_drive_download_file 等）。
+    - **9.** 数据源插件读取外部存储。
+    - **10.** 写入文档、分段和流水线运行记录。
+    - **11.** 用嵌入模型为分段生成嵌入。
+    - **12.** 嵌入插件调用供应商。
+    - **13.** 将向量和文本写入数据集的 collection。
+  </Accordion>
+  <Accordion title="通过 API 检索知识库">
+    用户自己的应用使用知识库 API 密钥调用 /v1/datasets/&lt;id&gt;/retrieve（hit-testing；控制台的召回测试使用同一段代码）。
+    api 经由 plugin_daemon 用嵌入模型为查询生成嵌入，按向量、全文（BM25）或混合方式检索 Weaviate，启用重排序时（reranking_enable，默认 false）再用重排序模型重新排序。
+    对于外部知识库，api 经由 ssrf_proxy 调用已注册的 &lt;endpoint&gt;/retrieval。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="通过 API 检索知识库">
+      ![通过 API 检索知识库](/images/self-host/docker-compose-knowledge-retrieval.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | 调用后端服务 API 的应用 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/v1/datasets） | 5001 |
+    | 2 | `api` → `redis` | Redis（API 密钥、查询嵌入） | 6379 |
+    | 3 | `api` → `plugin_daemon` | plugin_daemon（嵌入、重排序） | 5002 |
+    | 4 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 嵌入和重排序 API | 443 |
+    | 5 | `api` → `weaviate` | Weaviate（near_vector、bm25） | 8080, 50051 |
+    | 6 | `api` → `db_postgres` | PostgreSQL（dataset_queries、document_segments） | 5432 |
+    | 7 | `api` → `ssrf_proxy` | ssrf_proxy（外部知识库 API） | 3128 |
+    | 8 | `ssrf_proxy` → 外部知识库 API | 外部知识库 API | 443 |
+
+    - **T.** 每次检索对应一次调用。
+    - **1.** nginx 将 /v1/datasets 转发至 api（5001）。
+    - **2.** 读取 api_token: 缓存，并将查询的嵌入以 &lt;provider&gt;_&lt;model&gt;_&lt;hash&gt; 保存 600 秒。
+    - **3.** 调用嵌入模型（缓存未命中时），启用重排序时还会调用重排序模型。
+    - **4.** 插件调用供应商。
+    - **5.** 检索数据集的 collection；混合检索时检索两次。
+    - **6.** 读取分段文本，并将检索记录到 dataset_queries。
+    - **7.** 仅用于外部知识库；调用经由 ssrf_proxy。
+    - **8.** POST 到 &lt;endpoint&gt;/retrieval。
+  </Accordion>
+  <Accordion title="删除知识库和文档">
+    成员删除文档或知识库。
+    api 删除对应记录，并将清理任务（单个文档为 clean_document_task，多个文档为 batch_clean_document_task，知识库为 clean_dataset_task）放入 Celery 队列 dataset。
+    worker 删除 Weaviate 中的向量、关键词表、分段和已存储的文件。
+    即使 Weaviate 宕机，文档删除也会继续；删除知识库时若索引清理失败，则停止后续步骤并重试。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="删除知识库和文档">
+      ![删除知识库和文档](/images/self-host/docker-compose-knowledge-delete.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/datasets） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（documents、datasets） | 5432 |
+    | 3 | `api` → `redis` | Redis（dataset） | 6379 |
+    | 4 | `redis` → `worker` | worker（dataset） | 6379 |
+    | 5 | `worker` → `weaviate` | Weaviate（删除向量） | 8080, 50051 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL（document_segments、upload_files） | 5432 |
+
+    - **T.** 每次删除对应一次调用。
+    - **1.** nginx 将 /console/api/datasets 转发至 api（5001）。
+    - **2.** api 删除文档或知识库的记录。
+    - **3.** 将清理任务放入 dataset 队列。
+    - **4.** worker 取出清理任务。
+    - **5.** 删除该文档的向量；删除知识库时删除整个 collection。
+    - **6.** 删除分段、关键词表和 upload_files 的记录，删除知识库时还会删除文档记录（删除单个文档时，文档记录由 api 删除）。
+  </Accordion>
+  <Accordion title="安装插件（集成）">
+    成员在集成中从 Marketplace、GitHub 或本地插件包安装插件（模型、工具、Agent 策略、数据源、触发器、扩展）。
+    浏览器直接从 marketplace.dify.ai 读取 Marketplace 的列表和搜索结果（未绘制）。
+    api 获取插件包（从 Marketplace 和 GitHub 下载时经由 ssrf_proxy），并让 plugin_daemon 完成安装。
+    plugin_daemon 的源码不在本仓库中，因此 plugin_daemon 内部的行为都是根据其设置推断的。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="安装插件（集成）">
+      ![安装插件（集成）](/images/self-host/docker-compose-plugin-install.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Dify 工作空间成员 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/console/api/workspaces/current/plugin） | 5001 |
+    | 2 | `nginx` → `web` | web（集成页面和模板页面） | 3000 |
+    | 3 | `web` → Dify 官方运营的服务（Marketplace 等） | Marketplace（来自 web 服务端） | 443 |
+    | 4 | `api` → Dify 官方运营的服务（Marketplace 等） | Marketplace（列表、检查） | 443 |
+    | 5 | `api` → `ssrf_proxy` | ssrf_proxy（下载插件包） | 3128 |
+    | 6 | `ssrf_proxy` → Dify 官方运营的服务（Marketplace 等） | Marketplace（插件包） | 443 |
+    | 7 | `ssrf_proxy` → 软件包来源（GitHub、PyPI） | GitHub Releases | 443 |
+    | 8 | `api` → `plugin_daemon` | plugin_daemon（安装） | 5002 |
+    | 9 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+    | 10 | `plugin_daemon` → `redis` | Redis（plugin_daemon） | 6379 |
+    | 11 | `plugin_daemon` → 软件包来源（GitHub、PyPI） | PyPI（插件依赖） | 443 |
+
+    - **T.** 在浏览器中使用集成页面。
+    - **1.** nginx 将 /console/api/workspaces/current/plugin 转发至 api（5001）。
+    - **2.** nginx 将页面转发至 web（3000）。
+    - **3.** web 的 Next.js 服务端读取 marketplace.dify.ai（MARKETPLACE_API_URL），用于模板列表、创作者页面和 /plugins 重定向。
+    - **4.** api 直接调用 marketplace.dify.ai，列出插件并检查标识符（MARKETPLACE_ENABLED=true）。
+    - **5.** 从 Marketplace（/api/v1/plugins/download-url）和 GitHub Releases 下载时经由 ssrf_proxy（上限 50 MB）。plugin_daemon 中已有的插件包不会重复获取。
+    - **6.** ssrf_proxy 转发至 marketplace.dify.ai（Squid 配置中已放行）。
+    - **7.** 从 GitHub 安装时，获取 `https://github.com/{repo}/releases/download/`。
+    - **8.** 以 multipart 形式将插件包发送到 plugin/\{tenant\}/management/install/upload/package，调用 install/identifiers 或 install/upgrade，并轮询 install/tasks。api 不经代理访问 plugin_daemon。plugin_daemon 校验签名（FORCE_VERIFYING_SIGNATURE=true），并将插件包保存在卷 ./volumes/plugin_daemon 中（根据设置推断）。
+    - **9.** plugin_daemon 将安装记录写入 dify_plugin 数据库（根据 DB_DATABASE=dify_plugin 推断）。
+    - **10.** plugin_daemon 读取 REDIS_HOST=redis 等相关设置（api-worker.defaults、redis.env）；其源码不在本仓库中，因此无法确定它用 Redis 做什么。
+    - **11.** 构建插件的 Python 环境时获取库。
+  </Accordion>
+  <Accordion title="调用插件端点">
+    外部系统调用插件端点（`http://<host>/e/<hook_id>`，ENDPOINT_URL_TEMPLATE）。
+    nginx 将 /e/ 转发至 plugin_daemon:5002（并将原始 URL 加入 Dify-Hook-Url 请求头），由 plugin_daemon 运行插件的处理程序。
+    插件可回调 api 的内部 API（/inner/api/invoke/app、/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）来运行应用或模型。
+    plugin_daemon 内部的行为是根据 api 的调用方式推断的。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="调用插件端点">
+      ![调用插件端点](/images/self-host/docker-compose-plugin-endpoint.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | 发送 Webhook 的外部系统 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `plugin_daemon` | plugin_daemon（/e/&lt;hook_id&gt;） | 5002 |
+    | 2 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+    | 3 | `plugin_daemon` → `api` | api（/inner/api） | 5001 |
+    | 4 | `api` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+
+    - **T.** 每个端点请求对应一次调用。
+    - **1.** nginx 将 /e/ 转发至 plugin_daemon:5002。
+    - **2.** 查找与该 hook 绑定的端点和插件。
+    - **3.** 插件回调 api 来运行应用或模型。nginx 中没有 /inner 路由，因此只能在容器之间访问。
+    - **4.** api 在处理回调时如需使用模型，会再次调用 plugin_daemon。
+  </Accordion>
+  <Accordion title="通过触发器运行工作流（Webhook、插件）">
+    外部系统调用工作流触发器。
+    对于 Webhook 触发器（/triggers/webhook/&lt;id&gt;），api 写入 workflow_trigger_logs，将运行任务放入 Celery 队列 workflow，并返回配置好的响应，不等待运行完成。
+    对于插件触发器（/triggers/plugin/&lt;id&gt;），api 让 plugin_daemon 解析请求，并将 triggered_workflow_dispatcher 放入队列（之后再将运行任务放入 workflow 队列）。
+    各节点调用的服务与「从 Web 应用运行工作流和 Chatflow」相同。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="通过触发器运行工作流（Webhook、插件）">
+      ![通过触发器运行工作流（Webhook、插件）](/images/self-host/docker-compose-trigger-run.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | 发送 Webhook 的外部系统 → `nginx` | 请求（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/triggers） | 5001 |
+    | 2 | `api` → `plugin_daemon` | plugin_daemon（dispatch_event） | 5002 |
+    | 3 | `api` → `db_postgres` | PostgreSQL（workflow_trigger_logs） | 5432 |
+    | 4 | `api` → `redis` | Redis（workflow、triggered_workflow_dispatcher） | 6379 |
+    | 5 | `redis` → `worker` | worker（workflow） | 6379 |
+    | 6 | `worker` → `db_postgres` | PostgreSQL（workflow_runs、messages） | 5432 |
+    | 7 | `worker` → `weaviate` | Weaviate（知识检索节点） | 8080, 50051 |
+    | 8 | `worker` → `sandbox` | sandbox（代码执行节点） | 8194 |
+    | 9 | `sandbox` → `ssrf_proxy` | ssrf_proxy（代码的出站连接） | 3128 |
+    | 10 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP 请求节点） | 3128 |
+    | 11 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API | 443 |
+    | 12 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API（来自代码） | 443 |
+    | 13 | `worker` → `agent_backend` | agent_backend（Agent 节点） | 5050 |
+    | 14 | `worker` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 15 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 16 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+    | 17 | `worker` → `plugin_daemon` | plugin_daemon（invoke_event） | 5002 |
+
+    - **T.** 每个触发器请求对应一次调用。
+    - **1.** nginx 将 /triggers 转发至 api（5001）。
+    - **2.** 对于插件触发器，api 将请求和载荷保存在存储的 triggers/ 下，并通过 dispatch/trigger/dispatch_event 让插件解析请求。
+    - **3.** 查找触发器设置（插件触发器为 trigger_subscriptions），并写入 workflow_trigger_logs。
+    - **4.** 将运行任务放入 Celery broker。
+    - **5.** worker 取出 Celery 任务，以阻塞式返回（streaming=False）运行工作流图；结果写入运行记录，不向 Redis 发布事件。
+    - **6.** 写入 workflow_runs、workflow_node_executions 和 workflow_app_logs，Chatflow 还会写入 conversations 和 messages（默认 WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。写入量随节点数增加而增长。
+    - **7.** 存在知识检索节点时，按向量（near_vector）、全文（bm25）或混合方式检索数据集的 collection Vector_index_&lt;id&gt;_Node。HTTP 使用 8080，gRPC 使用 50051。
+    - **8.** 将代码执行节点的 Python 或 JavaScript 代码 POST 到 http://sandbox:8194/v1/sandbox/run 运行（X-Api-Key CODE_EXECUTION_API_KEY）。api 和 worker 通过 ssrf_proxy_network 直接访问 sandbox。
+    - **9.** sandbox 没有直连互联网的路由（ssrf_proxy_network 为 internal 网络）；代码发起的出站连接经由设为 HTTP_PROXY 的 ssrf_proxy。
+    - **10.** HTTP 请求节点、自定义工具和 MCP 工具经由 SSRF_PROXY_HTTP(S)_URL 指定的 ssrf_proxy（3128）。
+    - **11.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **12.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **13.** 存在 Agent（v2）节点时，worker 通过 POST /runs（AGENT_BACKEND_BASE_URL）在 agent_backend 上启动运行并读取其事件；之后的流程与「运行 Agent（Agent v2）」相同。
+    - **14.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **15.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **16.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+    - **17.** 对于插件触发器，worker 在 triggered_workflow_dispatcher 任务中调用 dispatch/trigger/invoke_event，生成工作流的输入。
+  </Accordion>
+  <Accordion title="运行定时触发器">
+    worker_beat（Celery beat）每分钟将 poll_workflow_schedules 放入 schedule_poller 队列（ENABLE_WORKFLOW_SCHEDULE_POLLER_TASK，默认 true；WORKFLOW_SCHEDULE_POLLER_INTERVAL=1）。
+    worker 在 workflow_schedule_plans 中查找到期的计划，并为每个计划将工作流运行任务放入 workflow 队列。
+    各节点调用的服务与「从 Web 应用运行工作流和 Chatflow」相同。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="运行定时触发器">
+      ![运行定时触发器](/images/self-host/docker-compose-schedule-trigger.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 定时（触发） | 6379 |
+    | 1 | `redis` → `worker` | worker（schedule_poller） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（workflow_schedule_plans） | 5432 |
+    | 3 | `worker` → `redis` | Redis（schedule_executor、workflow） | 6379 |
+    | 4 | `redis` → `worker` | worker（workflow） | 6379 |
+    | 5 | `worker` → `db_postgres` | PostgreSQL（workflow_runs、messages） | 5432 |
+    | 6 | `worker` → `weaviate` | Weaviate（知识检索节点） | 8080, 50051 |
+    | 7 | `worker` → `sandbox` | sandbox（代码执行节点） | 8194 |
+    | 8 | `sandbox` → `ssrf_proxy` | ssrf_proxy（代码的出站连接） | 3128 |
+    | 9 | `worker` → `ssrf_proxy` | ssrf_proxy（HTTP 请求节点） | 3128 |
+    | 10 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API | 443 |
+    | 11 | `ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 外部网站和 API（来自代码） | 443 |
+    | 12 | `worker` → `agent_backend` | agent_backend（Agent 节点） | 5050 |
+    | 13 | `worker` → `plugin_daemon` | plugin_daemon（模型调用） | 5002 |
+    | 14 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 15 | `plugin_daemon` → `api` | api（/inner/api，插件回调） | 5001 |
+
+    - **T.** 每分钟向 Celery broker（Redis db 1）放入一个任务：每月 43,200～44,640 个。
+    - **1.** worker 取出轮询任务。
+    - **2.** 查找到期的计划，并写入下次运行时间。
+    - **3.** 通过 run_schedule_trigger（schedule_executor），为每个到期的计划放入一个运行任务。
+    - **4.** worker 取出 Celery 任务，以阻塞式返回（streaming=False）运行工作流图；结果写入运行记录，不向 Redis 发布事件。
+    - **5.** 写入 workflow_runs、workflow_node_executions 和 workflow_app_logs，Chatflow 还会写入 conversations 和 messages（默认 WORKFLOW_NODE_EXECUTION_STORAGE=rdbms）。写入量随节点数增加而增长。
+    - **6.** 存在知识检索节点时，按向量（near_vector）、全文（bm25）或混合方式检索数据集的 collection Vector_index_&lt;id&gt;_Node。HTTP 使用 8080，gRPC 使用 50051。
+    - **7.** 将代码执行节点的 Python 或 JavaScript 代码 POST 到 http://sandbox:8194/v1/sandbox/run 运行（X-Api-Key CODE_EXECUTION_API_KEY）。api 和 worker 通过 ssrf_proxy_network 直接访问 sandbox。
+    - **8.** sandbox 没有直连互联网的路由（ssrf_proxy_network 为 internal 网络）；代码发起的出站连接经由设为 HTTP_PROXY 的 ssrf_proxy。
+    - **9.** HTTP 请求节点、自定义工具和 MCP 工具经由 SSRF_PROXY_HTTP(S)_URL 指定的 ssrf_proxy（3128）。
+    - **10.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **11.** ssrf_proxy 拒绝私有地址，转发至公网地址。
+    - **12.** 存在 Agent（v2）节点时，worker 通过 POST /runs（AGENT_BACKEND_BASE_URL）在 agent_backend 上启动运行并读取其事件；之后的流程与「运行 Agent（Agent v2）」相同。
+    - **13.** 将模型、工具和 Agent 策略的调用发送至 plugin_daemon 的 plugin/\{tenant\}/dispatch/ 下：LLM 用 llm/invoke，嵌入用 text_embedding/invoke，重排序用 rerank/invoke，工具用 tool/invoke，Agent 策略用 agent_strategy/invoke，并携带 X-Api-Key PLUGIN_DAEMON_KEY。调用次数取决于应用。
+    - **14.** plugin_daemon 内的插件调用供应商 API。plugin_daemon 的环境变量中也包含 SSRF_PROXY_HTTP(S)_URL，但其源码不在本仓库中，因此无法确定 plugin_daemon 是否使用它。
+    - **15.** Agent 策略插件和工具插件需要使用模型和工具时，会回调 api 的内部 API（/inner/api/invoke/llm、/invoke/tool 等；密钥为 INNER_API_KEY_FOR_PLUGIN）。
+  </Accordion>
+  <Accordion title="检查插件自动更新">
+    worker_beat 每 15 分钟将 check_upgradable_plugin_task 放入 plugin 队列（MARKETPLACE_ENABLED=true 时）。
+    worker 读取自动更新设置，仅在有设置到期时，才获取一次完整的 Marketplace 清单，将其缓存在 Redis 中，并将各工作空间的任务放入 plugin 队列。
+    各工作空间的任务读取缓存（仅对缺失的插件查询 Marketplace），存在新版本时让 plugin_daemon 升级插件。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="检查插件自动更新">
+      ![检查插件自动更新](/images/self-host/docker-compose-plugin-upgrade-check.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 定时（触发） | 6379 |
+    | 1 | `redis` → `worker` | worker（plugin） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（自动更新设置） | 5432 |
+    | 3 | `worker` → Dify 官方运营的服务（Marketplace 等） | Marketplace（清单） | 443 |
+    | 4 | `worker` → `redis` | Redis（清单缓存、各工作空间的任务） | 6379 |
+    | 5 | `worker` → `plugin_daemon` | plugin_daemon（升级） | 5002 |
+
+    - **T.** 每 15 分钟一个任务：每月 2,880～2,976 个。
+    - **1.** worker 取出任务。
+    - **2.** 从 PostgreSQL 读取自动更新的策略和时间。
+    - **3.** 有设置到期时，获取一次完整清单（api/v1/dist/plugins/manifest.json）。
+    - **4.** 每次运行都记录调度时间；有设置到期时，将清单保存在 plugin_autoupgrade_check_task:cached_plugin_snapshot: 下，将各工作空间的预留记录保存在 plugin-autoupgrade:\{plugin-autoupgrade\}: 下，然后将各工作空间的任务（process_tenant_plugin_autoupgrade_check_task）放入 plugin 队列；各工作空间的任务从这里读取缓存并获取执行名额（最多 20 个）。这样可确保同一时间窗口只分发一次。
+    - **5.** 存在新版本时，让 plugin_daemon 升级插件。
+  </Accordion>
+  <Accordion title="发送 Community Edition 遥测数据">
+    worker_beat 每 30 分钟（以及启动时）将 community_telemetry_heartbeat 放入队列。
+    worker 读取 PostgreSQL 的 dify_setups，仅在 UTC 日期变更后的第一次检查时，向 https://otel.dify.ai/v1/events 发送心跳。
+    发送失败时回退到 .cn 域名。
+    首次运行时还会发送安装事件；在 /install 页面创建第一个管理员账户时，api 也会发送一次。
+    该任务在 Community Edition 上运行，前提是 DISABLE_TELEMETRY、DO_NOT_TRACK 和 CI 均未设置，这也是默认状态。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="发送 Community Edition 遥测数据">
+      ![发送 Community Edition 遥测数据](/images/self-host/docker-compose-telemetry.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 定时（触发） | 6379 |
+    | 1 | `redis` → `worker` | worker（schedule_executor） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（dify_setups） | 5432 |
+    | 3 | `worker` → Dify 官方运营的服务（Marketplace 等） | otel.dify.ai | 443 |
+
+    - **T.** 每 30 分钟一个任务：每月 1,440～1,488 个。每天只有一个任务真正发送心跳。
+    - **1.** worker 取出任务。
+    - **2.** 读取 instance_id 和 last_heartbeat_at，发送后写入 last_heartbeat_at（首次还会写入 instance_id 和 install_reported_at）。
+    - **3.** 仅在 UTC 日期变更后的第一次检查时发送心跳（约每 48 次检查发送 1 次，每月 30～31 次）。
+  </Accordion>
+  <Accordion title="定时任务（刷新触发器订阅、人工介入超时、API 密钥使用情况等）">
+    worker_beat 将默认开启的定时任务放入队列。
+    每分钟：刷新触发器订阅、处理人工介入表单超时，以及处理心跳已过期的评测运行。
+    每 5 分钟：清理已删除的对话。
+    每 30 分钟：将 Redis 中 API 密钥的最后使用时间写入 api_tokens。
+    每天：清理遗留的追踪载荷和 OAuth 访问令牌。
+    嵌入缓存清理、消息清理等任务默认关闭。
+    以下次数按调度周期计算。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="定时任务（刷新触发器订阅、人工介入超时、API 密钥使用情况等）">
+      ![定时任务（刷新触发器订阅、人工介入超时、API 密钥使用情况等）](/images/self-host/docker-compose-maintenance.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | `worker_beat` → `redis` | 定时（触发） | 6379 |
+    | 1 | `redis` → `worker` | worker（定时任务） | 6379 |
+    | 2 | `worker` → `db_postgres` | PostgreSQL（清理、超时） | 5432 |
+    | 3 | `worker` → `redis` | Redis（api_token_active:） | 6379 |
+    | 4 | `worker` → `plugin_daemon` | plugin_daemon（trigger/refresh） | 5002 |
+
+    - **T.** 每分钟 3 个，每 5 分钟 1 个，每 30 分钟 1 个，每天 2 个：每月 139,740～144,398 个。每天的 2 个任务是 sweep_trace_payloads（3:30；清理投递中断后遗留在存储中的追踪载荷）和 OAuth 访问令牌清理（5:00）；时间遵循 LOG_TZ（默认 UTC）。
+    - **1.** worker 取出任务。
+    - **2.** 读写已超时的表单（human_input_form_timeout）、已删除的对话、api_tokens 和 oauth_access_tokens，并读取 evaluation_runs（evaluation-run-reconciler，位于 evaluation 队列；评测功能仅在 Dify Cloud 和 Dify Enterprise 中提供，因此在本部署中不会处理任何运行）。
+    - **3.** 扫描并清除 API 密钥的使用标记（每 30 分钟的任务）。
+    - **4.** 每分钟的 trigger_provider_refresh 通过 trigger_refresh_executor 调用 plugin_daemon 的 trigger/refresh，刷新即将过期的触发器订阅。
+  </Accordion>
+  <Accordion title="运行 Agent（Agent v2）">
+    终端用户与 Agent Web 应用（1.20.0 中的 Agent 应用）对话。
+    工作流中的 Agent（v2）节点也以相同方式从 worker 调用 agent_backend；经典 Agent 节点则调用 plugin_daemon 上的 Agent 策略。
+    api 创建 conversations 和 messages，并请求 agent_backend 运行。
+    agent_backend 经由 api 调用 LLM，并调用 plugin_daemon 上的插件工具。
+    Shell 命令在 local_sandbox 上运行。
+    E2B 默认关闭（DIFY_AGENT_RUNTIME_BACKEND=local）。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="运行 Agent（Agent v2）">
+      ![运行 Agent（Agent v2）](/images/self-host/docker-compose-agent-run.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | Web 应用用户 → `nginx` | 会话（触发） | 80 |
+    | 1 | `nginx` → `api` | api（/api/chat-messages） | 5001 |
+    | 2 | `api` → `db_postgres` | PostgreSQL（conversations、messages） | 5432 |
+    | 3 | `api` → `agent_backend` | agent_backend（/runs） | 5050 |
+    | 4 | `agent_backend` → `redis` | Redis（db 2，运行流） | 6379 |
+    | 5 | `agent_backend` → `api` | api（/inner/api/agent） | 5001 |
+    | 6 | `api` → `plugin_daemon` | plugin_daemon（LLM） | 5002 |
+    | 7 | `plugin_daemon` → 模型 API（LLM、嵌入、重排序） | 模型 API | 443 |
+    | 8 | `agent_backend` → `plugin_daemon` | plugin_daemon（工具） | 5002 |
+    | 9 | `agent_backend` → `local_sandbox` | local_sandbox（shellctl） | 5004 |
+    | 10 | `local_sandbox` → `agent_ssrf_proxy` | agent_ssrf_proxy（Squid） | 3128 |
+    | 11 | `agent_ssrf_proxy` → `agent_backend` | agent_backend（/agent-stub/） | 5050 |
+    | 12 | `agent_ssrf_proxy` → `api` | api（/files/） | 5001 |
+    | 13 | `agent_ssrf_proxy` → 工作流和 Agent 调用的外部网站和 API | 公共互联网 | 443 |
+
+    - **T.** 浏览器访问 Agent Web 应用。
+    - **1.** nginx 将 /api/chat-messages 转发至 api（5001）。
+    - **2.** 写入对话和消息。
+    - **3.** 通过 POST /runs 在 agent_backend（5050；基于 Pydantic AI 构建的 FastAPI 服务）上启动运行（202），并读取 /runs/\{id\}/events/sse，使用 DIFY_AGENT_API_TOKEN 认证。
+    - **4.** 将运行记录、事件流（7,200 秒后过期）、取消请求，以及防止重复提交运行请求的幂等标记（idempotency）保存在 db 2 的 Redis Streams 中。agent_backend 不使用 PostgreSQL。
+    - **5.** 通过 api 的内部 API（密钥为 PLUGIN_DIFY_INNER_API_KEY）调用 LLM（/inner/api/agent/llm/invoke）、Dify 内置工具、知识库、文件和 Agent 配置。
+    - **6.** api 经由 plugin_daemon 调用模型。
+    - **7.** 模型插件调用供应商。
+    - **8.** 直接在 plugin/\{tenant\}/dispatch/tool/invoke 调用插件工具。
+    - **9.** 通过 agent_sandbox_network，用 POST /v1/jobs/run 在 local_sandbox（shellctl，5004）上运行命令，处理命令的日志、输入、等待和终止，并保存和恢复主目录（/v1/snapshot）。local_sandbox 也能通过该网络直接访问 agent_backend（Compose 文件中的注释称之为已知限制）。
+    - **10.** local_sandbox 的出站流量经由设为 HTTP(S)_PROXY 的 agent_ssrf_proxy（local_sandbox_proxy_network 为 internal 网络）。
+    - **11.** 沙箱内的 dify-agent CLI 向 /agent-stub/ 发送配置和文件请求（JWE 令牌）。
+    - **12.** 通过签名的 /files/ URL 读写文件。
+    - **13.** 除私有地址外，允许访问所有目标（http_access allow all）。
+  </Accordion>
+  <Accordion title="远程调试插件">
+    开发者在集成中获取调试密钥（api 调用 plugin_daemon 的 debugging/key，返回主机和 5003 端口），然后让本地插件通过宿主机的 5003 端口（EXPOSE_PLUGIN_DEBUGGING_PORT）与 plugin_daemon 保持 TCP 连接。
+    连接后的插件即可在工作空间中使用，plugin_daemon 通过这条连接转发调用（由于 plugin_daemon 的源码不在本仓库中，此为推断）。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="远程调试插件">
+      ![远程调试插件](/images/self-host/docker-compose-plugin-debug.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | 插件开发者 → `plugin_daemon` | 流（触发） | 5003 |
+    | 1 | `plugin_daemon` → `db_postgres` | PostgreSQL（dify_plugin） | 5432 |
+
+    - **T.** 开发中的插件发起的 TCP 连接。
+    - **1.** 记录正在调试的插件。
+  </Accordion>
+  <Accordion title="启动时：数据库迁移">
+    基于 dify-api 镜像的容器（api、api_websocket、worker、worker_beat）每次启动时都会从 entrypoint.sh 运行 flask upgrade-db（默认 MIGRATION_ENABLED=true）。
+    只有拿到 Redis 锁 db_upgrade_lock（TTL 60 秒，自动续期）的容器执行迁移，其他容器不等待，继续启动。
+    图中以 api 为例展示。
+    plugin_daemon 对其自身数据库（dify_plugin）的迁移未绘制，因为其源码不在本仓库中。
+
+    **T**（触发）表示启动该用例的调用，1、2… 是之后各调用的编号。下表列出相同的调用。
+
+    <Frame caption="启动时：数据库迁移">
+      ![启动时：数据库迁移](/images/self-host/docker-compose-startup-migrate.png)
+    </Frame>
+
+    | # | 从 → 到 | 调用 | 端口 |
+    |---|---|---|---|
+    | T | `api` → `db_postgres` | 状态变化（触发） | 5432 |
+
+    - **T.** 每次启动运行一次迁移。
+  </Accordion>
+</AccordionGroup>
