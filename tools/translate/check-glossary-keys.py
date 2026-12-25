@@ -90,10 +90,13 @@ def resolves(data: dict, parts: list[str]) -> bool:
     of the path does not count: the cited key must itself exist."""
     node = data
     for i, part in enumerate(parts):
-        if isinstance(node, dict) and part in node:
-            node = node[part]
-            continue
-        return isinstance(node, dict) and ".".join(parts[i:]) in node
+        if not isinstance(node, dict):
+            return False
+        if ".".join(parts[i:]) in node:
+            return True
+        if part not in node:
+            return False
+        node = node[part]
     return True
 
 

@@ -15,6 +15,12 @@ class ResolvesTest(unittest.TestCase):
         self.assertTrue(gk.resolves({"menus.apps": "Studio"}, ["menus", "apps"]))
         self.assertTrue(gk.resolves({"menus": {"apps": "Studio"}}, ["menus", "apps"]))
 
+    def test_flat_key_with_existing_prefix(self):
+        for prefix in ("Menu", {"settings": "Settings"}):
+            with self.subTest(prefix=prefix):
+                data = {"menus": prefix, "menus.apps": "Studio"}
+                self.assertTrue(gk.resolves(data, ["menus", "apps"]))
+
     def test_a_descendant_does_not_count(self):
         self.assertFalse(gk.resolves({"menus.apps.title": "Studio"}, ["menus", "apps"]))
 
