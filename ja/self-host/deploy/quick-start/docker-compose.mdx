@@ -184,6 +184,10 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
         ```
 
     4. 更新後の比較用に、`docker compose config` の出力を保存します。出力にはシークレットが含まれるため、非公開で保管してください。
+
+    <Warning>
+      起動時のデータベースマイグレーションは前方向にのみ実行されます（デフォルトで `MIGRATION_ENABLED=true`）。新しいリリースが起動してデータベースを移行した後は、イメージだけを古いリリースに切り戻すロールバックはサポートされません。ロールバックするには、このバックアップからアップグレード前のデータベースと永続データを復元する必要があります。
+    </Warning>
   </Step>
   <Step title="新しいリリースへの更新">
     ローカルの `.env` ファイルと `docker/volumes/` 内のデータは Git の追跡対象外のため、リリースをチェックアウトしてもそのまま残ります。`docker-compose.yaml` などの追跡対象ファイルを編集している場合は、先にその変更を stash してください。リポジトリのルートで次のコマンドを実行します：
@@ -218,3 +222,24 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
     常駐サービスに `Up` または `healthy`、`init_permissions` に `Exited (0)` と表示されていれば正常です。その後、Dify を開き、カスタマイズした設定を使う機能を試してください。
   </Step>
 </Steps>
+
+### ロールバック
+
+アップグレード後に以前のリリースへ戻すには、アップグレード前に取得したバックアップを復元します：
+
+1. `dify/docker` でデプロイを停止します：
+
+   ```bash
+   docker compose stop
+   ```
+
+2. 以前のリリースタグをチェックアウトし、バックアップした `.env` ファイル、Compose ファイル、`docker compose config` の設定を復元します。
+3. アップグレード前のデータベースと永続データ（`docker/volumes/`、使用中の外部データベース、`local_sandbox` の名前付きボリュームを含む）を復元し、データベーススキーマとデータを以前のリリースと一致させます。
+4. 以前のリリースを起動し、すべてのサービスを確認します：
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+`api` コンテナが正常、または `/health` が `200` を返すだけでは、ロールバックが成功したとは確認できません。`api_websocket` や `worker_beat` などのサービスも起動時にマイグレーションを実行するため、データベースが新しいリリースで移行済みの場合、`Can't locate revision identified by '...'` というエラーで再起動を繰り返すことがあります。`docker compose ps --all` で各サービスの状態を確認し、`docker compose logs api worker worker_beat api_websocket` でログを確認してください。

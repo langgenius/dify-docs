@@ -184,6 +184,10 @@ docker compose version
         ```
 
     4. 保存 `docker compose config` 的输出，用于更新后对比。输出包含密钥，需妥善保管。
+
+    <Warning>
+      启动时的数据库迁移只会向前执行（默认 `MIGRATION_ENABLED=true`）。新版本启动并完成数据库迁移后，不支持仅将镜像切换回旧版本来回滚。回滚必须从本次备份中恢复升级前的数据库和持久化数据。
+    </Warning>
   </Step>
   <Step title="更新到新版本">
     Git 不跟踪本地 `.env` 文件和 `docker/volumes/` 中的数据，因此检出新版本后，它们仍保留在原处。如果修改过 `docker-compose.yaml` 等 Git 跟踪的文件，先暂存这些修改。在仓库根目录运行：
@@ -218,3 +222,24 @@ docker compose version
     持续运行的服务应显示 `Up` 或 `healthy`，`init_permissions` 应显示 `Exited (0)`。然后打开 Dify，试用依赖自定义设置的功能。
   </Step>
 </Steps>
+
+### 回滚
+
+升级后如需回到之前的版本，请使用升级前创建的备份进行恢复：
+
+1. 在 `dify/docker` 中停止部署：
+
+   ```bash
+   docker compose stop
+   ```
+
+2. 检出之前的版本标签，并恢复备份的 `.env` 文件、Compose 文件和 `docker compose config` 配置。
+3. 恢复升级前的数据库和持久化数据，包括 `docker/volumes/`、所用的外部数据库以及 `local_sandbox` 的命名卷，使数据库结构和数据与之前的版本一致。
+4. 启动之前的版本，并检查所有服务：
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+`api` 容器显示健康或 `/health` 返回 `200`，并不能说明回滚成功。`api_websocket` 和 `worker_beat` 等服务在启动时同样会执行数据库迁移；如果数据库已被更新版本迁移过，这些服务可能会因 `Can't locate revision identified by '...'` 错误而反复重启。请在 `docker compose ps --all` 中检查它们的状态，并使用 `docker compose logs api worker worker_beat api_websocket` 查看日志。
