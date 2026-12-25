@@ -102,7 +102,12 @@ For workflow-backed runs (Workflow and Chatflow apps), a dropped connection isn'
 
 Add `include_state_snapshot=true` to first replay the status of nodes that already ran, and `continue_on_pause=true` to keep one stream open across pauses for Human Input or external agents. Set them together: with `continue_on_pause=true` alone, the stream doesn't close when the run finishes.
 
-After 5 minutes with no events other than pings, a stream closes without a final event. If the run hasn't finished by then, reconnect. After reconnecting to a still-running workflow, confirm completion with [Get Workflow Run Detail](/en/api-reference/workflow-runs/get-workflow-run-detail) rather than relying on the reconnected stream's final event alone.
+A reconnected stream shares the 5-minute idle timeout. Pings keep an active run open, except in two cases where they don't reset the timeout and the stream closes without a final event:
+
+- **`continue_on_pause=true`**: The run stays paused for Human Input or an external agent for 5 minutes.
+- **`include_state_snapshot=true`**: 5 minutes pass without a new workflow event, such as during a long-running node.
+
+If the stream closes without a final event, reconnect to keep following the run, or check its outcome with [Get Workflow Run Detail](/en/api-reference/workflow-runs/get-workflow-run-detail). After reconnecting to a still-running workflow, confirm completion with that endpoint rather than relying on the reconnected stream's final event alone.
 
 For a Chatflow, the reconnected stream may not carry the whole answer: a run that already finished returns only `workflow_finished`, and text streamed while you were disconnected can be missing. Once the run finishes, read the full answer with [List Conversation Messages](/en/api-reference/conversations/list-conversation-messages), using the `conversation_id` from the first response and matching its `message_id`.
 
@@ -111,3 +116,13 @@ Other replies have no resume endpoint: if the connection drops mid-reply, issue 
 ## Keep the Connection Alive
 
 Set your client's read timeout comfortably above the 10-second `ping` interval so idle stretches between events don't kill the connection. The pings themselves need no handling beyond being skipped.
+
+Initial Workflow and Chatflow streams have a 5-minute idle timeout that resets whenever any event arrives, including `ping` frames. Because active runs emit a `ping` roughly every 10 seconds, a healthy run stays open past 5 minutes.
+
+The timeout fires only when nothing arrives for 5 minutes—for example, when a run waits in a queue without starting or execution stops unexpectedly. The HTTP `200` stream then closes cleanly with no `workflow_finished` or `error` event.
+
+Treat a stream that ends without a final event as incomplete. If you already received a `workflow_run_id`, check the run's status with [Get Workflow Run Detail](/en/api-reference/workflow-runs/get-workflow-run-detail) or call [Stream Workflow Events](/en/api-reference/workflow-runs/stream-workflow-events) to reconnect.
+
+Reconnected streams with `continue_on_pause=true` or `include_state_snapshot=true` can still time out after 5 minutes while `ping` frames continue. See [Reconnect and Resume](#reconnect-and-resume) for when pings stop resetting the timeout.
+
+Chatbot, Legacy Agent, Agent, and Text Generator streams don't have this 5-minute idle timeout.

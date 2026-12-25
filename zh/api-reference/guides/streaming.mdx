@@ -104,7 +104,12 @@ Agent 应用在收尾时会额外返回一个重复完整回答的 `message` 事
 
 加上 `include_state_snapshot=true` 可先重放已执行节点的状态；加上 `continue_on_pause=true`，遇到人工介入或外部 Agent 导致的暂停时，同一个流也会保持打开。这两个参数应一起设置：只设 `continue_on_pause=true` 时，运行结束后流也不会关闭。
 
-连续 5 分钟除 `ping` 外没有其他事件时，事件流会关闭，且不发送结束事件。如果此时运行尚未结束，请重新连接。重连到仍在运行的工作流后，用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 确认运行已完成，不要只依赖重连后事件流的最后一个事件。
+重连后的事件流同样适用 5 分钟空闲超时。运行期间，`ping` 会保持连接不断开；以下两种情况下，`ping` 不会重置超时计时，流也会直接关闭且不发送结束事件：
+
+- **`continue_on_pause=true`**：运行因人工介入或外部 Agent 暂停，且等待时间达到 5 分钟。
+- **`include_state_snapshot=true`**：连续 5 分钟没有新的工作流事件，例如单个节点执行时间超过 5 分钟。
+
+流未收到结束事件就关闭时，重新连接即可继续接收事件，或调用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 查看结果。重连到仍在运行的工作流后，用该接口确认运行已完成，不要只依赖重连后事件流的结束事件。
 
 Chatflow 应用重连后的事件流未必包含完整回答：已结束的运行只返回 `workflow_finished`，断开期间流式发送的文本也可能缺失。运行结束后，通过 [获取会话历史消息](/zh/api-reference/conversations/list-conversation-messages) 读取完整回答：传入首次响应中的 `conversation_id`，再按该响应中的 `message_id` 找到对应的消息。
 
@@ -113,3 +118,13 @@ Chatflow 应用重连后的事件流未必包含完整回答：已结束的运�
 ## 保持连接
 
 `ping` 的间隔为 10 秒，客户端的读取超时应设得明显长于这个间隔，这样事件之间空闲时，连接也不会断开。`ping` 本身无需处理，跳过即可。
+
+Workflow 和 Chatflow 应用的首次执行流设有 5 分钟空闲超时，收到任何事件（包括 `ping` 帧）都会重置计时。正常运行期间，服务端约每 10 秒发送一次 `ping`，因此运行时间超过 5 分钟也不会断开。
+
+只有在连续 5 分钟收不到任何事件时才会触发超时，例如任务在队列中一直未启动，或执行意外中断。此时 HTTP `200` 事件流会正常关闭，不会发送 `workflow_finished` 或 `error` 事件。
+
+没有收到结束事件就关闭的流，应视为运行未完成。如果此前已收到 `workflow_run_id`，可调用 [获取工作流执行情况](/zh/api-reference/workflow-runs/get-workflow-run-detail) 查询运行状态，或调用 [流式获取工作流事件](/zh/api-reference/workflow-runs/stream-workflow-events) 重新连接。
+
+携带 `continue_on_pause=true` 或 `include_state_snapshot=true` 的重连流，即使仍在收到 `ping` 帧，也可能在 5 分钟后超时关闭。具体触发条件详见 [重连与恢复](#重连与恢复)。
+
+聊天助手、旧版 Agent、Agent 和文本生成应用的流式响应没有这一 5 分钟空闲超时。
