@@ -61,6 +61,7 @@ Run Phase 1 and Phase 2 in parallel: dispatch one subagent per phase. If subagen
    - Type definitions (data shape)
    - Default values and validation rules
    - **Permission-gated behavior (RBAC/ACL):** the effective gate is here — read the capability map (`web/utils/permission.ts`: `getAppACLCapabilities` / `getDatasetACLCapabilities`) and the UI that consumes it (e.g. a `canEdit` → read-only hook), and confirm it in a test environment. A backend `@rbac_permission_required` decorator can be looser than the frontend and never fire, so treat it as a lower bound. Permission labels for docs: `web/i18n/locales/{en-US,zh-Hans,ja-JP}/permission-keys.json` (`web/i18n/{en-US,zh-Hans,ja-JP}/` on the 1.17.x lines).
+   - **Live UI check:** for new or changed UI interactions, verify the live flow in a local or shared test environment when available rather than relying on code reading alone; note when no test environment was available.
 5. Trace the API surface: how the feature's output reaches the API response. Check controllers, response converters, and serialization (all in dify).
 6. **Coverage gate — account for every surface before concluding.** What users experience is the composition of backend + frontend + configuration; a conclusion read off a single surface is not a finding. A backend permission decorator can be looser than the frontend gate and never fire; a frontend option can be dead without its backend flag; a shipped default can disable the code path you just read. For each surface — backend, frontend UI, i18n labels, feature flags / env defaults, API, plugin SDK (plugin-facing features only) — record the files read, or `N/A` plus why that surface cannot affect this feature. Carry the filled table into the Phase 3 summary.
 7. Produce a summary of:
@@ -112,7 +113,7 @@ For each relevant issue or discussion, read the body and top comments to underst
 
 ### Phase 3: Synthesize
 
-Combine both phases into a structured research record. It is research output, not the drafter's brief: at S3, in the drafter modes, the pipeline writes the summary the drafter gets from this record, in the shape `dify-docs-write/references/research-summary.md` gives.
+Combine both phases into a structured research record. It is research output, not the drafter's brief: after S4 alignment, the pipeline writes the drafter's summary from this record in the shape `dify-docs-write/references/research-summary.md` gives.
 
 ```
 ## Feature: [Name]
@@ -148,7 +149,7 @@ Combine both phases into a structured research record. It is research output, no
 - [What to explicitly omit and why (bugs, unreleased features, UI-discoverable mechanics)]
 ```
 
-Present the record to the user and STOP before writing until they confirm the scope. Under `dify-docs-write`, the pipeline's S4 stop is this review: the record feeds the scope report shown there.
+Standalone: present the record to the user and STOP before writing until they confirm the scope. Under `dify-docs-write`, carry the record into S3 to build the S4 pre-write alignment brief, and stop at S4.
 
 ## Important
 

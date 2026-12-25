@@ -13,7 +13,7 @@ Not an entry point — run under `dify-docs-write`; the procedure below implemen
 
 ## Procedure (S2 → S5)
 
-Work through in order. **Every variable goes through the trace, explanation, task-analysis, report, and description steps without exception** — do not skip a variable because it seems "obvious".
+Work through in order. **Every variable goes through the trace, explanation, pre-write alignment, report, and description steps without exception** — do not skip a variable because it seems "obvious".
 
 ### Step 1 (S2): Trace each variable in the codebase
 
@@ -41,11 +41,11 @@ When the default points at something that lives in a specific account or network
 
 ### Step 3 (S3): Find the operator's task
 
-For every variable a change adds or alters, run the pipeline's task analysis at the depth that change sets. The operator arrives with a goal rather than a variable name, so the lead text and rows must answer what the goal needs: prerequisites, which file a setting takes effect in, how to confirm it works. For a single variable the walk is usually short: Step 2 already covers what breaks when it is unset, blank, or wrong, which leaves what to set up first and how to confirm it took effect. A group that sets up something new, such as a runtime backend or an exporter, needs the whole walk.
+For every variable a change adds or alters, run the pipeline's S3 pre-write alignment (`task-analysis.md`). The operator arrives with a goal rather than a variable name, so the lead text and rows must answer what the goal needs: prerequisites, which file a setting takes effect in, how to confirm it works. For a single variable the walk is usually short: Step 2 already covers what breaks when it is unset, blank, or wrong, which leaves what to set up first and how to confirm it took effect. A group that sets up something new, such as a runtime backend or an exporter, needs the whole walk.
 
 ### Step 4 (S4 contribution): Report
 
-The S4 scope report presents: the plain-language explanations, the task analysis, and the pinned ref. The pipeline's S4 gate applies.
+The S4 alignment brief presents the plain-language explanations, the pre-write alignment, and the pinned ref. The pipeline's S4 stop applies.
 
 ### Step 5 (S5): Write the user-facing description
 

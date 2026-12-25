@@ -314,7 +314,7 @@ Format:
 
 ```mdx
 <Info>
-Configure at least one model provider in **System Settings** > **Model Providers** before using LLM nodes.
+Configure at least one model provider in **Integrations** > **Model Provider** before using LLM nodes.
 </Info>
 ```
 
@@ -411,7 +411,7 @@ Use for showing multiple code variants of the same operation:
 | Element type | Format | Example |
 |:-------------|:-------|:--------|
 | Buttons | Bold | `**Save and Authorize**` |
-| Menu paths | Bold with arrow | `**System Settings** > **Model Providers**` |
+| Menu paths | Bold with arrow | `**Integrations** > **Model Provider**` |
 | Tab/section names | Bold | `**Quick Settings**` |
 | Field names | Bold | `**Temperature**` |
 | Status indicators | Inline code | `` `Edited` ``, `` `Healthy` `` |
@@ -433,7 +433,7 @@ Use for showing multiple code variants of the same operation:
 
 - **Em dashes**: No spaces around em dashes. Write `word—word`, not `word — word`.
 - **En dashes**: No spaces around en dashes in ranges. Write `2–4`, not `2 – 4`.
-- **Choosing marks**: Choose each mark for what the sentence does: a colon announces what follows (a list, an example, the point), a semicolon joins two closely tied clauses that could each stand alone, an em dash sets off an aside or a turn, parentheses hold a side detail, and a period ends the thought. Then look across the page: when one mark keeps recurring, check whether some of those sentences want a different mark or none, and keep every mark that fits. Repeated structure keeps one mark, such as the colon after each bold label in a list.
+- **Choosing marks**: Keep em dashes (`—`) and mid-sentence colons (`:`) occasional in running prose rather than default connectors. Prefer periods to split separate ideas, commas for short clauses, and parentheses for side details; reserve colons mainly for introducing lists, examples, or bold list labels, and em dashes for rare emphatic turns. Scan the finished page so no single mark dominates adjacent sentences.
 
 ---
 
@@ -463,6 +463,5 @@ Before submitting, verify:
 - [ ] Image filenames use kebab-case, are descriptive, and contain no default tool names
 - [ ] Comparison images (two or more shown together) each have a caption
 - [ ] No double blank lines
-- [ ] Em dashes and en dashes have no surrounding spaces
-- [ ] Each punctuation mark fits its sentence, and no mark recurs where another would fit better
+- [ ] Em dashes (`—`) and mid-sentence colons (`:`) stay occasional in running prose; em and en dashes have no surrounding spaces
 - [ ] Dollar signs in prose are escaped as `\$` (not needed inside code)
