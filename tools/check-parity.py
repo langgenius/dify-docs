@@ -273,7 +273,7 @@ def main() -> int:
         found = set()
         for lang in LANGS:
             for p in (REPO / lang).rglob("*.md*"):
-                en = to_en(str(p.relative_to(REPO)))
+                en = to_en(p.relative_to(REPO).as_posix())
                 if en and p.suffix in (".mdx", ".md"):
                     found.add(en)
         pages = sorted(found)
@@ -283,7 +283,7 @@ def main() -> int:
             given = Path(raw)
             full = (given if given.is_absolute() else REPO / given).resolve()
             try:
-                rel = str(full.relative_to(REPO))
+                rel = full.relative_to(REPO).as_posix()
             except ValueError:
                 rel = ""
             en = to_en(rel)
