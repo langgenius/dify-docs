@@ -416,7 +416,7 @@ def check_internal_links():
 
             # Same-page anchor: validate against the source file's anchors
             if cls == "anchor":
-                anchor = url.lstrip("#").split("?")[0]
+                anchor = urllib.parse.unquote(url.lstrip("#").split("?")[0])
                 if not anchor:
                     continue
                 anchor_total += 1
@@ -446,7 +446,7 @@ def check_internal_links():
 
             # If the URL has an anchor, validate it against the resolved file
             if "#" in url:
-                anchor = url.split("#", 1)[1].split("?")[0]
+                anchor = urllib.parse.unquote(url.split("#", 1)[1].split("?")[0])
                 if not anchor:
                     continue
                 if anchor_check_skipped(url, resolved):

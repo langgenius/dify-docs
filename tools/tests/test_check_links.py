@@ -94,6 +94,30 @@ class InternalLinkTest(unittest.TestCase):
                 self.assertEqual(target, index)
                 self.assertFalse(check_links.anchor_check_skipped(url, target))
 
+    def test_percent_encoded_anchors(self):
+        from unittest import mock
+        from urllib.parse import quote
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            (root / "zh").mkdir()
+            page = root / "zh" / "guide.mdx"
+            heading = "使用与维护"
+            fragment = quote(heading)
+            page.write_text(
+                f"## {heading}\n[here](#{fragment})\n[other](/zh/other#{fragment})\n",
+                encoding="utf-8",
+            )
+            (root / "zh" / "other.mdx").write_text(f"## {heading}\n", encoding="utf-8")
+            with (
+                mock.patch.object(check_links, "REPO_ROOT", root),
+                mock.patch.object(check_links, "check_docs_json", return_value=[]),
+                mock.patch("builtins.print"),
+            ):
+                self.assertEqual(check_links.check_internal_links(), 0)
+                page.write_text(f"[missing](#{fragment}-missing)\n", encoding="utf-8")
+                self.assertEqual(check_links.check_internal_links(), 1)
+
     def test_missing_anchor_is_still_reported(self):
         with tempfile.TemporaryDirectory() as d:
             page = Path(d) / "page.mdx"
