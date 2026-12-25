@@ -358,7 +358,12 @@ def check_docs_json() -> list[tuple[str, str]]:
                 # Group with pages
                 group_name = item.get("group", "(unnamed)")
                 sub_pages = item.get("pages", [])
-                check_pages(sub_pages, f"{context}{group_name} > ")
+                group_context = f"{context}{group_name} > "
+                if item.get("root"):
+                    check_pages([item["root"]], group_context)
+                # OpenAPI groups list operations such as POST /chat-messages.
+                if not item.get("openapi"):
+                    check_pages(sub_pages, group_context)
 
     # favicon and logo take a path or a {light, dark} object; logo.href is a link.
     site_assets = []
@@ -380,6 +385,14 @@ def check_docs_json() -> list[tuple[str, str]]:
     if languages:
         for lang in languages:
             lang_code = lang.get("language", "?")
+            for product in lang.get("products", []):
+                for tab in product.get("tabs", []):
+                    context = f"[{lang_code}/{product.get('product', '?')}/{tab.get('tab', '?')}] "
+                    check_pages(tab.get("pages", []), context)
+                    for item in tab.get("menu", []):
+                        menu_context = f"{context}{item.get('item', '?')} > "
+                        check_pages(item.get("pages", []), menu_context)
+                        check_pages(item.get("groups", []), menu_context)
             for version in lang.get("versions", []):
                 ver_name = version.get("version", "?")
                 for dropdown in version.get("dropdowns", []):
