@@ -43,22 +43,25 @@ def check_example(example, schema, spec, where, f, path=""):
         props = schema["properties"]
         addl = schema.get("additionalProperties", True)
         for k, v in example.items():
+            key_path = f"{path}.{k}" if path else k
             if k not in props:
                 if addl is False or isinstance(addl, dict) is False and addl is not True:
-                    issues[f].append(f"{where}: example key `{k}{path}` not in schema properties")
+                    issues[f].append(f"{where}: example key `{key_path}` not in schema properties")
                 elif addl is True and not isinstance(schema.get("additionalProperties"), dict):
-                    issues[f].append(f"{where}: example key `{k}{path}` undeclared in schema")
+                    issues[f].append(f"{where}: example key `{key_path}` undeclared in schema")
             else:
-                check_example(v, props[k], spec, where, f, path=f".{k}")
+                check_example(v, props[k], spec, where, f, path=key_path)
         for r in schema.get("required", []):
             if r not in example:
-                issues[f].append(f"{where}: required key `{r}` missing from example{path or ''}")
+                location = f" at {path}" if path else ""
+                issues[f].append(f"{where}: required key `{r}` missing from example{location}")
     elif isinstance(example, list) and "items" in schema:
         for i, item in enumerate(example[:5]):
-            check_example(item, schema["items"], spec, where, f, path=f"[{i}]")
+            check_example(item, schema["items"], spec, where, f, path=f"{path}[{i}]")
     elif "enum" in schema and example is not None:
         if example not in schema["enum"]:
-            issues[f].append(f"{where}: example value {example!r}{path} not in enum {schema['enum']}")
+            location = f" at {path}" if path else ""
+            issues[f].append(f"{where}: example value {example!r}{location} not in enum {schema['enum']}")
 
 
 def iter_examples(media):
