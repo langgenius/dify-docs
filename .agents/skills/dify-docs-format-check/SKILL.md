@@ -40,8 +40,8 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by li
 3. **Run the linter for each path group and paste its output verbatim** into your report:
 
    ```bash
-   python3 .claude/skills/dify-docs-format-check/check-format-en.py <en files...>
-   python3 .claude/skills/dify-docs-format-check/check-format-cjk.py <zh and ja files...>
+   python3 .agents/skills/dify-docs-format-check/check-format-en.py <en files...>
+   python3 .agents/skills/dify-docs-format-check/check-format-cjk.py <zh and ja files...>
    ```
 
    Success signal: each run prints one block per file and ends with `Total violations: {n}`; exit code is 0 when n = 0, 1 otherwise. A file passed to the wrong script is skipped with a stderr note (`skip (non-en)` / `skip (non-zh/ja)`); `check-format-cjk.py` selects the zh or ja rule set from the file path.
@@ -49,7 +49,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by li
    Then check permission statements and UI terms, passing every page in scope whatever its language, Enterprise pages included by their paths in that repository:
 
    ```bash
-   python3 .claude/skills/dify-docs-format-check/check-statements.py <changed pages...>
+   python3 .agents/skills/dify-docs-format-check/check-statements.py <changed pages...>
    ```
 
    Success signal: the run ends with `Total errors: {n}, warnings: {m}`; exit code is 0 when n = 0. Errors are "Who can do this?" blocks that break the style guide's Permission Requirements (`WC-markup`, `WC-label`, `WC-icon`, `WC-shape`); report them as findings to fix before the page ships. Warnings are permission requirements still in an old form (`WC-convert`) and terms such as "navigate to" (`T-term`). A warning on text this round wrote or rewrote is this round's to fix; warnings elsewhere are the page's standing debt: report them with the other pre-existing findings. When a flagged statement belongs outside a block by the style guide's rules, such as a troubleshooting entry, propose `{/* statements: ignore */}` on the line above it in your report rather than adding it. Enterprise folders before 3.13.x are skipped. With `--summary`, the run also lists pages whose permission statements are flagged in some languages but not their twins, which usually means a translation kept an old form the others dropped, or the reverse.
@@ -81,7 +81,7 @@ Read-only audit of documentation formatting. Mechanical rules are enforced by li
    - `CJK-cross-lang-link`: `/en/...` links are flagged everywhere except on the disclaimer line, which is allowed to point at the English source.
    - `CJK-latin-spacing`: on lines with an even number of `**` markers, the script skips every complete bold span, not only UI labels. Manually check each bold span with CJK and Latin/digit adjacency: a literal UI label preserves the product's spacing; emphasized prose needs the normal space. Lines with an odd number of `**` markers remain fully checked after code and URLs are stripped. Non-bold quoted labels are not exempt.
 
-   When changing the CJK checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_cjk.py`. The regression suite must end with `OK` and exit 0. When changing the English checker, run `python3 .claude/skills/dify-docs-format-check/test_check_format_en.py`. The regression suite must end with `OK` and exit 0. When changing the statements checker, run `python3 .claude/skills/dify-docs-format-check/test_check_statements.py`, which must end the same way.
+   When changing the CJK checker, run `python3 .agents/skills/dify-docs-format-check/test_check_format_cjk.py`. The regression suite must end with `OK` and exit 0. When changing the English checker, run `python3 .agents/skills/dify-docs-format-check/test_check_format_en.py`. The regression suite must end with `OK` and exit 0. When changing the statements checker, run `python3 .agents/skills/dify-docs-format-check/test_check_statements.py`, which must end the same way.
 
 4. **Judgment review — `en/` files.** Digest of `writing-guides/formatting-guide.md` (section names in parentheses; the guide wins on conflict). Read each file and check:
 

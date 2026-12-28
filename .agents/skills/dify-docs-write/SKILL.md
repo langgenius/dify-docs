@@ -38,7 +38,7 @@ Read now: `writing-guides/style-guide.md`; the pack's reader and vocabulary sect
 
 Read now: `writing-guides/index.md` § "Syncing the Dify codebase safely"; the pack's procedures labeled S2 and S3; `references/task-analysis.md`.
 
-For a feature in no release, run `.claude/skills/dify-docs-new-feature/SKILL.md`, which layers its additions on these stages.
+For a feature in no release, run `.agents/skills/dify-docs-new-feature/SKILL.md`, which layers its additions on these stages.
 
 **S1–S2 (Verify against shipped reality).** Pin the code ref first (for a pre-release feature, the development branch the user names) and verify every claim there. Existing docs go stale, so a rewrite re-checks everything it keeps. Code presence is not a working feature either. Confirm behavior by testing it or tracing it in code from input to what the user sees, including every field read along the way. For new or changed UI interactions, test in a live or local environment when available rather than relying on code reading alone. Anything inferred short of a full trace or live test, or whose source you cannot reach, stays off the page and is marked `UNVERIFIED` in the alignment brief and PR description. Claims about every case ("only", exhaustive lists) require reading the code that enumerates them; advice ("raise it when…") requires tracing the outcome and any other limits on its path.
 

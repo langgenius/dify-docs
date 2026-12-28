@@ -1,4 +1,4 @@
-"""Tests for verify-env-docs.py: run with `python3 .claude/skills/dify-docs-env-vars/test_verify_env_docs.py`."""
+"""Tests for verify-env-docs.py: run with `python3 .agents/skills/dify-docs-env-vars/test_verify_env_docs.py`."""
 
 import contextlib
 import io

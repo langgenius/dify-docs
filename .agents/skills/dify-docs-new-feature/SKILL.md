@@ -5,7 +5,7 @@ description: Additions to the dify-docs-write pipeline for documenting a feature
 
 # Documenting an Unreleased Feature
 
-An unreleased feature is documented while its spec, design, and code disagree with each other and its scope still moves. Run the pipeline in `.claude/skills/dify-docs-write/SKILL.md` with the additions below layered onto its stages. This skill only adds or, where marked, modifies: the pipeline's stages and gates all apply. For a change to a feature that has already shipped, run the pipeline alone.
+An unreleased feature is documented while its spec, design, and code disagree with each other and its scope still moves. Run the pipeline in `.agents/skills/dify-docs-write/SKILL.md` with the additions below layered onto its stages. This skill only adds or, where marked, modifies: the pipeline's stages and gates all apply. For a change to a feature that has already shipped, run the pipeline alone.
 
 **Reading:** this file fully, then the pipeline skill, which names each stage's reading.
 
