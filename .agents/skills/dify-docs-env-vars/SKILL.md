@@ -67,7 +67,7 @@ Edit `en/self-host/deploy/configuration/environments.mdx` following [Document St
 The canonical command scans the root template and the `envs/` tree together; a run that leaves out either one under-scans and reports false "extra in docs" results:
 
 ```bash
-python3 .claude/skills/dify-docs-env-vars/verify-env-docs.py \
+python3 .agents/skills/dify-docs-env-vars/verify-env-docs.py \
   --env-example <path-to-dify-repo>/docker/.env.example \
   --env-example <path-to-dify-repo>/docker/envs \
   --compose <path-to-dify-repo>/docker \
@@ -80,7 +80,7 @@ python3 .claude/skills/dify-docs-env-vars/verify-env-docs.py \
 
 Before its checks, the script prints two notes that the [Source of Truth](#source-of-truth) table acts on: how many documented variables no env file gives a default, and which documented variables are container mappings.
 
-Output contract: on a fully clean doc the last line is `ALL CHECKS PASSED — documentation matches .env.example` and the script exits 0; otherwise it prints `TOTAL ISSUES: <n>` with per-category counts and exits 1. After changing the script, run `python3 .claude/skills/dify-docs-env-vars/test_verify_env_docs.py`; it must end with `OK`.
+Output contract: on a fully clean doc the last line is `ALL CHECKS PASSED — documentation matches .env.example` and the script exits 0; otherwise it prints `TOTAL ISSUES: <n>` with per-category counts and exits 1. After changing the script, run `python3 .agents/skills/dify-docs-env-vars/test_verify_env_docs.py`; it must end with `OK`.
 
 **Cadence.** The full command above is the baseline audit. A release pass runs `--compare-rev`, which diffs every env file between two refs, commented lines included, plus the compose references, so a clean baseline stays clean incrementally. A line commented out or uncommented between the refs shows under `DEFAULT CHANGED`, because it moves the default between the env files and the application. So does a value that changed on a commented line or in an optional template. Such a value is marked `commented` or `template`, and the line ends with a note: the line sets nothing, so trace the application default by hand before changing the row. A value that only moves between a commented line and a template is not reported. A variable listed under `REMOVED` with `(now only a container mapping)` keeps its row, which then names the variable it copies from. Re-run the full command whenever this script, the ignore list's location, or the env-file layout changes, and after any pass that touched more than a handful of variables; it must end on `ALL CHECKS PASSED` or every remaining line must be accounted for in the ignore list. Run it against the `zh` and `ja` pages too — the parser understands `默认值：`, `デフォルト値：` and `（空）`, so their counts are as meaningful as English's.
 

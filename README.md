@@ -27,7 +27,7 @@ dify-docs/
 ├── zh/              # Chinese translations (submitted with each change)
 ├── ja/              # Japanese translations (submitted with each change)
 ├── writing-guides/  # Style guide, formatting guide, glossary
-├── .claude/skills/  # Claude Code documentation skills
+├── .agents/skills/  # Agent documentation skills
 ├── tools/translate/ # Translation rules and utilities
 ├── docs.json        # Navigation structure
 ```
@@ -97,7 +97,7 @@ We maintain a formatting guide in [`writing-guides/formatting-guide.md`](writing
 
 ### AI-Assisted Contributing
 
-This repository includes Claude Code skills in `.claude/skills/` that provide writing assistance for different documentation types. If you use Claude Code, these skills are available automatically after cloning.
+This repository includes agent skills in `.agents/skills/` (with a `.claude/skills` compatibility symlink for Claude Code) that provide writing assistance for different documentation types. Compatible agents discover these skills automatically after cloning.
 
 ### Guidelines
 

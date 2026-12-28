@@ -428,7 +428,7 @@ def check_links(lines: list[str]) -> list[Violation]:
 
 # ---------- environment variables (self-host user guides) ----------
 #
-# Source: the user-guide rule pack (.claude/skills/dify-docs-guides/SKILL.md,
+# Source: the user-guide rule pack (.agents/skills/dify-docs-guides/SKILL.md,
 # Environment Variables in User Guides, rule 5), not the formatting guide. This
 # check flags a unit on an en/self-host/use-dify/ page that names a variable
 # from the reference and has no link to it; what form the link takes is rule

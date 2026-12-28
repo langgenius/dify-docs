@@ -4,7 +4,7 @@ Documentation for Dify, built with Mintlify. English is the source, and every ch
 
 ## Working on the docs
 
-Write or revise any page, spec, or reference through the pipeline in `.claude/skills/dify-docs-write/SKILL.md`, a one-line correction included. It loads the writing guides and the doc-type rule pack at the stages that need them, verifies claims against the codebase at a pinned ref, ships all three languages with their navigation, and checks the work before it is presented. Hosts that do not auto-discover `.claude/skills` load that file explicitly. `writing-guides/index.md` maps tasks to skills and carries the codebase-sync procedure.
+Write or revise any page, spec, or reference through the pipeline in `.agents/skills/dify-docs-write/SKILL.md`, a one-line correction included. It loads the writing guides and the doc-type rule pack at the stages that need them, verifies claims against the codebase at a pinned ref, ships all three languages with their navigation, and checks the work before it is presented. Hosts that do not auto-discover `.agents/skills` (or its `.claude/skills` compatibility symlink) load that file explicitly. `writing-guides/index.md` maps tasks to skills and carries the codebase-sync procedure.
 
 ## Repository rules
 
@@ -16,7 +16,7 @@ Write or revise any page, spec, or reference through the pipeline in `.claude/sk
 en/, zh/, ja/         Documentation content (en is source)
 writing-guides/       Style guide, formatting guide, glossary
 tools/translate/      Translation rules (zh/ja formatting guides, termbase) and utilities
-.claude/skills/       Documentation writing skills (auto-discovered)
+.agents/skills/       Documentation writing skills (auto-discovered; .claude/skills symlinks here)
 docs.json             Navigation structure
 
 ## Development
