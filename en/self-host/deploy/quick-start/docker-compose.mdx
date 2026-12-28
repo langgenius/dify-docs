@@ -165,6 +165,10 @@ Run every Compose command below with the deployment's existing project name and 
 
 <Steps>
   <Step title="Back Up the Deployment">
+    <Warning>
+      Startup migrations only run forward (`MIGRATION_ENABLED=true` by default), so switching back to older images won't undo them. Rolling back after an upgrade requires restoring the pre-upgrade database and persistent data from a backup.
+    </Warning>
+
     1. From `dify/docker`, stop the deployment so the databases aren't writing while you copy their files:
 
         ```bash
@@ -216,3 +220,34 @@ Run every Compose command below with the deployment's existing project name and 
     Long-running services should show `Up` or `healthy`, and `init_permissions` should show `Exited (0)`. Then open Dify and try the features that use your custom settings.
   </Step>
 </Steps>
+
+### Roll Back
+
+1. From `dify/docker`, stop the deployment:
+
+   ```bash
+   docker compose stop
+   ```
+
+2. Check out the previous release tag and restore the backed-up `.env` and Compose files. Compare `docker compose config` against the output you saved before upgrading.
+
+3. Restore the backed-up database and persistent data, including `docker/volumes/`, external databases and storage, and any named volumes such as those for `local_sandbox`.
+
+4. Start the previous release and check container status:
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+   Long-running services should show `Up` or `healthy`, and `init_permissions` should show `Exited (0)`.
+
+5. Check the service logs even if `api` is healthy:
+
+   ```bash
+   docker compose logs api worker worker_beat
+   ```
+
+   If `api_websocket` or `worker_external_agents` appears in `docker compose ps --all`, check its logs too.
+
+   A healthy `api` container or HTTP `200` from `/health` checks only that the `api` process responds. If the database still holds a newer schema, other services can fail startup migrations and restart-loop with `Can't locate revision identified by '...'`. When that happens, stop the stack and restore the pre-upgrade database from step 3.

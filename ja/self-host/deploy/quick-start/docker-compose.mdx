@@ -167,6 +167,10 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
 
 <Steps>
   <Step title="デプロイのバックアップ">
+    <Warning>
+      起動時のマイグレーションは順方向にのみ実行されます（デフォルトは `MIGRATION_ENABLED=true`）。古いイメージに切り戻しても、実行済みのマイグレーションは取り消されません。アップグレード後にロールバックするには、バックアップからアップグレード前のデータベースと永続データを復元する必要があります。
+    </Warning>
+
     1. ファイルのコピー中にデータベースへの書き込みが発生しないよう、`dify/docker` でデプロイを停止します：
 
         ```bash
@@ -218,3 +222,34 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
     常駐サービスに `Up` または `healthy`、`init_permissions` に `Exited (0)` と表示されていれば正常です。その後、Dify を開き、カスタマイズした設定を使う機能を試してください。
   </Step>
 </Steps>
+
+### ロールバック
+
+1. `dify/docker` でサービスを停止します：
+
+   ```bash
+   docker compose stop
+   ```
+
+2. 以前のリリースタグをチェックアウトし、バックアップした `.env` ファイルと Compose ファイルを復元します。`docker compose config` の出力をアップグレード前に保存したコピーと比較します。
+
+3. バックアップしたデータベースと永続データを復元します。対象には `docker/volumes/`、外部のデータベースやストレージ、`local_sandbox` 用の名前付きボリュームなどが含まれます。
+
+4. 以前のリリースを起動し、コンテナの状態を確認します：
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+   常駐サービスに `Up` または `healthy`、`init_permissions` に `Exited (0)` と表示されていれば正常です。
+
+5. `api` が正常に表示されていても、サービスのログを確認します：
+
+   ```bash
+   docker compose logs api worker worker_beat
+   ```
+
+   `docker compose ps --all` の出力に `api_websocket` や `worker_external_agents` があれば、ログも確認します。
+
+   `api` コンテナが正常でも、`/health` が HTTP `200` を返しても、確認できるのは `api` プロセスの応答だけです。データベーススキーマが新しいままだと、他のサービスは起動時のマイグレーションに失敗します。`Can't locate revision identified by '...'` というエラーが出て再起動を繰り返すことがあります。その場合はサービスを停止し、手順 3 に従ってアップグレード前のデータベースを復元してください。

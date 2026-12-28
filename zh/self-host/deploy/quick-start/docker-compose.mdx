@@ -167,6 +167,10 @@ docker compose version
 
 <Steps>
   <Step title="备份部署">
+    <Warning>
+      启动时的数据库迁移只会向前执行（默认 `MIGRATION_ENABLED=true`），切回旧版镜像不会撤销这些迁移。升级后如需回滚，必须从备份中恢复升级前的数据库和持久化数据。
+    </Warning>
+
     1. 在 `dify/docker` 中停止部署，避免复制数据库文件时数据库仍在写入：
 
         ```bash
@@ -218,3 +222,34 @@ docker compose version
     持续运行的服务应显示 `Up` 或 `healthy`，`init_permissions` 应显示 `Exited (0)`。然后打开 Dify，试用依赖自定义设置的功能。
   </Step>
 </Steps>
+
+### 回滚
+
+1. 在 `dify/docker` 中停止部署：
+
+   ```bash
+   docker compose stop
+   ```
+
+2. 检出之前的版本标签，恢复备份的 `.env` 文件和 Compose 文件。将 `docker compose config` 的输出与升级前保存的副本对比。
+
+3. 恢复备份的数据库和持久化数据，包括 `docker/volumes/`、外部数据库和存储，以及 `local_sandbox` 等服务使用的命名卷。
+
+4. 启动之前的版本并检查容器状态：
+
+   ```bash
+   docker compose up -d
+   docker compose ps --all
+   ```
+
+   持续运行的服务应显示 `Up` 或 `healthy`，`init_permissions` 应显示 `Exited (0)`。
+
+5. 即使 `api` 显示健康，也要检查服务日志：
+
+   ```bash
+   docker compose logs api worker worker_beat
+   ```
+
+   如果 `docker compose ps --all` 列出了 `api_websocket` 或 `worker_external_agents`，同样检查它们的日志。
+
+   `api` 容器显示健康或 `/health` 返回 HTTP `200`，只说明 `api` 进程有响应。如果数据库仍是新版本的表结构，其他服务在启动迁移时可能失败，并因 `Can't locate revision identified by '...'` 反复重启。出现这类报错时，先停止部署，再按第 3 步恢复升级前的数据库。
