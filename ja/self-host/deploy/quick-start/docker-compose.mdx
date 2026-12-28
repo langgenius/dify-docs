@@ -167,6 +167,10 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
 
 <Steps>
   <Step title="デプロイのバックアップ">
+    <Warning>
+      起動時のマイグレーションは順方向にのみ実行されます（デフォルトは `MIGRATION_ENABLED=true`）。古いイメージに切り戻しても、実行済みのマイグレーションは取り消されません。アップグレード後にロールバックするには、バックアップからアップグレード前のデータベースと永続データを復元する必要があります。
+    </Warning>
+
     1. ファイルのコピー中にデータベースへの書き込みが発生しないよう、`dify/docker` でデプロイを停止します：
 
         ```bash
@@ -184,10 +188,6 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
         ```
 
     4. 更新後の比較用に、`docker compose config` の出力を保存します。出力にはシークレットが含まれるため、非公開で保管してください。
-
-    <Warning>
-      起動時のデータベースマイグレーションは前方向にのみ実行されます（デフォルトで `MIGRATION_ENABLED=true`）。新しいリリースが起動してデータベースを移行した後は、イメージだけを古いリリースに切り戻すロールバックはサポートされません。ロールバックするには、このバックアップからアップグレード前のデータベースと永続データを復元する必要があります。
-    </Warning>
   </Step>
   <Step title="新しいリリースへの更新">
     ローカルの `.env` ファイルと `docker/volumes/` 内のデータは Git の追跡対象外のため、リリースをチェックアウトしてもそのまま残ります。`docker-compose.yaml` などの追跡対象ファイルを編集している場合は、先にその変更を stash してください。リポジトリのルートで次のコマンドを実行します：
@@ -225,21 +225,31 @@ Dify がすでに稼働している場合は、`docker compose up -d` で新し�
 
 ### ロールバック
 
-アップグレード後に以前のリリースへ戻すには、アップグレード前に取得したバックアップを復元します：
-
-1. `dify/docker` でデプロイを停止します：
+1. `dify/docker` でサービスを停止します：
 
    ```bash
    docker compose stop
    ```
 
-2. 以前のリリースタグをチェックアウトし、バックアップした `.env` ファイル、Compose ファイル、`docker compose config` の設定を復元します。
-3. アップグレード前のデータベースと永続データ（`docker/volumes/`、使用中の外部データベース、`local_sandbox` の名前付きボリュームを含む）を復元し、データベーススキーマとデータを以前のリリースと一致させます。
-4. 以前のリリースを起動し、すべてのサービスを確認します：
+2. 以前のリリースタグをチェックアウトし、バックアップした `.env` ファイルと Compose ファイルを復元します。`docker compose config` の出力をアップグレード前に保存したコピーと比較します。
+
+3. バックアップしたデータベースと永続データを復元します。対象には `docker/volumes/`、外部のデータベースやストレージ、`local_sandbox` 用の名前付きボリュームなどが含まれます。
+
+4. 以前のリリースを起動し、コンテナの状態を確認します：
 
    ```bash
    docker compose up -d
    docker compose ps --all
    ```
 
-`api` コンテナが正常、または `/health` が `200` を返すだけでは、ロールバックが成功したとは確認できません。`api_websocket` や `worker_beat` などのサービスも起動時にマイグレーションを実行するため、データベースが新しいリリースで移行済みの場合、`Can't locate revision identified by '...'` というエラーで再起動を繰り返すことがあります。`docker compose ps --all` で各サービスの状態を確認し、`docker compose logs api worker worker_beat api_websocket` でログを確認してください。
+   常駐サービスに `Up` または `healthy`、`init_permissions` に `Exited (0)` と表示されていれば正常です。
+
+5. `api` が正常に表示されていても、サービスのログを確認します：
+
+   ```bash
+   docker compose logs api worker worker_beat
+   ```
+
+   `docker compose ps --all` の出力に `api_websocket` や `worker_external_agents` があれば、ログも確認します。
+
+   `api` コンテナが正常でも、`/health` が HTTP `200` を返しても、確認できるのは `api` プロセスの応答だけです。データベーススキーマが新しいままだと、他のサービスは起動時のマイグレーションに失敗します。`Can't locate revision identified by '...'` というエラーが出て再起動を繰り返すことがあります。その場合はサービスを停止し、手順 3 に従ってアップグレード前のデータベースを復元してください。
