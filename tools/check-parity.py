@@ -56,6 +56,14 @@ COMMENT_RE = re.compile(r"^\s*\{/\*.*\*/\}\s*$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 
 
+INLINE_CODE_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
+
+
+def inline_components(line: str) -> list[str]:
+    """Ignore literal tags inside code spans, including placeholders like `<SCHEME>`."""
+    return INLINE_TAG_RE.findall(INLINE_CODE_RE.sub(" ", line))
+
+
 class Section:
     def __init__(self, level: int, title: str = "") -> None:
         self.level = level
@@ -92,7 +100,7 @@ def sections_of(text: str) -> list[Section]:
             cur.anchors.extend(TAG_ID_RE.findall(line))
             if ">" in line:
                 in_tag = False
-                cur.components.extend(INLINE_TAG_RE.findall(line.split(">", 1)[1]))
+                cur.components.extend(inline_components(line.split(">", 1)[1]))
             continue
         if not line.strip():
             in_para = False
@@ -112,7 +120,7 @@ def sections_of(text: str) -> list[Section]:
             if m:
                 out[-1].anchors.append(m.group(1))
             out[-1].anchors.extend(TAG_ID_RE.findall(h.group(2)))
-            out[-1].components.extend(INLINE_TAG_RE.findall(h.group(2)))
+            out[-1].components.extend(inline_components(h.group(2)))
             in_para = False
             continue
         cur.anchors.extend(TAG_ID_RE.findall(line))
@@ -122,7 +130,7 @@ def sections_of(text: str) -> list[Section]:
                 cur.counts["table rows"] += 1
                 cur.counts["table cells"] += len(line.strip().strip("|").split("|"))
                 cur.blocks.append("row")
-            cur.components.extend(INLINE_TAG_RE.findall(line))
+            cur.components.extend(inline_components(line))
             in_para = False
             continue
         if HTML_ROW_RE.search(line) or HTML_CELL_RE.search(line):
@@ -130,19 +138,20 @@ def sections_of(text: str) -> list[Section]:
             cur.counts["table cells"] += len(HTML_CELL_RE.findall(line))
             if HTML_ROW_RE.search(line):
                 cur.blocks.append("row")
-            cur.components.extend(INLINE_TAG_RE.findall(line))
+            cur.components.extend(inline_components(line))
             in_para = False
             continue
         c = COMPONENT_RE.match(line) or HTML_BLOCK_RE.match(line)
         if c:
             cur.components.append(c.group(1))
-            cur.components.extend(INLINE_TAG_RE.findall(line)[1:] if COMPONENT_RE.match(line) else INLINE_TAG_RE.findall(line))
+            tags = inline_components(line)
+            cur.components.extend(tags[1:] if COMPONENT_RE.match(line) else tags)
             cur.blocks.append(c.group(1))
             if ">" not in line:
                 in_tag = True
             in_para = False
             continue
-        cur.components.extend(INLINE_TAG_RE.findall(line))
+        cur.components.extend(inline_components(line))
         if line.lstrip().startswith("<"):
             in_para = False
             continue
