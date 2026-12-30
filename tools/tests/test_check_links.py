@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 _SPEC = importlib.util.spec_from_file_location(
     "check_links", Path(__file__).resolve().parent.parent / "check-links.py"
@@ -158,6 +159,29 @@ class ExternalMediaTest(unittest.TestCase):
             (1, "https://x.com/card.png"), (2, "https://x.com/p.png"),
             (3, "https://x.com/j.png"), (4, "HTTPS://x.com/u.png"),
         ])
+
+
+class ProductNavigationTest(unittest.TestCase):
+    def test_product_pages_and_menu_groups(self):
+        tabs = [
+            {"tab": "Use", "pages": ["missing-page"]},
+            {"tab": "Develop", "menu": [
+                {"item": "SDK", "pages": ["missing-sdk"]},
+                {"item": "API", "groups": [
+                    {"group": "Guides", "root": "missing-root", "pages": ["missing-guide"]},
+                    {"group": "Generated", "openapi": "api.yaml", "pages": ["GET /apps"]},
+                ]},
+            ]},
+        ]
+        lang = {"language": "en", "products": [{"product": "Cloud", "tabs": tabs}]}
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "docs.json"
+            path.write_text(json.dumps({"navigation": {"languages": [lang]}}), encoding="utf-8")
+            with patch.object(check_links, "DOCS_JSON", path), patch.object(check_links, "REPO_ROOT", Path(d)):
+                issues = check_links.check_docs_json()
+        self.assertEqual(len(issues), 4)
+        for page in ("missing-page", "missing-sdk", "missing-root", "missing-guide"):
+            self.assertTrue(any(page in msg for _, msg in issues))
 
 
 class DocsJsonAssetTest(unittest.TestCase):
