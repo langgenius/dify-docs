@@ -3,9 +3,9 @@ title: Loop
 description: Repeat workflow steps across rounds with loop variables, stop conditions, and Variable Assigner
 ---
 
-The **Loop** node repeats a group of steps one round at a time, letting each round build on what the previous round produced. It stops when a termination condition is met, an **Exit Loop** node runs, or the round limit is reached.
+The Loop node repeats a group of steps one round at a time, letting each round build on what the previous round produced. It stops when a termination condition is met, an Exit Loop node runs, or the round limit is reached.
 
-Outputs from nodes inside a loop reset on every round and aren't exposed outside the loop. To carry a value from one round to the next, or pass it to downstream nodes, store it in **Loop Variables** and update it with **Variable Assigner**.
+Outputs from nodes inside a loop reset on every round and aren't exposed outside the loop. To carry a value from one round to the next, or pass it to downstream nodes, store it in **Loop Variables** and update it with Variable Assigner.
 
 <Frame>
   ![How a Loop Node Runs](/images/use-dify/workflow/loop-node-execution-flow.svg)
@@ -20,17 +20,17 @@ Choose the node based on whether each pass depends on earlier results:
 
 ## Configure a Loop
 
-Build the repeating steps inside a **Loop** node in either a Workflow or a Chatflow app. In a Chatflow, you can also place an **Answer** node inside the loop to send a reply on each round instead of waiting until the loop finishes.
+Build the repeating steps inside a Loop node in either a Workflow or a Chatflow app. In a Chatflow, you can also place an Answer node inside the loop to send a reply on each round instead of waiting until the loop finishes.
 
-Keep workflow entry and exit nodes (**User Input**, **Trigger**, and **Output**) outside the loop. A **Loop** node can't contain another **Loop** or **Iteration** node, and can't be placed inside an **Iteration** node.
+Keep workflow entry and exit nodes (User Input, Trigger, and Output) outside the loop. A Loop node can't contain another Loop or Iteration node, and can't be placed inside an Iteration node.
 
 If a node inside a round fails without its own recovery, the entire loop stops and fails. When a step shouldn't abort the loop, configure retry or error handling on that inner node.
 
 ### Loop Variables
 
-Add a variable under **Loop Variables** only when a value changes across rounds or needs to be read after the loop finishes. Unchanging inputs from upstream nodes (such as **User Input** or earlier steps) can be referenced directly inside the loop, so leave them where they are.
+Nodes inside a loop start each round with a clean slate because their outputs reset. Think of **Loop Variables** as a shared notepad pinned to the Loop node. Inner nodes read from it, and [Variable Assigner](/en/cloud/use-dify/nodes/variable-assigner#operation-modes) writes each round's new values onto it before the round ends.
 
-`File` and `Array[file]` aren't supported as loop variables.
+Add a variable under **Loop Variables** only when a value changes across rounds or needs to be read after the loop finishes. Unchanging inputs from upstream nodes (such as User Input or earlier steps) can be referenced directly inside the loop, so leave them where they are.
 
 For every variable you add, choose how its starting value is set when the loop begins:
 
@@ -42,49 +42,59 @@ For every variable you add, choose how its starting value is set when the loop b
 
 - `Variable`: Initializes the loop variable from an existing upstream variable of the same type before round 1 starts.
 
-Inside the loop, loop variables appear in the variable picker under the **Loop** node.
+Inside the loop, loop variables appear in the variable picker under the Loop node. Because declaring a variable only sets its starting value, add a Variable Assigner inside the loop and select that loop variable as the target whenever a round produces a new value to save.
 
-Declaring a loop variable only sets its starting value. To pass an updated value to the next round or downstream, add a **Variable Assigner** inside the loop and select that loop variable as the target. See [Variable Assigner](/en/cloud/use-dify/nodes/variable-assigner#operation-modes) for the operations available per variable type.
+At the end of a round, Variable Assigner needs no outgoing wire on the canvas. Once it writes updated values back to your loop variables, the round ends and the loop checks whether to stop or start the next round.
+
+Choose the variable type and Variable Assigner operation based on what each round produces:
+
+| Goal | Loop variable type | Variable Assigner operation |
+|:-----|:-------------------|:----------------------------|
+| Refine a result until it passes (draft review) | `String` for the draft and feedback; `Boolean` for status | `Overwrite` |
+| Collect results across rounds (paginated fetches or multi-step research) | `Array[string]` or `Array[object]` (start with `[]`) | `Append` (or `Extend` for a list) |
+| Retry or poll until a target state is reached (external job status) | `String` or `Object` for the latest status or response | `Overwrite` |
 
 <Tip>
-A **Loop** node has no built-in round counter inside the loop. If an inner step or a downstream node needs the round number, add a `Number` loop variable (for example, starting at `0` or `1`) and increment it each round with **Variable Assigner**.
+A Loop node has no built-in round counter inside the loop. If an inner step or a downstream node needs the round number, add a `Number` loop variable (for example, starting at `0` or `1`) and increment it each round with Variable Assigner.
 </Tip>
 
 ### Stop Conditions
 
-Use **Loop Termination Condition** when you decide whether to stop from a state value between rounds, or add an **Exit Loop** node when a specific branch inside the loop should stop the loop early. You can use both in the same loop, and pair them with **Maximum Loop Count** as a safety cap.
+Use **Loop Termination Condition** when you decide whether to stop from a state value between rounds, or add an Exit Loop node when a specific branch inside the loop should stop the loop early. You can use both in the same loop, and pair them with **Maximum Loop Count** as a safety cap.
 
 #### Loop Termination Condition
 
-Use **Loop Termination Condition** to check a loop variable (or a conversation variable in a Chatflow) between rounds. To check an inner node's output, save it to a loop variable with **Variable Assigner** first, then check that loop variable here.
+Use **Loop Termination Condition** to check a loop variable (or a conversation variable in a Chatflow) between rounds. To check an inner node's output, save it to a loop variable with Variable Assigner first, then check that loop variable here.
 
 Numeric conditions can compare against a constant or another numeric variable.
 
 <Note>
-The loop checks **Loop Termination Condition** before round 1 starts as well as after each round completes. If your loop variables' initial values already meet the condition, the loop exits immediately without running a round, and downstream nodes receive the initial values. Set starting values so round 1 can run.
+The loop checks **Loop Termination Condition** before round 1 starts as well as after each round completes.
+
+If your loop variables' initial values already meet the condition, the loop exits immediately without running a round, and downstream nodes receive the initial values. Set starting values so round 1 can run.
 </Note>
 
 #### Exit Loop
 
-Add an **Exit Loop** node inside the loop when a specific branch, such as an **IF/ELSE** path, should end the loop early.
+Add an Exit Loop node inside the loop when a specific branch, such as an IF/ELSE path, should end the loop early.
 
-Reaching **Exit Loop** prevents the next round from starting without canceling parallel branches already running in the current round. Once that round finishes, any **Variable Assigner** updates made during it are kept.
+Reaching Exit Loop prevents the next round from starting without canceling parallel branches already running in the current round. Once that round finishes, any Variable Assigner updates made during it are kept.
 
 #### Maximum Loop Count
 
-Set **Maximum Loop Count** (1 to 100 rounds, defaulting to 10) as a safety cap. If neither a termination condition nor **Exit Loop** triggers first, the loop stops cleanly when it hits this limit.
+Set **Maximum Loop Count** (1 to 100 rounds, defaulting to 10) as a safety cap. If neither a termination condition nor Exit Loop triggers first, the loop stops cleanly when it hits this limit.
 
 ## Outputs
 
-Downstream nodes can reference every variable defined under **Loop Variables** from the **Loop** node's outputs. Outputs from individual nodes inside the loop aren't exposed after the loop, so save anything downstream nodes need to a loop variable with **Variable Assigner**.
+Downstream nodes can reference every variable defined under **Loop Variables** from the Loop node's outputs. Outputs from individual nodes inside the loop aren't exposed after the loop, so save anything downstream nodes need to a loop variable with Variable Assigner.
 
-When a loop completes at least one round, its run log also records `loop_round` (the number of rounds that ran, starting from 1 and including a round ended by **Exit Loop**). `loop_round` isn't selectable in downstream nodes; if a downstream step needs the round count, track it in a `Number` loop variable.
+When a loop completes at least one round, its run log also records `loop_round` (the number of rounds that ran, starting from 1 and including a round ended by Exit Loop). `loop_round` isn't selectable in downstream nodes; if a downstream step needs the round count, track it in a `Number` loop variable.
 
 If a termination condition is already met before round 1 starts, no rounds run. The run log shows an empty output (`{}`) with no `loop_round`, and downstream nodes read each loop variable's initial value.
 
 ## Test a Loop
 
-Click **Run this step** on the **Loop** node to test the entire loop without running the rest of the workflow.
+Click **Run this step** on the Loop node to test the entire loop without running the rest of the workflow.
 
 When nodes inside the loop reference upstream variables, the test run prompts for their values. Loop variables set to `Constant` use their configured starting values directly.
 
@@ -92,40 +102,56 @@ If values for those upstream variables are already cached in **Variable Inspect*
 
 ## Example: Refine a Draft Until It Passes Review
 
-This Workflow example drafts text from a brief and revises it across rounds until a reviewer approves or three rounds finish.
-
 <Frame>
   ![Draft-Review Loop Workflow](/images/use-dify/workflow/loop-node-draft-review-workflow.png)
 </Frame>
 
+This Workflow takes a writing brief, drafts text with one LLM, and has a second LLM review it across rounds until the draft passes or three rounds finish. At the end, it returns the final draft.
+
+<Tip>
+To try this workflow in your workspace, get [its template](https://marketplace.dify.ai/template/riskey/70fcb8c9-3bbe-4f2e-a47b-c57071d89dba) from Dify Marketplace.
+</Tip>
+
 <Steps>
-  <Step title="Add the Upstream Input">
-    On **User Input**, add a **Paragraph** field named `brief`. Leave `brief` out of **Loop Variables** because it never changes, and reference it directly inside the loop.
+  <Step title="Draft and Review Each Version Inside a Loop">
+    1. On the User Input node, add a **Paragraph** field named `brief`. Because `brief` never changes, leave it out of **Loop Variables** and reference it directly inside the loop.
+
+    2. Add a Loop node and connect a Writer LLM to a Reviewer LLM inside it. The Writer drafts or revises the text, and the Reviewer evaluates the Writer's `text` output against your review criteria.
+
+    3. On the Reviewer LLM, turn on **Structured** output and define two schema fields, `approved` (`boolean`) and `feedback` (`string`). Separating them lets Variable Assigner map each field to its own loop variable.
   </Step>
-  <Step title="Configure the Loop Node">
-    Add three variables under **Loop Variables**, all in `Constant` mode:
+  <Step title="Carry the Draft, Feedback, and Approval Across Rounds">
+    1. Add three variables under **Loop Variables**, all in `Constant` mode:
 
-    | Variable | Type | Starting value | Purpose |
-    |:---------|:-----|:---------------|:--------|
-    | `draft` | `String` | Empty | Holds the latest draft across rounds and passes the final version downstream |
-    | `feedback` | `String` | Empty | Carries reviewer feedback into the next round |
-    | `approved` | `Boolean` | `false` | Tracks whether the draft passed review |
+       | Variable | Type | Starting value | Purpose |
+       |:---------|:-----|:---------------|:--------|
+       | `draft` | `String` | Empty | Holds the latest draft across rounds and passes the final version downstream |
+       | `feedback` | `String` | Empty | Carries reviewer feedback into the next round |
+       | `approved` | `Boolean` | `false` | Tracks whether the draft passed review |
 
-    Set **Loop Termination Condition** to `approved` is `true`. Because `approved` starts as `false`, the pre-round check lets round 1 run.
+    2. In the Writer LLM's prompt, reference `brief` from the User Input node, plus `draft` and `feedback` from the Loop node. On round 1, `draft` and `feedback` are empty, so the model writes the first draft. On later rounds, it revises `draft` using `feedback`.
 
-    Set **Maximum Loop Count** to `3` so the loop stops cleanly if the reviewer never approves.
+    3. Connect a Variable Assigner after the Reviewer LLM to overwrite `draft` with the Writer's `text` output, `feedback` with the Reviewer's `structured_output.feedback`, and `approved` with the Reviewer's `structured_output.approved`.
+
+       In each entry, select the loop variable to update at the top and the inner node's output below it. Leave Variable Assigner with no outgoing arrow on the canvas; once it writes those values, the round finishes.
   </Step>
-  <Step title="Build the Steps Inside the Loop">
-    Connect three sequential nodes inside the **Loop** node:
+  <Step title="Stop on Approval or After Three Rounds">
+    1. Set **Loop Termination Condition** to `approved` is `true`. Because `approved` starts as `false`, the pre-round check lets round 1 run.
 
-    1. **LLM (Writer)**: Reference `brief` from **User Input**, plus `draft` and `feedback` from **Loop**. On round 1, `draft` and `feedback` are empty, so the model writes the first draft. On later rounds, it revises `draft` using `feedback`.
-    2. **LLM (Reviewer)**: Pass the Writer's `text` output to evaluate against your review criteria, and turn on **Structured** output with two schema fields: `approved` (`boolean`) and `feedback` (`string`). Structured output exposes both fields separately so **Variable Assigner** can map each one.
-    3. **Variable Assigner**: Overwrite `draft` with the Writer's `text` output, `feedback` with the Reviewer's `structured_output.feedback`, and `approved` with the Reviewer's `structured_output.approved`.
+    2. Set **Maximum Loop Count** to `3` so the loop stops cleanly if the reviewer never approves.
   </Step>
-  <Step title="Map the Final Output">
-    On **Output** after the loop, map `draft` from **Loop**.
+  <Step title="Return the Final Draft">
+    On the Output node after the loop, map `draft` from the Loop node so the workflow returns the latest saved version.
   </Step>
 </Steps>
+
+During a run where the reviewer asks for one revision and approves the second draft, the loop variables update like this:
+
+| Stage | `draft` | `feedback` | `approved` | What happens next |
+|:------|:--------|:-----------|:-----------|:------------------|
+| Before round 1 | `""` | `""` | `false` | Pre-round check sees `approved` is `false`, so round 1 starts. |
+| End of round 1 (after Variable Assigner) | First draft from Writer | Reviewer's revision notes | `false` | `approved` is still `false` and fewer than 3 rounds have run, so round 2 starts using the saved draft and feedback. |
+| End of round 2 (after Variable Assigner) | Revised draft from Writer | Approval note (or empty) | `true` | `approved` is `true`, so the loop stops and the Output node returns the revised draft. |
 
 ## Troubleshooting
 
@@ -133,7 +159,7 @@ This Workflow example drafts text from a brief and revises it across rounds unti
   <Accordion title="Invalid variable. Please select an existing variable.">
     A variable selected in a node or termination condition no longer matches an available variable, usually because a loop variable or upstream node was renamed or deleted.
 
-    Confirm the variable is still defined under **Loop Variables** and select it again from the picker. If a **Loop Termination Condition** checks a value produced inside the loop, save that value to a loop variable with **Variable Assigner** first, then select that loop variable in the condition.
+    Confirm the variable is still defined under **Loop Variables** and select it again from the picker. If a **Loop Termination Condition** checks a value produced inside the loop, save that value to a loop variable with Variable Assigner first, then select that loop variable in the condition.
   </Accordion>
   <Accordion title="The loop finishes with empty output ({}) without running a round">
     The loop checks **Loop Termination Condition** before round 1 starts as well as after each round. When your loop variables' initial values already meet the condition, the loop exits immediately without running a round, showing `{}` in the run log and keeping each loop variable's initial value.
@@ -143,6 +169,6 @@ This Workflow example drafts text from a brief and revises it across rounds unti
   <Accordion title="Updates inside the loop reset on the next round or aren't available after the loop">
     Outputs from nodes inside a loop reset on every round and aren't exposed to downstream nodes after the loop ends.
 
-    Define a variable under **Loop Variables** and add a **Variable Assigner** node inside the loop to write updated values back to it.
+    Define a variable under **Loop Variables** and add a Variable Assigner node inside the loop to write updated values back to it.
   </Accordion>
 </AccordionGroup>
