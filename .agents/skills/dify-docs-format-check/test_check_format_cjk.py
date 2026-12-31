@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-cjk.py')))
+check_frontmatter = CHECKER['check_frontmatter']
 check_latin_spacing = CHECKER['check_cjk_latin_spacing']
 check_bold_spacing = CHECKER['check_cjk_bold_spacing']
 check_range_hyphen = CHECKER['check_zh_range_hyphen']
@@ -211,6 +212,25 @@ class ImageTagTests(unittest.TestCase):
             'I-filename-uppercase-ext',
             'I-filename-non-kebab',
         ])
+
+
+class FrontmatterTests(unittest.TestCase):
+    def rules(self, text):
+        return [v.rule for v in check_frontmatter(text, text.split('\n'))]
+
+    def test_title_and_description_pass(self):
+        text = '---\ntitle: 示例\ndescription: 页面简介\n---\n\n正文。\n'
+        self.assertEqual(self.rules(text), [])
+
+    def test_missing_description_is_flagged(self):
+        text = '---\ntitle: 示例\n---\n\n正文。\n'
+        self.assertEqual(self.rules(text), ['F-desc-missing'])
+
+    def test_empty_description_is_flagged(self):
+        for desc_line in ('description:', 'description:   ', 'description: ""'):
+            with self.subTest(desc_line=desc_line):
+                text = f'---\ntitle: 示例\n{desc_line}\n---\n\n正文。\n'
+                self.assertIn('F-desc-missing', self.rules(text))
 
 
 if __name__ == '__main__':
