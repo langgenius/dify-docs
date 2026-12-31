@@ -17,13 +17,13 @@ Match each target page to its reader persona (see Reader Personas below). `use-d
 
 ## S2 discovery — environment variables
 
-Check for feature-related environment variables. In the Dify codebase, run:
+Check for feature-related environment variables exposed in the deployment templates. In the Dify codebase, run:
 
 ```bash
-grep -rn "<FEATURE_KEYWORD>" docker/.env.example docker/envs/ api/configs/
+grep -rn "<FEATURE_KEYWORD>" docker/.env.example docker/envs/
 ```
 
-Use the feature's name as it would appear in a variable (e.g. `COLLABORATION`); try 2–3 keyword variants before concluding. No matches → the feature has no env-var surface; skip the env-var guidance below. Matches → record each variable as mandatory or optional plus its default, and queue the `dify-docs-env-vars` pack's procedure in the S4 alignment brief, to update `en/self-host/deploy/configuration/environments.mdx` in the same session — that reference is the single source of truth for variable semantics.
+Use the feature's name as it would appear in a variable (e.g. `COLLABORATION`); try 2–3 keyword variants before concluding. Settings defined only in `api/configs/` and not exposed in `docker/.env.example` or `docker/envs/` aren't supported deployment configuration — treat them as fixed values with no "by default" qualifier (matching `dify-docs-env-vars` § Source of Truth). No matches → the feature has no env-var surface; skip the env-var guidance below. Matches → record each variable as mandatory or optional plus its default, and queue the `dify-docs-env-vars` pack's procedure in the S4 alignment brief, to update `en/self-host/deploy/configuration/environments.mdx` in the same session — that reference is the single source of truth for variable semantics.
 
 ## Drafting rules (S5)
 
