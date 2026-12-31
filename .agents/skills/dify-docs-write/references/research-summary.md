@@ -46,7 +46,7 @@ through the whole page, not only the opening.]
 
 The session that did the research owns the two closing lists: what another page carries and what the screen shows are decisions about the doc set and the product, made with both in view. The drafter owns the rest, sentence by sentence: whether this reader, at this section, would ask for this fact. That judgment needs room, so the summary reaches the drafter slightly fuller than the page will be. A summary trimmed to exactly the page is an outline with facts, and it gets transcribed.
 
-A trap or exception enters a question-headed section only when you can say, in the reader's terms, when they will run into it, as in "a conversation that started in your range but continued past its end". One you can only state from the code, such as a run kept because another log still refers to it, goes in as background: a reader who cannot recognize their own case cannot act on the warning, and a drafter handed it as a reader fact will write it up as one.
+A trap or exception enters a question-headed section only when you can say, in the reader's terms, when they will run into it, as in "a conversation that started in your range but continued past its end". One you can only state from the code, such as a run kept because another log still refers to it, goes in as background: a reader who cannot recognize their own case cannot act on the warning, and a drafter handed it as a reader fact will write it up as one. Defensive safeguards and fallback behaviors the system handles on its own (where knowing them changes nothing the reader configures, does, or decides) belong in background for the same reason.
 
 ## One section, and the prose it became
 
