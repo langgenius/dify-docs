@@ -9,25 +9,32 @@ description: Docker デプロイでのネットワーク、ボリューム、コ
 
 ### 502 Bad Gateway
 
-Nginx が間違ったコンテナ IP に転送しています。現在のコンテナ IP を取得してください：
+Nginx は、アップストリーム（`api`、`web`、`plugin_daemon`）がまだ接続を受け付けないか障害状態にあると 502 を返します。コンテナ再作成後に Nginx が以前の IP をキャッシュしたままの場合も同様です。まず `dify/docker` でコンテナの状態と直近のログを確認してください：
 
 ```bash
-docker ps -q | xargs -n 1 docker inspect --format '{{ .Name }}: {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+docker compose ps --all
+docker compose logs --tail=100 api web plugin_daemon nginx
 ```
 
-以下の行を見つけてください：
+確認結果に応じて次のように対処してください：
 
-```text
-/docker-web-1: 172.19.0.5
-/docker-api-1: 172.19.0.7
+- **起動直後の場合**：アップストリームコンテナの起動や `api` のデータベースマイグレーションが終わる前に `nginx` が起動することがあります。アップストリームコンテナが稼働し、`api` が `healthy` になってから再試行してください。
+- **常駐サービスが再起動中または終了している場合**：ログのエラー（データベース接続やマイグレーション失敗など）を解消してください。その後、スタックを再起動してください。
+- **アップストリームコンテナを再作成した場合**：Nginx は Docker DNS の参照結果を 30 秒間キャッシュします（`valid=30s`）。30 秒待つか、Nginx をリロードしてください：
+
+  ```bash
+  docker compose exec nginx nginx -s reload
+  ```
+
+- **`/socket.io/` のみ 502 になる場合**：`docker compose logs --tail=100 api_websocket nginx` を確認してください。`api_websocket` を動かすには `COMPOSE_PROFILES` に `collaboration` を残してください。別の WebSocket サービスを使う場合は `NGINX_SOCKET_IO_UPSTREAM` に指定してください。Nginx 変数の一覧は [Nginx リバースプロキシ](/ja/self-host/deploy/configuration/environments#nginx-reverse-proxy) を参照してください。
+
+`docker/nginx/conf.d/` にコンテナ IP をハードコードしないでください。コンテナ再作成時に IP が変わることがあり、`nginx` の起動時には `default.conf.template` から `default.conf` が上書き生成されます。
+
+`NGINX_*` 変数を変更した後は、Compose に新しい値を読み込ませ、`nginx` コンテナでテンプレートを再レンダリングする必要があります。リロードや再起動ではなく、次のコマンドで `nginx` を再作成してください：
+
+```bash
+docker compose up -d
 ```
-
-`dify/docker/nginx/conf.d` を更新してください：
-
-- `http://api:5001` を `http://172.19.0.7:5001` に置き換える
-- `http://web:3000` を `http://172.19.0.5:3000` に置き換える
-
-nginx を再起動するか、設定を再読み込みしてください。注意：IP はコンテナ再起動時に変更されます。
 
 ### localhost サービスにアクセスできない
 

@@ -7,25 +7,32 @@ description: Resolve networking, volume, and container issues in Docker deployme
 
 ### 502 Bad Gateway
 
-Nginx is forwarding to wrong container IPs. Get current container IPs:
+Nginx returns 502 when an upstream container (`api`, `web`, or `plugin_daemon`) is not accepting connections yet, is failing, or was recreated while Nginx still cached its previous IP. From `dify/docker`, check container status and recent logs first:
 
 ```bash
-docker ps -q | xargs -n 1 docker inspect --format '{{ .Name }}: {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+docker compose ps --all
+docker compose logs --tail=100 api web plugin_daemon nginx
 ```
 
-Find these lines:
+Act on what you find:
 
-```text
-/docker-web-1: 172.19.0.5
-/docker-api-1: 172.19.0.7
+- **Right after startup**: `nginx` can start before upstream containers finish booting or `api` finishes database migrations. Wait until the upstream containers are running and `api` reports `healthy`, then retry.
+- **A long-running service is restarting or has exited**: Fix the error in its logs (such as a database connection or migration failure) before restarting the stack.
+- **You recreated an upstream container**: Nginx caches Docker DNS lookups for 30 seconds (`valid=30s`). Wait 30 seconds, or reload Nginx:
+
+  ```bash
+  docker compose exec nginx nginx -s reload
+  ```
+
+- **Only `/socket.io/` requests return 502**: Check `docker compose logs --tail=100 api_websocket nginx`. Keep `collaboration` in `COMPOSE_PROFILES` so `api_websocket` runs, or point `NGINX_SOCKET_IO_UPSTREAM` at your WebSocket service (see [Nginx Reverse Proxy](/en/self-host/deploy/configuration/environments#nginx-reverse-proxy) for all Nginx variables).
+
+Avoid hardcoding container IPs in `docker/nginx/conf.d/`. Container IPs can change when containers are recreated, and `nginx` overwrites `default.conf` from `default.conf.template` on startup.
+
+After changing `NGINX_*` variables, recreate `nginx` instead of reloading or restarting so Compose loads the updated values and the `nginx` container re-renders its templates:
+
+```bash
+docker compose up -d
 ```
-
-Update `dify/docker/nginx/conf.d`:
-
-- Replace `http://api:5001` with `http://172.19.0.7:5001`
-- Replace `http://web:3000` with `http://172.19.0.5:3000`
-
-Restart nginx or reload configuration. Note: IPs change on container restart.
 
 ### Cannot access localhost services
 
