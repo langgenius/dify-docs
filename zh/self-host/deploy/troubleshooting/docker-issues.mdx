@@ -9,25 +9,32 @@ description: 解决 Docker 部署中的网络、数据卷和容器问题
 
 ### 502 Bad Gateway
 
-Nginx 正在转发到错误的容器 IP。获取当前容器 IP：
+上游容器（`api`、`web` 或 `plugin_daemon`）尚未就绪、发生故障，或重建后 Nginx 仍缓存着旧 IP 时，Nginx 会返回 502。先在 `dify/docker` 目录下检查容器状态和近期日志：
 
 ```bash
-docker ps -q | xargs -n 1 docker inspect --format '{{ .Name }}: {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'
+docker compose ps --all
+docker compose logs --tail=100 api web plugin_daemon nginx
 ```
 
-找到这些行：
+根据排查结果处理：
 
-```text
-/docker-web-1: 172.19.0.5
-/docker-api-1: 172.19.0.7
+- **刚启动时**：上游容器还在启动或 `api` 还在执行数据库迁移时，`nginx` 可能已经先启动。等待上游容器正常运行且 `api` 状态变为 `healthy` 后再重试。
+- **常驻服务持续重启或已退出**：先根据日志排查并解决报错（例如数据库连接或迁移失败），再重启服务栈。
+- **刚重建过上游容器**：Nginx 会将 Docker DNS 查询结果缓存 30 秒（`valid=30s`）。等待 30 秒，或重新加载 Nginx：
+
+  ```bash
+  docker compose exec nginx nginx -s reload
+  ```
+
+- **仅 `/socket.io/` 请求返回 502**：运行 `docker compose logs --tail=100 api_websocket nginx` 查看日志。确保 `COMPOSE_PROFILES` 中保留了 `collaboration` 以运行 `api_websocket`，或将 `NGINX_SOCKET_IO_UPSTREAM` 指向你的 WebSocket 服务（全部 Nginx 变量详见 [Nginx 反向代理](/zh/self-host/deploy/configuration/environments#nginx-reverse-proxy)）。
+
+不要在 `docker/nginx/conf.d/` 中硬编码容器 IP。容器重建后 IP 可能变化，且 `nginx` 启动时会根据 `default.conf.template` 覆盖 `default.conf`。
+
+修改 `NGINX_*` 变量后，不要只重载或重启，而是重建 `nginx`，让 Compose 加载新配置，并让 `nginx` 容器重新渲染模板：
+
+```bash
+docker compose up -d
 ```
-
-更新 `dify/docker/nginx/conf.d`：
-
-- 将 `http://api:5001` 替换为 `http://172.19.0.7:5001`
-- 将 `http://web:3000` 替换为 `http://172.19.0.5:3000`
-
-重启 nginx 或重新加载配置。注意：IP 在容器重启时会发生变化。
 
 ### 无法访问 localhost 服务
 
