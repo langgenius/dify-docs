@@ -17,7 +17,7 @@ description: A concise summary of what this page covers
 ---
 ```
 
-- `title` is **required**. `description` is required for new pages; an existing page without one gets one over time.
+- `title` and `description` are **required**.
 - `description` should not end with a period.
 - `sidebarTitle` is optional. Add it when the title is too long for the sidebar, or when other pages in the same group follow a specific `sidebarTitle` convention.
 - Leave values unquoted by default. Wrap a value in double quotes only when it contains a colon followed by a space, for example `title: "Step 1: Create Knowledge Pipeline"`. Without the quotes, YAML will misread everything after the colon.

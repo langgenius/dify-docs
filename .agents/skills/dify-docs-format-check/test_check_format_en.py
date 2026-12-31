@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 CHECKER = runpy.run_path(str(Path(__file__).with_name('check-format-en.py')))
+check_frontmatter = CHECKER['check_frontmatter']
 check_env = CHECKER['check_env_var_references']
 check_images = CHECKER['check_images']
 check_links = CHECKER['check_links']
@@ -255,6 +256,25 @@ class ImageTagTests(unittest.TestCase):
             '```',
         ]
         self.assertEqual(check_images(lines), [])
+
+
+class FrontmatterTests(unittest.TestCase):
+    def rules(self, text):
+        return [v.rule for v in check_frontmatter(text, text.split('\n'))]
+
+    def test_title_and_description_pass(self):
+        text = '---\ntitle: Sample\ndescription: Summary of this page\n---\n\nBody.\n'
+        self.assertEqual(self.rules(text), [])
+
+    def test_missing_description_is_flagged(self):
+        text = '---\ntitle: Sample\n---\n\nBody.\n'
+        self.assertEqual(self.rules(text), ['F-desc-missing'])
+
+    def test_empty_description_is_flagged(self):
+        for desc_line in ('description:', 'description:   ', 'description: ""'):
+            with self.subTest(desc_line=desc_line):
+                text = f'---\ntitle: Sample\n{desc_line}\n---\n\nBody.\n'
+                self.assertIn('F-desc-missing', self.rules(text))
 
 
 if __name__ == '__main__':

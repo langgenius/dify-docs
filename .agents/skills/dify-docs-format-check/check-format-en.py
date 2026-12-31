@@ -65,6 +65,7 @@ def check_frontmatter(text: str, lines: list[str]) -> list[Violation]:
         return vs
 
     has_title = False
+    has_desc = False
     fm_body = m.group(1)
     for offset, line in enumerate(fm_body.split('\n')):
         line_num = 2 + offset  # frontmatter begins at line 2 content
@@ -76,6 +77,8 @@ def check_frontmatter(text: str, lines: list[str]) -> list[Violation]:
             has_title = True
         if field == 'description':
             stripped, _ = _unquote(raw)
+            if stripped:
+                has_desc = True
             if stripped.rstrip().endswith('.'):
                 vs.append(Violation(line_num, 'F-desc-trailing-period',
                                     f'description ends with a period: {raw!r}'))
@@ -98,6 +101,9 @@ def check_frontmatter(text: str, lines: list[str]) -> list[Violation]:
     if not has_title:
         vs.append(Violation(1, 'F-title-missing',
                             'Frontmatter missing required `title` field.'))
+    if not has_desc:
+        vs.append(Violation(1, 'F-desc-missing',
+                            'Frontmatter missing required `description` field.'))
 
     fm_end_line = text[:m.end()].count('\n')
     # line after closing `---` should be blank
